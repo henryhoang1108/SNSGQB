@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "SQB",
+    "slug": "sqb",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "sqb",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": { "usesCleartextTraffic": false },
+          "ios": { "useFrameworks": "static" }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiBaseUrl": "https://snsqb.duckdns.org/api/v1",
+      "wsBaseUrl": "wss://snsqb.duckdns.org/api/v1/ws"
+    }
+  }
+}

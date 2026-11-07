@@ -1,0 +1,24 @@
+{
+  "name": "sqb",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "codegen": "node scripts/codegen.mjs",
+    "check:generated": "node scripts/codegen.mjs --check",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "node --test scripts/*.test.mjs && npm --workspace sqb-mobile test -- --runInBand --passWithNoTests",
+    "check:spec": "node scripts/check-spec.mjs",
+    "backend": "node scripts/backend.mjs",
+    "build:web": "npm --workspace sqb-web-admin run build",
+    "mobile": "npm --workspace sqb-mobile run start",
+    "web": "npm --workspace sqb-web-admin run dev"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.4.4",
+    "typescript": "~5.3.3"
+  }
+}

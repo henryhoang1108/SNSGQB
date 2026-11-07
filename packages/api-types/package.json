@@ -1,0 +1,11 @@
+{
+  "name": "@sqb/api-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./src/schema.d.ts",
+  "scripts": {
+    "generate": "node ../../scripts/codegen.mjs",
+    "typecheck": "tsc --noEmit"
+  }
+}

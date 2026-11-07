@@ -1,0 +1,45 @@
+# ---- Java / Maven ----
+target/
+*.class
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+!.mvn/wrapper/maven-wrapper.properties
+
+# ---- Node / Expo / React ----
+node_modules/
+.expo/
+dist/
+build/
+web-build/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Env & secrets ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+google-services.json
+GoogleService-Info.plist
+
+# ---- IDE ----
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- Build / runtime ----
+logs/
+*.log
+tmp/
+uploads/
+coverage/
+
+# ---- Generated (commit theo policy: type sinh từ spec được commit) ----
+# packages/api-types/src/schema.d.ts  -> commit
