@@ -47,7 +47,7 @@ Sinh viên nộp câu hỏi theo phiên, giảng viên duyệt và biên tập (
 | Search | Elasticsearch |
 | Media | Cloudflare R2 (presigned PUT) |
 | AI | LLM/VLM adapter + kiểm toán ảo giác BTPROP |
-| Mobile | React Native + TypeScript, Expo dev build, expo-router, TanStack Query, `@stomp/stompjs` |
+| Mobile | Expo SDK 58 / Expo Go, React Native + TypeScript, expo-router, TanStack Query, `@stomp/stompjs` |
 | Web Admin | React + Vite + TypeScript |
 | Push | Firebase Installations (FID) + Firebase Messaging (FCM token) |
  
@@ -99,7 +99,7 @@ Base path `/api/v1`, xác thực `BearerAuth`.
 
 ## 6. Chạy dev
 
-Chuẩn bị Node.js 20, JDK 21 (nếu dùng backend) và chạy `npm ci` tại gốc repo. PowerShell có thể cần dùng `npm.cmd` / `npx.cmd` khi execution policy chặn script. Hướng dẫn đầy đủ: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Chuẩn bị Node.js 24.3 trở lên trong nhánh 24 LTS, JDK 21 (nếu dùng backend) và chạy `npm ci` tại gốc repo. PowerShell có thể cần dùng `npm.cmd` / `npx.cmd` khi execution policy chặn script. Hướng dẫn mobile SDK 58: [apps/mobile/README.md](apps/mobile/README.md); tài liệu scaffold cũ: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ### 6.1 Hạ tầng
 
@@ -131,11 +131,11 @@ npm run check:generated         # kiểm tra schema.d.ts khớp spec, không ghi
 ### 6.4 Mobile
 
 ```bash
-npm --workspace sqb-mobile run android # build/cài Android dev client lần đầu
-npm run mobile                        # Metro --dev-client
+npm ci
+npm run mobile -- --clear              # Metro --go, quét QR bằng Expo Go
 ```
 
-Copy `apps/mobile/.env.example` thành `.env` trong cùng thư mục. Firebase cần config riêng và native build; iOS local cần macOS/Xcode. Các route nghiệp vụ đang dùng placeholder; demo máy thật chưa được kiểm chứng.
+Copy `apps/mobile/.env.example` thành `.env` trong cùng thư mục, xác nhận API URL với người cấp backend. Dùng Expo Go hỗ trợ SDK 58 trên iPhone/Android thật, cùng Wi-Fi với máy tính. Firebase mặc định tắt (`ENABLE_FIREBASE=false`) và không được tải trong Expo Go; FID/push native cần development build riêng. SDK 58 đã nâng React/RN, Router, FlashList, Reanimated/Worklets, Metro và Jest; xem [nhật ký nâng cấp](apps/mobile/UPGRADE.md). Các route nghiệp vụ vẫn có placeholder; đăng nhập/bảng tin trên máy thật cần tài khoản được cấp để kiểm chứng.
 
 ### 6.5 Web Admin
 

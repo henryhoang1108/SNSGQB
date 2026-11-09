@@ -68,3 +68,20 @@ Local npm cache belongs in ignored tmp/npm-cache, not in the workspace root.
 
 - Doctor 21/21; mobile typecheck passed.
 - RN 0.86.3 includes the Hermes regression fix.
+
+## SDK 58 — final
+
+- Expo 58.0.23, React Native 0.88.1, React 19.3.0.
+- Doctor 20/20; expo install --check: dependencies up to date.
+- All four workspace typechecks, 3 spec/codegen tests and 2 Firebase gate tests pass.
+- check:spec: 0 errors, same 5 known warnings; check:generated passes.
+- Android export: 1387 modules; iOS export: 1374 modules. Both JS/Hermes bundles pass.
+- Web build passes; no source/config changes inside web-admin, backend or infra.
+- Router 58 needs expo-symbols/expo-font; Jest 30 needs @react-native/jest-preset.
+- Default start is expo start --go. Native Firebase remains installed, disabled
+  by default and blocked in Expo Go. FID/push are unavailable in Expo Go.
+- CI Node changed from 20 to 24 with explicit user approval. Remote CI not run yet.
+- Physical-device login, feed and session restore remain unverified without an
+  account and connected phones. No claim of native Firebase build compatibility.
+- Clean npm ci from the final lockfile passed; Doctor 20/20 and dependency check
+  passed again after the clean install. Both Firebase platform config flags are false by default.
