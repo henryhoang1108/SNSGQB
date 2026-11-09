@@ -25,7 +25,7 @@ export default function FeedScreen() {
     try { await query.refetch(); } finally { setRefreshing(false); }
   }
   return <View style={styles.list}><FlashList
-    data={items} estimatedItemSize={150} keyExtractor={item => String(item.feed_id)}
+    data={items} keyExtractor={item => String(item.feed_id)}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
     onEndReachedThreshold={0.4}
