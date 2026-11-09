@@ -52,3 +52,14 @@ Local npm cache belongs in ignored tmp/npm-cache, not in the workspace root.
 - Doctor 18/18; mobile typecheck passed.
 - FlashList v2 no longer takes estimatedItemSize.
 - Reanimated v4 needs react-native-worklets; babel-preset-expo supplies its plugin.
+
+## SDK 55
+
+- Doctor 20/20; mobile typecheck passed.
+- React 19.2, RN 0.83; removed obsolete newArchEnabled config (New Architecture is required).
+
+## SDK 56
+
+- Mobile typecheck passed; removed deprecated TypeScript baseUrl, made paths relative.
+- Doctor 21/22: known Hermes V1 memory regression in SDK 56; Doctor advises SDK 57.
+  This is an intermediate checkpoint, not the target release.
