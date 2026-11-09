@@ -12,7 +12,7 @@ const responseSchema = z.object({ presigned_urls: z.array(z.object({
 })) });
 
 /** Validate the entire batch before presigning. Returns URLs only after every PUT succeeds. */
-export async function uploadMedia(files: UploadFile[], options: { signal?: AbortSignal; existingPostImages?: number } = {}): Promise<string[]> {
+export async function uploadMedia(files: UploadFile[], options: { signal?: AbortSignal; existingPostImages?: number; verify?: boolean } = {}): Promise<string[]> {
   const body = presignSchema.parse({ files: files.map(({ data, ...metadata }) => ({ ...metadata, file_size: data.size })) });
   const existing = z.number().int().min(0).max(4).parse(options.existingPostImages ?? 0);
   if (existing + body.files.filter(f => f.purpose === "POST").length > 4) throw new Error("Mỗi bài viết chỉ được đính kèm tối đa 4 ảnh.");
@@ -39,5 +39,11 @@ export async function uploadMedia(files: UploadFile[], options: { signal?: Abort
       if (!result.ok) throw new Error(`Tải tệp thất bại (HTTP ${result.status}).`);
     } finally { clearTimeout(timeout); options.signal?.removeEventListener("abort", abort); }
   }
-  return response.presigned_urls.map(item => item.public_url);
+  const urls = response.presigned_urls.map(item => item.public_url);
+  if (options.verify) {
+    const verified = z.object({ missing_urls: z.array(z.string()) }).parse(
+      await api.post<components["schemas"]["MediaVerifyResponse"]>("/medias/verify", { urls }, { signal: options.signal }));
+    if (verified.missing_urls.length) throw new Error("Máy chủ chưa tìm thấy ảnh vừa tải lên. Vui lòng thử lại.");
+  }
+  return urls;
 }

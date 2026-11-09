@@ -1,5 +1,1 @@
-import { PlaceholderScreen } from "@/components/PlaceholderScreen";
-
-export default function SettingsScreen() {
-  return <PlaceholderScreen title="Cài đặt" />;
-}
+export { default } from "@/features/settings/AppearanceScreen";

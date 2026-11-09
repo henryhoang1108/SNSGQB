@@ -73,6 +73,7 @@ interface RequestOptions {
   skipRefresh?: boolean;
   signal?: AbortSignal;
 }
+interface TransportResponse { status: number; ok: boolean; text: string }
 
 // Không dùng URL.searchParams: polyfill URL của React Native chưa cài đặt set().
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
@@ -85,7 +86,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   return qs ? `${base}?${qs}` : base;
 }
 
-async function rawRequest(path: string, options: RequestOptions = {}): Promise<Response> {
+async function rawRequest(path: string, options: RequestOptions = {}): Promise<TransportResponse> {
   if (DEMO_MODE) throw new Error("Chế độ demo đang dùng dữ liệu mẫu. Bật chế độ API thật để thực hiện thao tác này.");
   assertOnline();
   // Runtime protection also covers dynamic paths; never send to admin endpoints.
@@ -112,22 +113,30 @@ async function rawRequest(path: string, options: RequestOptions = {}): Promise<R
   const abort = () => controller.abort();
   options.signal?.addEventListener("abort", abort);
   if (options.signal?.aborted) controller.abort();
-  const timeout = setTimeout(abort, 30_000);
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; abort(); }, 30_000);
   try {
-    return await fetch(buildUrl(path, options.query), {
+    const response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET", headers, body, signal: controller.signal,
     });
+    return { status: response.status, ok: response.ok, text: await response.text() };
+  } catch {
+    if (timedOut) throw new ApiError("TIMEOUT", "Yêu cầu quá thời gian chờ. Vui lòng thử lại.", 0);
+    if (options.signal?.aborted) throw new ApiError("CANCELLED", "Yêu cầu đã được hủy.", 0);
+    throw new ApiError("NETWORK", "Không thể kết nối máy chủ. Kiểm tra mạng rồi thử lại.", 0);
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abort);
   }
 }
 
-async function parse<T>(response: Response): Promise<T> {
-  const text = await response.text();
+async function parse<T>(response: TransportResponse): Promise<T> {
+  const text = response.text;
   let envelope: ApiEnvelope<T> | null = null;
   try {
-    envelope = text ? (JSON.parse(text) as ApiEnvelope<T>) : null;
+    const body: unknown = text ? JSON.parse(text) : null;
+    envelope = body && typeof body === "object" && "code" in body && typeof body.code === "string"
+      && "message" in body && typeof body.message === "string" && "data" in body ? body as ApiEnvelope<T> : null;
   } catch {
     envelope = null;
   }
@@ -194,7 +203,7 @@ export const api = {
   get: <T>(path: string, query?: RequestOptions["query"], opts?: CallOptions) => request<T>(path, { query, ...opts }),
   post: <T>(path: string, body?: unknown, opts?: CallOptions) =>
     request<T>(path, { method: "POST", body, ...opts }),
-  put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body }),
+  put: <T>(path: string, body?: unknown, opts?: CallOptions) => request<T>(path, { method: "PUT", body, ...opts }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   upload: <T>(path: string, formData: FormData, query?: RequestOptions["query"]) =>
     request<T>(path, { method: "POST", formData, query }),

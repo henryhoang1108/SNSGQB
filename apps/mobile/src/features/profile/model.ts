@@ -1,0 +1,54 @@
+import { z } from "zod";
+import { clientRoleSchema } from "@sqb/contracts";
+
+export const profileSchema = z.object({
+  user_id: z.number().int().positive(), role: clientRoleSchema,
+  full_name: z.string().nullish(), email: z.string().nullish(),
+  avatar_url: z.string().nullish(), cover_url: z.string().nullish(),
+  bio: z.string().nullish(), gender: z.enum(["MALE", "FEMALE"]).nullish(),
+  date_of_birth: z.string().nullish(), timezone: z.string().nullish(),
+  school_faculty: z.string().nullish(), major: z.string().nullish(), class_name: z.string().nullish(),
+  student_lecturer_code: z.string().nullish(), verified: z.boolean().nullish(),
+});
+export type Profile = z.infer<typeof profileSchema>;
+
+export function validBirthDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && value <= today;
+}
+const httpsUrl = z.string().url("Đường dẫn ảnh không hợp lệ.").refine(value => value.startsWith("https://"), "Ảnh phải dùng HTTPS.");
+export const updateProfileSchema = z.object({
+  full_name: z.string().trim().min(1, "Vui lòng nhập họ tên.").max(100, "Họ tên tối đa 100 ký tự.").optional(),
+  bio: z.string().max(500, "Giới thiệu tối đa 500 ký tự.").optional(),
+  gender: z.enum(["MALE", "FEMALE"]).optional(),
+  date_of_birth: z.string().refine(validBirthDate, "Nhập ngày hợp lệ theo YYYY-MM-DD, không ở tương lai.").optional(),
+  timezone: z.string().refine(value => {
+    try { new Intl.DateTimeFormat("vi-VN", { timeZone: value }); return value.length > 0; } catch { return false; }
+  }, "Múi giờ không hợp lệ, ví dụ Asia/Ho_Chi_Minh.").optional(),
+  avatar_url: httpsUrl.optional(), cover_url: httpsUrl.optional(),
+}).strict();
+export type ProfileUpdate = z.infer<typeof updateProfileSchema>;
+
+export const editProfileSchema = z.object({
+  full_name: updateProfileSchema.shape.full_name.unwrap(),
+  bio: updateProfileSchema.shape.bio.unwrap(),
+  gender: z.enum(["", "MALE", "FEMALE"]),
+  date_of_birth: z.string().refine(value => value === "" || validBirthDate(value), "Ngày sinh không hợp lệ (YYYY-MM-DD)."),
+  timezone: z.string().refine(value => value === "" || updateProfileSchema.shape.timezone.safeParse(value).success, "Múi giờ không hợp lệ."),
+});
+export type EditProfileValues = z.infer<typeof editProfileSchema>;
+export function profileFormValues(profile: Profile): EditProfileValues {
+  return { full_name: profile.full_name ?? "", bio: profile.bio ?? "", gender: profile.gender ?? "",
+    date_of_birth: profile.date_of_birth ?? "", timezone: profile.timezone ?? "" };
+}
+export function profileFormUpdate(values: EditProfileValues): ProfileUpdate {
+  const data = editProfileSchema.parse(values);
+  return updateProfileSchema.parse({ full_name: data.full_name, bio: data.bio,
+    ...(data.gender ? { gender: data.gender } : {}),
+    ...(data.date_of_birth ? { date_of_birth: data.date_of_birth } : {}),
+    ...(data.timezone ? { timezone: data.timezone } : {}),
+  });
+}
