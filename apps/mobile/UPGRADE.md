@@ -63,3 +63,8 @@ Local npm cache belongs in ignored tmp/npm-cache, not in the workspace root.
 - Mobile typecheck passed; removed deprecated TypeScript baseUrl, made paths relative.
 - Doctor 21/22: known Hermes V1 memory regression in SDK 56; Doctor advises SDK 57.
   This is an intermediate checkpoint, not the target release.
+
+## SDK 57
+
+- Doctor 21/21; mobile typecheck passed.
+- RN 0.86.3 includes the Hermes regression fix.
