@@ -4,11 +4,41 @@ Expo **58.0.23**, React Native **0.88.1**, React **19.3.0**.
 Hướng dẫn nâng cấp nằm ở [UPGRADE.md](UPGRADE.md). Chỉ mobile được nâng;
 backend local và web admin không cần chạy khi sử dụng API được cung cấp.
 
-## Mở app không cần tài khoản
+## Core Function 06 — Social Feed (Live mặc định)
 
-Mặc định app bật chế độ demo: vào thẳng Bảng tin, dùng hồ sơ và bài viết mẫu,
-không gọi API hoặc WebSocket, không đọc/xóa token đã lưu. Các chức năng chưa
-triển khai vẫn là placeholder. Dừng Metro rồi chạy lại để nhận cấu hình mới:
+Trang chủ lấy Activity Feed thật, mở bài viết/bình luận/reply; tạo/sửa/xóa bài của
+mình, tối đa4 ảnh verified, reaction LIKE/LOVE/WOW qua POST `/react`.
+`EXPO_PUBLIC_DEMO_MODE=false` là mặc định từ Core06. Social không có mock fallback
+hoặc dữ liệu demo. Xem [CORE06.md](CORE06.md) về mapping DTO, quyền, file và checklist.
+
+```powershell
+# Đứng tại apps/mobile; dừng Metro cũ trước khi đổi biến môi trường
+$env:EXPO_PUBLIC_DEMO_MODE='false'
+$env:EXPO_PUBLIC_API_BASE_URL='https://snsqb.duckdns.org/api/v1'
+npm.cmd run start -- --clear
+```
+
+## Question Bank — Core Function 01
+
+Tab **Khám phá** có danh mục môn học, lớp học phần đang tham gia, tìm kiếm và
+chọn lớp theo phiên. Xem [CORE01.md](CORE01.md) để biết hợp đồng API, file thay đổi,
+kiểm thử và cách chạy demo/live. Form và quản lý đề xuất đã có ở Core02–03.
+
+## Giai đoạn 1: Calm Study, Authentication & Profile
+
+Từ Core06, mặc định là **Live Mode** (`EXPO_PUBLIC_DEMO_MODE=false`), cần đăng nhập
+tài khoản backend được cấp. Login, Profile,
+Edit Profile và Settings/Appearance đã có implementation API/theme; xem
+[PHASE1.md](PHASE1.md) để biết endpoint, file thay đổi, kết quả kiểm tra và giới hạn.
+Trong gốc repo dùng `npm run mobile -- --clear`; trong `apps/mobile` dùng
+`npm run start -- --clear`. Nếu Metro đang chạy, dừng và khởi động lại sau khi đổi `.env`.
+
+## Xem trước không cần tài khoản (demo tùy chọn)
+
+Bật `EXPO_PUBLIC_DEMO_MODE=true` chỉ để xem các module demo cũ như Profile,
+Question Bank, Practice, Exams; không gọi API hoặc WebSocket, không đọc/xóa token
+đã lưu. Social Feed không hiển thị bài mẫu và yêu cầu Live Mode.
+Dừng Metro rồi chạy lại để nhận cấu hình mới:
 
 ```sh
 # Nếu đang ở apps/mobile
@@ -62,10 +92,41 @@ import React Native Firebase trong Expo Go ngay cả khi bật nhầm cờ.
 - Mở màn hình đăng nhập, thử email sai định dạng và đăng nhập bằng tài khoản cấp.
 - Mở bảng tin: tải dữ liệu, kéo refresh, cuộn phân trang và thử mất/kết nối mạng.
 - Mở Cá nhân, đăng xuất; đóng/mở app để kiểm tra khôi phục phiên.
-- Các trang câu hỏi, đề thi, chat, game, cài đặt vẫn là placeholder.
+- Mở Cá nhân → Chỉnh sửa hồ sơ; thử ảnh avatar/cover nhỏ hơn 4 MB.
+- Mở Settings → đổi Light/Dark/System, đóng/mở app để kiểm tra lựa chọn đã lưu.
+- Các trang câu hỏi, đề thi, chat, game vẫn là placeholder.
 
 Kiểm tra tĩnh/bundle không chứng minh đăng nhập hoặc chạy thành công trên máy
 thật. Cần kiểm tra riêng trên cả iPhone và Android, với tài khoản và API thật.
+
+## Core Function 05 — Tạo và xuất đề thi
+
+Khám phá → Đề thi của tôi / Tạo đề. Live tạo/danh sách dành cho giảng viên theo
+Swagger; demo cho xem form/đề minh họa và không tạo/export giả. Tạo theo môn,
+lớp phụ trách, cấu hình độ khó/chủ đề; xem chi tiết và xuất PDF/XLSX qua URL
+backend. Đã thêm Expo FileSystem/Sharing đúng SDK58 để lưu/chia sẻ file thật.
+Xem [CORE05.md](CORE05.md) về DTO, phân quyền, export và kiểm thử thiết bị.
+
+## Core Function 04 — Luyện tập và đánh giá câu hỏi
+
+Khám phá → Luyện tập theo ID phiên. Demo mở câu hỏi minh họa, không gửi/chấm giả.
+Live dùng ID được cung cấp, API kiểm tra quyền; có thêm lối vào từ detail đề xuất
+RESOLVED. Trả lời, xem kết quả server, đánh giá0–4, báo lỗi và xem thống kê/ratings.
+Xem [CORE04.md](CORE04.md) về DTO, giới hạn khám phá phiên và checklist kiểm thử.
+
+## Core Function 03 — Quản lý đề xuất
+
+Khám phá → Đề xuất của tôi: danh sách phân trang và chi tiết câu hỏi/phản hồi.
+Live Mode cho sửa/xóa phiên PENDING sau khi kiểm tra lại từ server; Demo chỉ xem.
+Xem [CORE03.md](CORE03.md) về DTO, giới hạn hợp đồng, file và cách kiểm thử.
+
+## Core Function 02 — Đề xuất câu hỏi
+
+Khám phá → Lớp của tôi → chọn lớp được phép đề xuất → Đề xuất câu hỏi.
+Demo mặc định cho nhập/kiểm tra bản nháp; không gửi API hoặc giả lập thành công.
+Live Mode hỗ trợ POST `/sessions/propose` sau khi kiểm tra lại quyền lớp.
+Xem [CORE02.md](CORE02.md) về DTO, kiểm thử, file thay đổi và cách chạy.
+Bản nháp chỉ trong RAM, bị xóa khi đóng/reload app hoặc đổi phiên tài khoản.
 
 ## Kết quả kiểm tra nâng cấp
 

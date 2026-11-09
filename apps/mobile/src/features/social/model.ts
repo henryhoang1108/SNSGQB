@@ -1,0 +1,33 @@
+import { z } from "zod";
+const str = z.string().nullish(); const num = z.number().int().safe().nullish();
+const id = z.number().int().positive().safe();
+export const reactionType = z.enum(["LIKE", "LOVE", "WOW"]);
+export const visibility = z.enum(["PUBLIC", "ONLY_ME", "FRIENDS"]);
+export const authorSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str });
+export const mediaSchema = z.object({ key: str, url: str, type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).nullish(), width: num, height: num, size: num, duration: num, name: str, thumbnail_url: str });
+export const postSchema = z.object({ post_id: num, content: str, post_type: z.enum(["LEARNING_VIDEO", "SOCIAL_POST", "QUESTION_APPROVED_NOTIFICATION", "LEADERBOARD_HONOR"]).nullish(),
+  media_urls: z.array(mediaSchema).nullish(), visibility: visibility.nullish(), author: authorSchema.nullish(), react_count: num, comment_count: num,
+  reacted_by_me: z.boolean().nullish(), my_reaction: reactionType.nullish(), created_at: str, updated_at: str, lecturer_note: str, lecturer_note_added_at: str,
+  can_edit_lecturer_note: z.boolean().nullish(), noted_lecturer: authorSchema.nullish(), subject_id: num, subject_name: str, subject_code: str, session_id: num });
+export const feedItemSchema = z.object({ feed_id: num, target_id: num, target_type: z.enum(["POST", "QUESTION", "SESSION", "BADGE", "COSMETIC", "USER", "SUBJECT"]).nullish(),
+  action_type: z.enum(["CREATED_POST", "PUBLISHED_LECTURE_VIDEO", "SESSION_RESOLVED_APPROVED", "EARNED_BADGE", "REACHED_MILESTONE"]).nullish(), actor: authorSchema.nullish(), content: z.record(z.unknown()).nullish(), created_at: str, weight: num });
+const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
+export const feedPageSchema = z.object({ items: z.array(feedItemSchema).nullish(), pagination });
+export interface Comment { comment_id?: number | null; target_type?: string | null; target_id?: number | null; parent_comment_id?: number | null; content?: string | null; media_url?: string | null; author?: z.infer<typeof authorSchema> | null; created_at?: string | null; deleted?: boolean | null; reply_count?: number | null; replies?: Comment[] | null }
+export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment_id: num, target_type: str, target_id: num, parent_comment_id: num, content: str, media_url: str, author: authorSchema.nullish(), created_at: str, deleted: z.boolean().nullish(), reply_count: num, replies: z.array(commentSchema).nullish() }));
+export const commentPageSchema = z.object({ items: z.array(commentSchema).nullish(), pagination });
+const requestMedia = mediaSchema.transform(item => Object.fromEntries(Object.entries(item).filter(([, value]) => value != null)));
+export const postWriteSchema = z.object({ content: z.string(), visibility, media_urls: z.array(requestMedia).optional() })
+  .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài")
+  .refine(v => v.content.trim().length > 0 || !!v.media_urls?.length, "Bài viết cần nội dung hoặc ảnh");
+export const commentWriteSchema = z.object({ content: z.string(), media_url: z.string().optional() })
+  .refine(v => v.content.trim().length > 0 || !!v.media_url, "Bình luận cần nội dung hoặc ảnh");
+export const reactionResponseSchema = z.object({ my_reaction: reactionType.nullish(), total_count: num, reaction_counts: z.record(z.number().int()).nullish() });
+export type Post = z.infer<typeof postSchema>; export type FeedItem = z.infer<typeof feedItemSchema>;
+export type Media = z.infer<typeof mediaSchema>;
+export type PostWrite = z.input<typeof postWriteSchema>;
+export function isMine(author: Post["author"], userId?: number) { return userId != null && author?.user_id === userId; }
+export function nextCursor(page: { pagination?: { has_next?: boolean | null; after?: number | null } | null }, previous?: number, cursors: (number | undefined)[] = []) {
+  const after = page.pagination?.after;
+  return page.pagination?.has_next === true && after != null && after > 0 && after !== previous && !cursors.includes(after) ? after : undefined;
+}

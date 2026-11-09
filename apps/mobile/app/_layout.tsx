@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AppState, Text, View } from "react-native";
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -8,10 +8,16 @@ import { useAuthStore, syncDeviceFid } from "@/store/auth.store";
 import { observeNetwork, useNetworkStore } from "@/store/network.store";
 import { queryClient } from "@/api/query-client";
 import { chatSocket } from "@/realtime/stomp";
-import { colors } from "@/theme/colors";
+import { useAppTheme } from "@/theme/useAppTheme";
+import { useThemeStore } from "@/theme/theme.store";
+import { LoadingState } from "@/components/ui";
 import { DEMO_MODE } from "@/demo";
 
 export default function RootLayout() {
+  const { colors, isDark } = useAppTheme();
+  const themeHydrated = useThemeStore(s => s.hydrated);
+  const hydrateTheme = useThemeStore(s => s.hydrate);
+  useEffect(() => { void hydrateTheme(); }, [hydrateTheme]);
   const hydrate = useAuthStore(s => s.hydrate);
   const userId = useAuthStore(s => s.user?.userId);
   const online = useNetworkStore(s => s.online);
@@ -27,22 +33,28 @@ export default function RootLayout() {
     });
     return () => { listener.remove(); chatSocket.disconnect(); };
   }, [userId, online]);
-  return <SafeAreaProvider><QueryClientProvider client={queryClient}>
-    <StatusBar style="dark" />
-    <View style={{ flex: 1 }}>
+  const baseTheme = isDark ? DarkTheme : DefaultTheme;
+  const navigationTheme = { ...baseTheme, colors: { ...baseTheme.colors, primary: colors.primaryDark,
+    background: colors.background, card: colors.surface, text: colors.textPrimary, border: colors.border, notification: colors.danger } };
+  return <SafeAreaProvider><QueryClientProvider client={queryClient}><ThemeProvider value={navigationTheme}>
+    <StatusBar style={isDark ? "light" : "dark"} />
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       {online === false && <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.danger }}>
-        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.textOnPrimary, padding: 10, textAlign: "center" }}>Không có kết nối mạng</Text>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.textOnDanger, padding: 10, textAlign: "center" }}>Không có kết nối mạng</Text>
       </SafeAreaView>}
-      <Stack screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.textPrimary,
+      {!themeHydrated ? <LoadingState message="Đang chuẩn bị không gian học tập…" /> : <Stack screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.textPrimary,
+        headerShadowVisible: false, headerTitleStyle: { fontSize: 16, fontWeight: "600" },
         contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="chat" options={{ title: "Tin nhắn" }} />
-        <Stack.Screen name="question" options={{ title: "Câu hỏi" }} />
+        <Stack.Screen name="question" options={{ headerShown: false }} />
+        <Stack.Screen name="social" options={{ headerShown: false }} />
         <Stack.Screen name="exam" options={{ title: "Đề thi" }} />
         <Stack.Screen name="game" options={{ title: "Minigame" }} />
-        <Stack.Screen name="settings" options={{ title: "Cài đặt" }} />
-      </Stack>
+        <Stack.Screen name="settings" options={{ title: "Giao diện & cài đặt" }} />
+        <Stack.Screen name="profile" options={{ title: "Chỉnh sửa hồ sơ" }} />
+      </Stack>}
     </View>
-  </QueryClientProvider></SafeAreaProvider>;
+  </ThemeProvider></QueryClientProvider></SafeAreaProvider>;
 }
