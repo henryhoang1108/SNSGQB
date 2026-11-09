@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import Constants from "expo-constants";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Device from "expo-device";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -18,6 +18,8 @@ export function getDeviceId(): Promise<string> {
 }
 
 export async function getFid(): Promise<string | undefined> {
+  // Expo Go never contains React Native Firebase, even if the config flag is set.
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return undefined;
   const extra = Constants.expoConfig?.extra;
   const enabled = Platform.OS === "android" ? extra?.firebaseAndroidEnabled
     : Platform.OS === "ios" ? extra?.firebaseIosEnabled : false;

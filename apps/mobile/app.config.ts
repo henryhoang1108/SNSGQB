@@ -5,8 +5,9 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => {
   const androidFile = process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
   const iosFile = process.env.GOOGLE_SERVICE_INFO_PLIST ?? "./GoogleService-Info.plist";
-  const hasAndroid = existsSync(resolve(__dirname, androidFile));
-  const hasIos = existsSync(resolve(__dirname, iosFile));
+  const enableFirebase = process.env.ENABLE_FIREBASE === "true";
+  const hasAndroid = enableFirebase && existsSync(resolve(__dirname, androidFile));
+  const hasIos = enableFirebase && existsSync(resolve(__dirname, iosFile));
   return {
     ...config,
     name: "SQB",
