@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useAuthStore } from "@/store/auth.store";
 import { colors } from "@/theme/colors";
 import { ExitApp } from "@/components/ExitApp";
+import { DEMO_MODE } from "@/demo";
 
 export default function ProfileScreen() {
   const user = useAuthStore((s) => s.user);
@@ -27,9 +28,9 @@ export default function ProfileScreen() {
         <Text style={styles.rowText}>Minigame & xếp hạng</Text>
       </Pressable>
 
-      <Pressable style={styles.logout} onPress={onLogout}>
+      {DEMO_MODE ? <Text style={styles.role}>Bạn đang xem thử bằng dữ liệu mẫu.</Text> : <Pressable style={styles.logout} onPress={onLogout}>
         <Text style={styles.logoutText}>Đăng xuất</Text>
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }

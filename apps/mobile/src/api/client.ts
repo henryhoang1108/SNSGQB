@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { assertOnline } from "@/store/network.store";
+import { DEMO_MODE } from "@/demo";
 
 /**
  * Client HTTP cho toàn bộ API.
@@ -85,6 +86,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
 }
 
 async function rawRequest(path: string, options: RequestOptions = {}): Promise<Response> {
+  if (DEMO_MODE) throw new Error("Chế độ demo đang dùng dữ liệu mẫu. Bật chế độ API thật để thực hiện thao tác này.");
   assertOnline();
   // Runtime protection also covers dynamic paths; never send to admin endpoints.
   if (!path.startsWith("/") || /[?#\\]/.test(path) || path.split("/").some(p => p === ".." || p === ".")

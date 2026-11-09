@@ -9,6 +9,7 @@ import { observeNetwork, useNetworkStore } from "@/store/network.store";
 import { queryClient } from "@/api/query-client";
 import { chatSocket } from "@/realtime/stomp";
 import { colors } from "@/theme/colors";
+import { DEMO_MODE } from "@/demo";
 
 export default function RootLayout() {
   const hydrate = useAuthStore(s => s.hydrate);
@@ -17,7 +18,7 @@ export default function RootLayout() {
   useEffect(() => observeNetwork(), []);
   useEffect(() => { void hydrate(); }, [hydrate]);
   useEffect(() => {
-    if (!userId || online === false) { chatSocket.disconnect(); return; }
+    if (DEMO_MODE || !userId || online === false) { chatSocket.disconnect(); return; }
     chatSocket.connect();
     void syncDeviceFid().catch(() => {});
     const listener = AppState.addEventListener("change", state => {

@@ -4,6 +4,21 @@ Expo **58.0.23**, React Native **0.88.1**, React **19.3.0**.
 Hướng dẫn nâng cấp nằm ở [UPGRADE.md](UPGRADE.md). Chỉ mobile được nâng;
 backend local và web admin không cần chạy khi sử dụng API được cung cấp.
 
+## Mở app không cần tài khoản
+
+Mặc định app bật chế độ demo: vào thẳng Bảng tin, dùng hồ sơ và bài viết mẫu,
+không gọi API hoặc WebSocket, không đọc/xóa token đã lưu. Các chức năng chưa
+triển khai vẫn là placeholder. Dừng Metro rồi chạy lại để nhận cấu hình mới:
+
+```sh
+# Nếu đang ở apps/mobile
+npm run start -- --clear
+```
+
+Để dùng server thật, đặt `EXPO_PUBLIC_DEMO_MODE=false` trong `.env`, khởi động
+lại Metro, rồi đăng nhập bằng tài khoản được cấp. Phần tài khoản/API bên dưới
+chỉ cần cho chế độ này; demo không cần tài khoản hoặc cấu hình API.
+
 ## Chuẩn bị điện thoại thật
 
 1. Cài Expo Go tương thích SDK của app trên iPhone/Android. Máy tính và điện

@@ -7,14 +7,16 @@ import { api } from "@/api/client";
 import { colors } from "@/theme/colors";
 import { feedAction, feedText } from "@/features/feed/presentation";
 import { useAuthStore } from "@/store/auth.store";
+import { DEMO_MODE, getDemoFeed } from "@/demo";
+import type { FeedPage } from "@/features/feed/presentation";
 
 export default function FeedScreen() {
   const userId = useAuthStore(s => s.user?.userId);
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: ["activity-feeds", userId], enabled: !!userId,
+    queryKey: ["activity-feeds", DEMO_MODE ? "demo" : "live", userId], enabled: !!userId,
     initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => api.get<components["schemas"]["CursorResponseActivityFeedItemDto"]>("/activity-feeds", { after: pageParam, limit: 20 }, { signal }),
+    queryFn: ({ pageParam, signal }): Promise<FeedPage> => DEMO_MODE ? Promise.resolve(getDemoFeed()) : api.get<components["schemas"]["CursorResponseActivityFeedItemDto"]>("/activity-feeds", { after: pageParam, limit: 20 }, { signal }),
     getNextPageParam: (last, _pages, cursor) => last.pagination?.has_next && last.pagination.after !== cursor
       ? last.pagination.after ?? undefined : undefined,
   });
@@ -24,7 +26,9 @@ export default function FeedScreen() {
     setRefreshing(true);
     try { await query.refetch(); } finally { setRefreshing(false); }
   }
-  return <View style={styles.list}><FlashList
+  return <View style={styles.list}>
+    {DEMO_MODE && <Text style={styles.demo}>Chế độ demo · Dữ liệu mẫu</Text>}
+    <FlashList
     data={items} keyExtractor={item => String(item.feed_id)}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
@@ -42,6 +46,7 @@ export default function FeedScreen() {
     </View>} /></View>;
 }
 const styles = StyleSheet.create({
+  demo: { padding: 12, color: colors.primary, backgroundColor: colors.surface, textAlign: "center" },
   list: { flex: 1, backgroundColor: colors.background },
   card: { backgroundColor: colors.surface, marginHorizontal: 12, marginTop: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   author: { fontWeight: "600", color: colors.textPrimary, marginBottom: 6 },

@@ -7,6 +7,7 @@ import type { components } from "@sqb/api-types";
 import { api, ApiError, configureAuth } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { getDeviceMetadata, getFid } from "@/features/auth/device";
+import { DEMO_MODE, demoUser } from "@/demo";
 
 const REFRESH_KEY = "sqb.refresh_token";
 const tokensSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1) });
@@ -38,6 +39,7 @@ function permanentAuthError(error: unknown): boolean {
 }
 let refreshWork: { version: number; promise: Promise<string | null> } | null = null;
 export function refreshSession(): Promise<string | null> {
+  if (DEMO_MODE) return Promise.resolve(null);
   const version = sessionVersion;
   if (refreshWork?.version === version) return refreshWork.promise;
   const promise = (async () => {
@@ -69,12 +71,13 @@ async function loadProfile(): Promise<AuthUser> {
     coverUrl: profile.cover_url ?? undefined };
 }
 export async function syncDeviceFid(): Promise<void> {
+  if (DEMO_MODE) return;
   const version = sessionVersion;
   const fid = await getFid();
   if (fid && version === sessionVersion && useAuthStore.getState().user) await api.post("/devices/fid", { fid });
 }
 export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null, accessToken: null, hydrated: false, restoring: false, restoreError: null,
+  user: DEMO_MODE ? demoUser : null, accessToken: null, hydrated: DEMO_MODE, restoring: false, restoreError: null,
   hydrate: async () => {
     if (get().restoring || get().user) return;
     const version = sessionVersion;
@@ -113,6 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
   logout: async () => {
+    if (DEMO_MODE) return;
     // Request starts with the current token, then local access is revoked immediately.
     const revoke = api.post("/auth/logout", undefined, { skipRefresh: true }).catch(() => {});
     await invalidateSession();

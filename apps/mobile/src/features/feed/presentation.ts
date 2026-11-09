@@ -1,5 +1,7 @@
 import type { components } from "@sqb/api-types";
-type FeedItem = components["schemas"]["ActivityFeedItemDto"];
+// The upstream spec leaves content unstructured; keep it unknown until rendering.
+export type FeedItem = Omit<components["schemas"]["ActivityFeedItemDto"], "content"> & { content?: unknown };
+export type FeedPage = Omit<components["schemas"]["CursorResponseActivityFeedItemDto"], "items"> & { items?: FeedItem[] };
 const actions: Record<NonNullable<FeedItem["action_type"]>, string> = {
   CREATED_POST: "đã đăng bài viết", PUBLISHED_LECTURE_VIDEO: "đã đăng video bài giảng",
   SESSION_RESOLVED_APPROVED: "có phiên câu hỏi được duyệt", EARNED_BADGE: "đã nhận huy hiệu", REACHED_MILESTONE: "đã đạt cột mốc mới",
