@@ -1,0 +1,30 @@
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { Text } from "react-native";
+import { AppButton, AppCard, EmptyState, ErrorState, LoadingState, ScreenContainer } from "@/components/ui";
+import { Eyebrow } from "@/components/design";
+import { useAppTheme } from "@/theme/useAppTheme";
+import { DemoNotice } from "./components";
+import { routeId } from "./model";
+import { catalogErrorMessage, useSubjects } from "./queries";
+
+export default function SubjectScreen() {
+  const { colors: c, typography } = useAppTheme();
+  const params = useLocalSearchParams<{ subjectId?: string | string[] }>();
+  const id = routeId(params.subjectId);
+  const query = useSubjects(id != null);
+  const subject = query.data?.find(item => item.subject_id === id);
+  return <><Stack.Screen options={{ title: "Thông tin môn học" }} /><ScreenContainer>
+    <DemoNotice />
+    {id == null ? <EmptyState title="Mã môn học không hợp lệ" description="Quay lại danh mục để chọn môn học." />
+      : query.isPending ? <LoadingState />
+      : query.error ? <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />
+      : !subject ? <EmptyState title="Không tìm thấy môn học" description="Môn học không có trong danh mục hiện tại." />
+      : <AppCard><Eyebrow>THÔNG TIN MÔN HỌC</Eyebrow>
+        {subject.code && <Text style={{ color: c.primaryDark, fontWeight: "700", fontSize: 13 }}>{subject.code}</Text>}
+        <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>{subject.name || "Chưa có tên môn học"}</Text>
+        <Text style={{ color: c.textMuted, lineHeight: 22 }}>Xem các lớp học phần bạn đang tham gia của môn này để chọn lớp phù hợp.</Text>
+        <AppButton title="Xem lớp học phần của tôi" onPress={() => router.push({ pathname: "/question/classes", params: { subjectId: String(id) } })} />
+      </AppCard>}
+    <AppButton title="Về danh mục môn học" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
+  </ScreenContainer></>;
+}

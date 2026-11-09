@@ -1,1 +1,23 @@
-export { ProtectedLayout as default } from "@/components/Access";
+import { Stack } from "expo-router";
+import { ProtectedLayout } from "@/components/Access";
+import { useAppTheme } from "@/theme/useAppTheme";
+
+export default function QuestionBankLayout() {
+  const { colors: c } = useAppTheme();
+  return <ProtectedLayout><Stack screenOptions={{ headerStyle: { backgroundColor: c.surface }, headerTintColor: c.textPrimary,
+    headerShadowVisible: false, headerTitleStyle: { fontSize: 16, fontWeight: "600" }, contentStyle: { backgroundColor: c.background } }}>
+    <Stack.Screen name="index" options={{ headerShown: false }} />
+    <Stack.Screen name="subject" options={{ title: "Thông tin môn học" }} />
+    <Stack.Screen name="classes" options={{ title: "Lớp học phần của tôi" }} />
+    <Stack.Screen name="selected" options={{ title: "Lớp học phần đã chọn" }} />
+    <Stack.Screen name="propose" options={{ title: "Đề xuất câu hỏi", gestureEnabled: false }} />
+    <Stack.Screen name="submissions" options={{ title: "Đề xuất của tôi" }} />
+    <Stack.Screen name="submission" options={{ title: "Chi tiết đề xuất" }} />
+    <Stack.Screen name="submission-edit" options={{ title: "Chỉnh sửa đề xuất", gestureEnabled: false }} />
+    <Stack.Screen name="practice" options={{ title: "Luyện tập câu hỏi" }} />
+    <Stack.Screen name="practice-session" options={{ title: "Câu hỏi luyện tập" }} />
+    <Stack.Screen name="exams" options={{ title: "Đề thi của tôi" }} />
+    <Stack.Screen name="exam-generate" options={{ title: "Tạo đề thi" }} />
+    <Stack.Screen name="exam-detail" options={{ title: "Chi tiết đề thi" }} />
+  </Stack></ProtectedLayout>;
+}

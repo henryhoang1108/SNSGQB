@@ -1,0 +1,171 @@
+jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("@/api/client", () => {
+  class ApiError extends Error {
+    code: string; status: number;
+    constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; }
+  }
+  return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
+});
+jest.mock("@/store/auth.store", () => {
+  const { create } = jest.requireActual<typeof import("zustand")>("zustand");
+  return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
+});
+jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {} }));
+import { api, ApiError, request } from "@/api/client";
+import { queryClient } from "@/api/query-client";
+import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
+import { questionBankScope } from "../src/features/questionbank/selection.store";
+import { answerRequestSchema, mapAnswer, practiceQuestionSchema, rateRequestSchema, reportRequestSchema, sessionQuestionsSchema, statisticsSchema, toggleAnswer, visibleResult } from "../src/features/practice/model";
+import { demoPracticeSession, DEMO_PRACTICE_SESSION } from "../src/features/practice/demo";
+import { loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, practiceError, sendPracticeAction } from "../src/features/practice/service";
+import { invalidatePractice, practiceKeys, recordPracticeError, recordPracticeSuccess, type PracticeMutationInput } from "../src/features/practice/queries";
+import { usePracticeState } from "../src/features/practice/practice.store";
+const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
+const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
+const question = () => demoPracticeSession().questions![0]!;
+const input = (): PracticeMutationInput => ({ owner: questionBankScope()!, sessionId: 8401, questionId: 84011, action: { kind: "answer", question: question(), selected: ["A", "B"] } });
+beforeEach(() => {
+  jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1);
+  useAuthStore.setState({ user }); queryClient.clear(); usePracticeState.getState().clear();
+});
+afterAll(() => queryClient.clear());
+test("question DTO maps optional/nullable interactions and does not require exposed answers", () => {
+  expect(practiceQuestionSchema.parse({ question_id: 1, options: [{ key: "A", text: "A" }], hidden_fields: null, my_interaction: { answered: false } }).options?.[0]).not.toHaveProperty("is_correct");
+  expect(sessionQuestionsSchema.parse({ questions: [] }).questions).toEqual([]);
+  expect(sessionQuestionsSchema.parse({ questions: null }).questions).toBeNull();
+  expect(practiceQuestionSchema.safeParse({ source: "AI" }).success).toBe(false);
+});
+test("select and unselect supports multiple keys without mutating input", () => {
+  const previous = ["A"]; const next = toggleAnswer(previous, "B");
+  expect(next).toEqual(["A", "B"]); expect(previous).toEqual(["A"]);
+  expect(toggleAnswer(next, "A")).toEqual(["B"]);
+});
+test("answer mapping uses keys and optional current question timestamp exactly", () => {
+  expect(mapAnswer(question(), ["A", "B", "A"])).toEqual({ selected_options: ["A", "B"], question_updated_at: "2026-11-01T08:00:00Z" });
+  expect(mapAnswer({ ...question(), updated_at: undefined }, ["A"])).toEqual({ selected_options: ["A"] });
+  expect(() => mapAnswer(question(), ["Z"])).toThrow("Phương án");
+  expect(() => mapAnswer(question(), [])).toThrow();
+  expect(answerRequestSchema.safeParse({ selected_options: ["A"], question_updated_at: "bad" }).success).toBe(false);
+});
+test.each([true, null, undefined])("answered=%s blocks new answer mapping", answered => {
+  expect(() => mapAnswer({ ...question(), my_interaction: { answered } }, ["A"])).toThrow("trạng thái");
+});
+test("result visibility hides hidden fields until confirmed answered; never calculates correctness", () => {
+  const q = { ...question(), hidden_fields: { correct_answer: "A,B", explanation: "Explanation", was_correct: false } };
+  expect(visibleResult(q)).toBeNull();
+  expect(visibleResult({ ...q, my_interaction: { answered: true } })).toEqual({ correct_answer: "A,B", explanation: "Explanation", is_correct: false });
+  expect(visibleResult(q, { is_correct: true, correct_answer: "A,B" })).toEqual({ is_correct: true, correct_answer: "A,B" });
+});
+test("rating is integer 0–4 and optional comment max500; report needs nonblank max500", () => {
+  expect(rateRequestSchema.parse({ rating: 0 })).toEqual({ rating: 0 });
+  for (const rating of [-1, 5, 1.5, null]) expect(rateRequestSchema.safeParse({ rating }).success).toBe(false);
+  expect(rateRequestSchema.safeParse({ rating: 4, comment: "x".repeat(501) }).success).toBe(false);
+  expect(reportRequestSchema.safeParse({ description: " " }).success).toBe(false);
+  expect(reportRequestSchema.safeParse({ description: "x".repeat(501) }).success).toBe(false);
+  expect(reportRequestSchema.parse({ description: " Cần sửa " })).toEqual({ description: "Cần sửa" });
+});
+test("session GET uses only provided ID; validates match and malformed data", async () => {
+  jest.mocked(api.get).mockResolvedValue(demoPracticeSession());
+  const signal = new AbortController().signal;
+  await expect(loadPracticeSession(questionBankScope()!, 8401, signal)).resolves.toEqual(demoPracticeSession());
+  expect(api.get).toHaveBeenCalledWith("/sessions/8401/questions", undefined, { signal });
+  jest.mocked(api.get).mockResolvedValue({ session_id: 999 });
+  await expect(loadPracticeSession(questionBankScope()!, 8401)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  jest.mocked(api.get).mockResolvedValue({ questions: "bad" });
+  await expect(loadPracticeSession(questionBankScope()!, 8401)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+test("statistics only maps backend values including zero; no invented metrics", async () => {
+  const raw = { total_answer: 0, correct_rate: 0, option_distribution: { A: 0 }, rating_summary: { avg_rating: null, total_ratings: 0, distribution: { "0": 0 } } };
+  jest.mocked(api.get).mockResolvedValue(raw);
+  await expect(loadQuestionStatistics(questionBankScope()!, 84011)).resolves.toEqual(raw);
+  expect(statisticsSchema.parse({})).toEqual({});
+  expect(api.get).toHaveBeenCalledWith("/questions/84011/statistics", undefined, { signal: undefined });
+});
+test("ratings GET maps items and documented pagination parameters", async () => {
+  const raw = { items: [{ user_id: 2, rating: 0, comment: null }], pagination: { has_next: true, after: 2 } };
+  jest.mocked(api.get).mockResolvedValue(raw);
+  await expect(loadQuestionRatings(questionBankScope()!, 84011, 10)).resolves.toEqual(raw);
+  expect(api.get).toHaveBeenCalledWith("/questions/84011/ratings", { limit: 10, after: 10 }, { signal: undefined });
+});
+test("answer POST returns server result, never replays after401", async () => {
+  jest.mocked(request).mockResolvedValue({ is_correct: false, correct_answer: "C", explanation: "Server explanation" });
+  const v = input(); await expect(sendPracticeAction(v.owner, v.questionId, v.action)).resolves.toEqual({ kind: "answer", data: { is_correct: false, correct_answer: "C", explanation: "Server explanation" } });
+  expect(request).toHaveBeenCalledWith("/questions/84011/answer", { method: "POST", body: mapAnswer(question(), ["A", "B"]), skipRefresh: true });
+});
+test("rate POST and report PUT strip internal action kind and use correct DTO", async () => {
+  jest.mocked(request).mockResolvedValue({ new_avg_rating: 2, new_rating_count: 3 });
+  await expect(sendPracticeAction(questionBankScope()!, 84011, { kind: "rate", rating: 0, comment: "Comment" })).resolves.toMatchObject({ kind: "rate", data: { new_avg_rating: 2 } });
+  expect(request).toHaveBeenLastCalledWith("/questions/84011/rate", { method: "POST", body: { rating: 0, comment: "Comment" }, skipRefresh: true });
+  jest.mocked(request).mockResolvedValue(null);
+  await expect(sendPracticeAction(questionBankScope()!, 84011, { kind: "report", description: "Fix" })).resolves.toEqual({ kind: "report" });
+  expect(request).toHaveBeenLastCalledWith("/questions/84011/report", { method: "PUT", body: { description: "Fix" }, skipRefresh: true });
+});
+test("duplicate answer is blocked synchronously", async () => {
+  let finish!: (v: unknown) => void;
+  jest.mocked(request).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const v = input(); const pending = sendPracticeAction(v.owner, v.questionId, v.action);
+  await expect(sendPracticeAction(v.owner, v.questionId, v.action)).rejects.toThrow("đang được gửi");
+  finish({ is_correct: true }); await pending; expect(request).toHaveBeenCalledTimes(1);
+});
+test.each([400, 401, 403, 404, 409, 412])("HTTP %s propagates without retry or fabricated result", async status => {
+  jest.mocked(request).mockRejectedValue(new ApiError("ERROR", "Backend", status));
+  const v = input(); await expect(sendPracticeAction(v.owner, v.questionId, v.action)).rejects.toMatchObject({ status });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+test.each(["TIMEOUT", "NETWORK"])("%s means uncertain; answer remains blocked without retry", async code => {
+  const error = new ApiError(code, "Interrupted", 0); jest.mocked(request).mockRejectedValue(error);
+  const v = input(); await expect(sendPracticeAction(v.owner, v.questionId, v.action)).rejects.toBe(error);
+  recordPracticeError(error, v);
+  expect(usePracticeState.getState().answers["8401:84011"]?.blocked).toBe("uncertain");
+  expect(practiceError(error)).toContain("chưa xác định"); expect(request).toHaveBeenCalledTimes(1);
+});
+test("malformed success becomes uncertain instead of success", async () => {
+  jest.mocked(request).mockResolvedValue({ is_correct: "yes" }); const v = input();
+  await expect(sendPracticeAction(v.owner, v.questionId, v.action)).rejects.toMatchObject({ code: "UNCERTAIN" });
+});
+test("409 locks answered, 412 clears choices and blocks until refreshed version", () => {
+  const v = input(); const s = usePracticeState.getState(); s.change(v.owner, "8401:84011", "A", question().updated_at);
+  recordPracticeError(new ApiError("STALE", "Changed", 412), v);
+  expect(usePracticeState.getState().answers["8401:84011"]).toMatchObject({ selected: [], blocked: "stale" });
+  recordPracticeError(new ApiError("ANSWERED", "Already", 409), v);
+  expect(usePracticeState.getState().answers["8401:84011"]?.blocked).toBe("answered");
+});
+test("successful answer is retained even when question component has unmounted", () => {
+  const v = input(); recordPracticeSuccess({ kind: "answer", data: { is_correct: true, correct_answer: "A,B" } }, v);
+  expect(usePracticeState.getState().answers["8401:84011"]).toMatchObject({ blocked: "answered", result: { is_correct: true } });
+});
+test("invalidation refreshes only current session/question keys", async () => {
+  const owner = questionBankScope()!;
+  const keys = [practiceKeys.session(owner, 8401), practiceKeys.statistics(owner, 84011), practiceKeys.ratings(owner, 84011)];
+  keys.forEach(key => queryClient.setQueryData(key, {}));
+  const other = practiceKeys.session("other", 8401); queryClient.setQueryData(other, {});
+  await invalidatePractice(owner, 8401, 84011);
+  keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
+  expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+});
+test.each([null, { ...user, userId: 2 }])("logout/account switch clears selections/results and rejects old callbacks", async next => {
+  const v = input(); usePracticeState.getState().change(v.owner, "8401:84011", "A", question().updated_at);
+  useAuthStore.setState({ user: next }); expect(usePracticeState.getState().answers).toEqual({});
+  recordPracticeSuccess({ kind: "answer", data: { is_correct: true } }, v);
+  expect(usePracticeState.getState().answers).toEqual({});
+  await expect(loadPracticeSession(v.owner, 8401)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
+test("auth version changes cache key even for same user", () => {
+  const key = practiceKeys.session(questionBankScope(), 8401); jest.mocked(getAuthSessionVersion).mockReturnValue(2);
+  expect(practiceKeys.session(questionBankScope(), 8401)).not.toEqual(key);
+});
+test.each(["read", "write"])("late %s response after account switch is discarded", async kind => {
+  let finish!: (raw: unknown) => void; const v = input(); let pending: Promise<unknown>;
+  if (kind === "read") { jest.mocked(api.get).mockImplementation(() => new Promise(resolve => { finish = resolve; })); pending = loadPracticeSession(v.owner, 8401); }
+  else { jest.mocked(request).mockImplementation(() => new Promise(resolve => { finish = resolve; })); pending = sendPracticeAction(v.owner, v.questionId, v.action); }
+  useAuthStore.setState({ user: { ...user, userId: 2 } }); finish(kind === "read" ? demoPracticeSession() : { is_correct: true });
+  await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
+test("demo never calls API or acknowledges answer/rate/report", async () => {
+  mode.DEMO_MODE = true; const v = input();
+  await expect(loadPracticeSession(v.owner, DEMO_PRACTICE_SESSION)).resolves.toEqual(demoPracticeSession());
+  await expect(loadQuestionStatistics(v.owner, 84011)).resolves.toEqual({});
+  await expect(loadQuestionRatings(v.owner, 84011)).resolves.toMatchObject({ items: [] });
+  for (const action of [v.action, { kind: "rate" as const, rating: 1 }, { kind: "report" as const, description: "Fix" }]) await expect(sendPracticeAction(v.owner, 84011, action)).rejects.toThrow("Demo");
+  expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+});

@@ -1,5 +1,2 @@
-import { PlaceholderScreen } from "@/components/PlaceholderScreen";
-
-export default function QuestionScreen() {
-  return <PlaceholderScreen title="Câu hỏi" />;
-}
+import { Redirect } from "expo-router";
+export default function QuestionBankEntry() { return <Redirect href="/(tabs)/questions" />; }

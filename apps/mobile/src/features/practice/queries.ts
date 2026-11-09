@@ -1,0 +1,66 @@
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { ApiError } from "@/api/client";
+import { queryClient } from "@/api/query-client";
+import { useAuthStore } from "@/store/auth.store";
+import { questionBankScope } from "@/features/questionbank/selection.store";
+import { retryCatalog } from "@/features/questionbank/queries";
+import { nextSubmissionCursor } from "@/features/questionbank/submissions.model";
+import { loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, sendPracticeAction, type PracticeAction } from "./service";
+import { usePracticeState } from "./practice.store";
+
+export const practiceKeys = {
+  session: (owner: string | null, id: number | null) => ["practice", owner, "session", id] as const,
+  statistics: (owner: string | null, id: number | null) => ["practice", owner, "statistics", id] as const,
+  ratings: (owner: string | null, id: number | null) => ["practice", owner, "ratings", id] as const,
+};
+export function usePracticeOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
+export function usePracticeSession(id: number | null) {
+  const owner = usePracticeOwner();
+  return useQuery({ queryKey: practiceKeys.session(owner, id), enabled: !!owner && id != null,
+    queryFn: ({ signal }) => loadPracticeSession(owner!, id!, signal), staleTime: 0, retry: retryCatalog, networkMode: "always" });
+}
+export function useQuestionStatistics(id: number | null) {
+  const owner = usePracticeOwner();
+  return useQuery({ queryKey: practiceKeys.statistics(owner, id), enabled: !!owner && id != null,
+    queryFn: ({ signal }) => loadQuestionStatistics(owner!, id!, signal), staleTime: 30_000, retry: retryCatalog, networkMode: "always" });
+}
+export function useQuestionRatings(id: number | null) {
+  const owner = usePracticeOwner();
+  return useInfiniteQuery({ queryKey: practiceKeys.ratings(owner, id), enabled: !!owner && id != null,
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam, signal }) => loadQuestionRatings(owner!, id!, pageParam, signal),
+    getNextPageParam: (last, _pages, previous, cursors) => {
+      const next = nextSubmissionCursor(last, previous); return next != null && !cursors.includes(next) ? next : undefined;
+    }, staleTime: 30_000, retry: retryCatalog, networkMode: "always" });
+}
+export async function invalidatePractice(owner: string, sessionId: number, questionId: number) {
+  if (owner !== questionBankScope()) return;
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: practiceKeys.session(owner, sessionId), exact: true }),
+    queryClient.invalidateQueries({ queryKey: practiceKeys.statistics(owner, questionId), exact: true }),
+    queryClient.invalidateQueries({ queryKey: practiceKeys.ratings(owner, questionId), exact: true }),
+  ]);
+}
+export interface PracticeMutationInput { owner: string; sessionId: number; questionId: number; action: PracticeAction }
+export function recordPracticeSuccess(result: Awaited<ReturnType<typeof sendPracticeAction>>, v: PracticeMutationInput) {
+  if (v.owner !== questionBankScope()) return;
+  if (result.kind === "answer" && v.action.kind === "answer") usePracticeState.getState().set(v.owner, `${v.sessionId}:${v.questionId}`,
+    { result: result.data, blocked: "answered", version: v.action.question.updated_at });
+  void invalidatePractice(v.owner, v.sessionId, v.questionId);
+}
+export function recordPracticeError(error: Error, v: PracticeMutationInput) {
+  if (v.owner !== questionBankScope() || !(error instanceof ApiError)) return;
+  if (v.action.kind === "answer") {
+    const state = usePracticeState.getState(); const key = `${v.sessionId}:${v.questionId}`;
+    if (error.status === 409) state.set(v.owner, key, { blocked: "answered" });
+    else if (error.status === 412) state.set(v.owner, key, { selected: [], blocked: "stale", version: v.action.question.updated_at });
+    else if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) state.set(v.owner, key, { blocked: "uncertain" });
+  }
+  if ([403, 404, 409, 412].includes(error.status)) void invalidatePractice(v.owner, v.sessionId, v.questionId);
+}
+export function usePracticeAction() {
+  return useMutation({ retry: false, networkMode: "always",
+    mutationFn: (v: PracticeMutationInput) => sendPracticeAction(v.owner, v.questionId, v.action),
+    onSuccess: recordPracticeSuccess, onError: recordPracticeError,
+  });
+}

@@ -1,0 +1,75 @@
+jest.mock("react", () => ({ ...jest.requireActual("react"), useEffect: jest.fn() }));
+jest.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", Image: "Image" }));
+jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", Feedback: "Feedback" }));
+jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
+jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
+jest.mock("../src/features/practice/practice.store", () => ({ usePracticeState: jest.fn() }));
+jest.mock("../src/features/practice/queries", () => ({ usePracticeAction: jest.fn() }));
+jest.mock("../src/features/practice/service", () => ({ practiceError: (error: Error) => error.message }));
+jest.mock("../src/features/practice/QuestionActions", () => "QuestionActions");
+jest.mock("../src/features/practice/QuestionInsights", () => "QuestionInsights");
+import PracticeQuestionCard from "../src/features/practice/PracticeQuestionCard";
+import { AnswerFeedback, Metrics } from "../src/features/practice/components";
+import { demoPracticeSession } from "../src/features/practice/demo";
+import { usePracticeState } from "../src/features/practice/practice.store";
+import { usePracticeAction } from "../src/features/practice/queries";
+import type { PracticeQuestion } from "../src/features/practice/model";
+
+function elements(node: any): any[] {
+  if (node == null || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(elements);
+  return [node, ...elements(node.props?.children)];
+}
+const question = () => demoPracticeSession().questions![0]!;
+const render = (q: PracticeQuestion = question()) => PracticeQuestionCard({ owner: "scope", sessionId: 8401, question: q });
+const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
+let state: any; let mutation: any;
+beforeEach(() => {
+  jest.clearAllMocks(); mode.DEMO_MODE = false;
+  state = { owner: "scope", answers: {}, change: jest.fn(), set: jest.fn() };
+  mutation = { isPending: false, mutate: jest.fn(), reset: jest.fn() };
+  jest.mocked(usePracticeState).mockReturnValue(state); jest.mocked(usePracticeAction).mockReturnValue(mutation);
+});
+test("checkbox selection is wired to owner-scoped state, without submitting", () => {
+  const boxes = elements(render()).filter(n => n.type === "Pressable");
+  expect(boxes).toHaveLength(3); expect(boxes[0].props.accessibilityRole).toBe("checkbox");
+  boxes[0].props.onPress(); expect(state.change).toHaveBeenCalledWith("scope", "8401:84011", "A", question().updated_at);
+  expect(mutation.mutate).not.toHaveBeenCalled();
+});
+test("submit uses all selected keys and backend question snapshot", () => {
+  state.answers["8401:84011"] = { selected: ["A", "B"], version: question().updated_at };
+  const button = elements(render()).find(n => n.type === "AppButton" && n.props.title === "Nộp đáp án");
+  expect(button.props.disabled).toBe(false); button.props.onPress();
+  expect(mutation.mutate).toHaveBeenCalledWith({ owner: "scope", sessionId: 8401, questionId: 84011, action: { kind: "answer", question: question(), selected: ["A", "B"] } });
+});
+test("hidden result is not rendered before answered flag even when fields are present", () => {
+  const q = { ...question(), hidden_fields: { correct_answer: "A,B", explanation: "Secret", was_correct: true } };
+  expect(elements(render(q)).find(n => n.type === AnswerFeedback).props.result).toBeNull();
+  expect(elements(render({ ...q, my_interaction: { answered: true } })).find(n => n.type === AnswerFeedback).props.result).toMatchObject({ is_correct: true });
+});
+test("pending/uncertain/answered states prevent another answer", () => {
+  for (const blocked of ["uncertain", "answered", "stale"]) {
+    state.answers["8401:84011"] = { selected: ["A"], blocked, version: question().updated_at };
+    expect(elements(render()).find(n => n.props?.title === "Nộp đáp án").props.disabled).toBe(true);
+  }
+  state.answers["8401:84011"] = { selected: ["A"], version: question().updated_at }; mutation.isPending = true;
+  expect(elements(render()).find(n => n.props?.title === "Nộp đáp án").props.disabled).toBe(true);
+});
+test("demo selection is allowed but server submission is disabled and direct callback is guarded", () => {
+  mode.DEMO_MODE = true; state.answers["8401:84011"] = { selected: ["A"], version: question().updated_at };
+  const button = elements(render()).find(n => n.props?.title === "Nộp đáp án");
+  expect(button.props.disabled).toBe(true); button.props.onPress(); expect(mutation.mutate).not.toHaveBeenCalled();
+});
+test("answer feedback displays false correctly and does not invent a correctness value", () => {
+  const feedback = elements(AnswerFeedback({ result: { is_correct: false, correct_answer: "C" } })).find(n => n.type === "Feedback");
+  expect(feedback.props.message).toContain("Chưa chính xác");
+  const unknown = elements(AnswerFeedback({ result: {} })).find(n => n.type === "Feedback");
+  expect(unknown.props.message).toContain("không có kết quả");
+  expect(AnswerFeedback({ result: null })).toBeNull();
+});
+test("missing metrics render nothing; real zero values remain visible", () => {
+  expect(Metrics({ title: "Distribution", values: null })).toBeNull();
+  const rows = elements(Metrics({ title: "Distribution", values: { A: 0 } })).filter(n => n.type === "Text");
+  expect(rows.some(n => JSON.stringify(n.props.children).includes('0'))).toBe(true);
+});
