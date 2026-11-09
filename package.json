@@ -14,7 +14,7 @@
     "check:spec": "node scripts/check-spec.mjs",
     "backend": "node scripts/backend.mjs",
     "build:web": "npm --workspace sqb-web-admin run build",
-    "mobile": "npm --workspace sqb-mobile run start",
+    "mobile": "npm --workspace sqb-mobile run start --",
     "web": "npm --workspace sqb-web-admin run dev"
   },
   "devDependencies": {
