@@ -5,6 +5,7 @@
     "module": "ESNext",
     "noUncheckedIndexedAccess": true,
     "baseUrl": ".",
+    "types": ["react", "react-native", "jest", "node"],
     "paths": {
       "@/*": ["src/*"]
     }

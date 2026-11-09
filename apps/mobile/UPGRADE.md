@@ -23,3 +23,20 @@ Official references:
 - https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/
 - https://docs.expo.dev/guides/monorepos/
 - https://docs.expo.dev/guides/using-firebase/
+
+## SDK 52
+
+- Expo 52.0.49, React Native 0.76.9, React 18.3.1.
+- Expo Doctor: 18/18 after repairing an incomplete dependency installation.
+- All workspace typechecks and 3 spec tests passed; 2 new Firebase gate tests passed.
+- Metro now uses Expo's automatic workspace configuration; expo-video plugin added.
+
+## Workspace isolation
+
+SDK 53 moves mobile to React 19 while web-admin stays on React 18. Hoisted
+dependencies were resolving the wrong React runtime and typings. Root .npmrc
+uses install-strategy=shallow so each workspace retains its own dependency tree.
+No web-admin source or configuration is changed. Use npm ci from the repo root;
+do not override the install strategy or run npm dedupe across the workspaces.
+
+Local npm cache belongs in ignored tmp/npm-cache, not in the workspace root.
