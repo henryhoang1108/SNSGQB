@@ -40,3 +40,15 @@ No web-admin source or configuration is changed. Use npm ci from the repo root;
 do not override the install strategy or run npm dedupe across the workspaces.
 
 Local npm cache belongs in ignored tmp/npm-cache, not in the workspace root.
+
+## SDK 53
+
+- Expo 53.0.27, React Native 0.79.6, React 19.0.0.
+- Doctor 18/18; all 4 workspace typechecks and all 5 tests passed.
+- Web build passed with elevated execution (sandbox blocked esbuild filesystem reads).
+
+## SDK 54
+
+- Doctor 18/18; mobile typecheck passed.
+- FlashList v2 no longer takes estimatedItemSize.
+- Reanimated v4 needs react-native-worklets; babel-preset-expo supplies its plugin.
