@@ -39,7 +39,7 @@ export default function PracticeQuestionCard({ owner, sessionId, question }: { o
         const checked = !!option.key && selected.includes(option.key);
         return <Pressable key={i} accessibilityRole="checkbox" accessibilityLabel={`${option.key ?? "?"}. ${option.text ?? "Phương án ảnh"}`} accessibilityState={{ checked, disabled: disabled || invalidKeys }} disabled={disabled || invalidKeys}
           onPress={() => { if (option.key && owner === questionBankScope()) state.change(owner, key, option.key, question.updated_at); }}
-          style={{ minHeight: 52, padding: 15, gap: 10, backgroundColor: checked ? c.primarySoft : c.surfaceMuted, borderColor: checked ? c.primaryDark : c.divider, borderWidth: 1, borderRadius: 16 }}>
+          style={{ minHeight: 56, padding: 16, gap: 10, backgroundColor: checked ? c.primarySoft : c.surface, borderColor: checked ? c.primaryDark : c.divider, borderWidth: checked ? 1.5 : 1, borderRadius: 22 }}>
           <Text style={{ color: c.textPrimary, lineHeight: 24 }}>{checked ? "☑" : "☐"} {option.key ?? "?"}. {option.text ?? ""}</Text><PracticeImage uri={option.media_url} />
         </Pressable>;
       })}

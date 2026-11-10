@@ -1,0 +1,155 @@
+jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("@/api/client", () => {
+  class ApiError extends Error { code: string; status: number; constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
+  return { ApiError, api: { get: jest.fn(), post: jest.fn() }, request: jest.fn() };
+});
+jest.mock("@/store/auth.store", () => {
+  const { create } = jest.requireActual<typeof import("zustand")>("zustand");
+  return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
+});
+jest.mock("@/store/network.store", () => ({ OfflineError: class extends Error {} }));
+jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { sendText: jest.fn() } }));
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn() }));
+jest.mock("@/api/media", () => ({ uploadMedia: jest.fn() }));
+import { api, ApiError, request } from "@/api/client";
+import { useAuthStore } from "@/store/auth.store";
+import { questionBankScope } from "../src/features/questionbank/selection.store";
+import { countWords } from "../src/features/social/content";
+import { postWriteSchema, commentWriteSchema } from "../src/features/social/model";
+import { writeSocial } from "../src/features/social/service";
+import { reportPost } from "../src/features/social/report";
+import { getReviewable, getReview, writeReview } from "../src/features/review/service";
+import { invalidateReview } from "../src/features/review/queries";
+import { queryClient } from "@/api/query-client";
+import { assertNotBlocked, mutateRelationship } from "../src/features/relationships/service";
+import { useBlockState } from "../src/features/relationships/block-state";
+import { sendText, confirmTextAttempt, UnconfirmedMessageError } from "../src/features/chat/send";
+import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
+import { getMessages, writeChat } from "../src/features/chat/service";
+import { pickAndUploadPostImage, pickAndUploadQuestionImage } from "../src/features/social/media";
+import { uploadMedia } from "@/api/media";
+import * as Picker from "expo-image-picker";
+const user = { userId: 1, role: "STUDENT" as const, fullName: "Test", username: "test" };
+const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
+const review = () => ({ session_status: "REVIEWING", items: [{ question_id: 21, content: "Question", status: "PENDING" }], duplicate_warnings: [] });
+const scope = () => questionBankScope()!;
+const message = { message_id: 11, sender_id: 1, message_type: "TEXT", content: "Hello", revoked: false };
+const page = (messages: unknown[] = []) => ({ conversation_id: 4, conversation_type: "GROUP", messages, pagination: { has_next: false } });
+beforeEach(() => {
+  jest.resetAllMocks(); mode.DEMO_MODE = false; useAuthStore.setState({ user }); useBlockState.setState({ owner: null, blocked: {} });
+  queryClient.clear();
+  jest.mocked(api.get).mockImplementation(async path => path === "/blocks" ? { items: [], pagination: { has_next: false } } : path === "/posts/3" ? { post_id: 3, author: { user_id: 2 } } : path.startsWith("/lecturer/sessions/") ? review() : path.endsWith("/members") ? [{ user_id: 1 }, { user_id: 2 }] : page());
+  jest.mocked(api.post).mockResolvedValue(null); jest.mocked(request).mockResolvedValue({});
+});
+afterAll(() => queryClient.clear());
+
+test("review invalidates its own list/detail and exams, without touching another account", async () => {
+  const owner = scope(); for (const key of [["review", owner, "list"], ["review", owner, "detail", 10], ["exams", owner, "list"], ["review", "other", "list"]]) queryClient.setQueryData(key, {});
+  await invalidateReview(owner);
+  expect(queryClient.getQueryState(["review", owner, "detail", 10])?.isInvalidated).toBe(true); expect(queryClient.getQueryState(["exams", owner, "list"])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(["review", "other", "list"])?.isInvalidated).toBe(false);
+  useAuthStore.setState({ user: null }); queryClient.setQueryData(["review", "other", "list"], {}); await invalidateReview(owner); expect(queryClient.getQueryState(["review", "other", "list"])?.isInvalidated).toBe(false);
+});
+
+test("500 words counts whitespace and Unicode words, with the 500/501 boundary for both forms", () => {
+  expect(countWords("  câu\n hỏi\t thử  ")).toBe(3); expect(countWords("\n\t")).toBe(0);
+  for (const [size, valid] of [[500, true], [501, false]] as const) {
+    const content = Array(size).fill("câu").join(" ");
+    expect(postWriteSchema.safeParse({ content, visibility: "PUBLIC" }).success).toBe(valid);
+    expect(commentWriteSchema.safeParse({ content }).success).toBe(valid);
+  }
+});
+test("overlong create/edit post/comment is rejected before any write", async () => {
+  const content = Array(501).fill("word").join(" "); const owner = scope();
+  jest.mocked(api.get).mockResolvedValue({ post_id: 3, author: { user_id: 1 } });
+  for (const action of [{ kind: "createPost", body: { content, visibility: "PUBLIC" } }, { kind: "updatePost", postId: 3, body: { content, visibility: "PUBLIC" } }, { kind: "comment", postId: 3, content }, { kind: "updateComment", postId: 3, content, comment: { comment_id: 2, author: { user_id: 1 } } }] as const) await expect(writeSocial(owner, action)).rejects.toThrow("500 từ");
+  expect(request).not.toHaveBeenCalled();
+});
+test("report sends only the real Swagger enum/target and never retries POST", async () => {
+  jest.mocked(api.post).mockResolvedValue({ report_id: 9, target_id: 3, target_type: "POST", status: "PENDING" });
+  await expect(reportPost(scope(), { target_type: "POST", target_id: 3, violation_type: "HATE_STATEMENT", description: "Reason" })).resolves.toMatchObject({ report_id: 9 });
+  expect(api.post).toHaveBeenCalledWith("/report", { target_type: "POST", target_id: 3, violation_type: "HATE_STATEMENT", description: "Reason" }, { skipRefresh: true });
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
+test("report rejects self, unsupported enums and wrong target responses", async () => {
+  const body = { target_type: "POST" as const, target_id: 3, violation_type: "SPAM" as const };
+  jest.mocked(api.get).mockResolvedValueOnce({ post_id: 3, author: { user_id: 1 } }); await expect(reportPost(scope(), body)).rejects.toThrow("chính mình");
+  await expect(reportPost(scope(), { ...body, violation_type: "HATE_SPEECH" as any })).rejects.toThrow(); expect(api.post).not.toHaveBeenCalled();
+  jest.mocked(api.post).mockResolvedValue({ target_id: 4 }); await expect(reportPost(scope(), body)).rejects.toMatchObject({ code: "UNCERTAIN" });
+});
+test("review denies student and Demo before any API call", async () => {
+  await expect(getReviewable(scope())).rejects.toMatchObject({ status: 403 });
+  await expect(writeReview(scope(), 10, { kind: "complete" })).rejects.toMatchObject({ status: 403 });
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } }); mode.DEMO_MODE = true;
+  await expect(getReview(scope(), 10)).rejects.toMatchObject({ status: 403 }); expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
+});
+test("review list maps cursor and preserves warnings and read-only RESOLVED state", async () => {
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [{ session_id: 10, class_code: "L1", author: { user_id: 2 } }], pagination: { after: 10, has_next: true } });
+  expect((await getReviewable(scope(), 20)).pagination?.after).toBe(10); expect(api.get).toHaveBeenLastCalledWith("/lecturer/sessions/reviewable", { limit: 10, after: 20 }, { signal: undefined });
+  jest.mocked(api.get).mockResolvedValue({ ...review(), session_status: "RESOLVED" });
+  await expect(writeReview(scope(), 10, { kind: "approve", questionIds: [21] })).rejects.toMatchObject({ status: 409 }); expect(api.post).not.toHaveBeenCalled();
+});
+test("approve/reject/complete use exact DTOs after checking question membership", async () => {
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } }); jest.mocked(api.post).mockResolvedValue({ points_earned: 0 });
+  await writeReview(scope(), 10, { kind: "approve", questionIds: [21] });
+  expect(api.post).toHaveBeenLastCalledWith("/lecturer/sessions/approve", { question_ids: [21] }, { skipRefresh: true });
+  await writeReview(scope(), 10, { kind: "reject", body: { question_ids: [21], rejection_code: "OTHER", reason: "Feedback" } });
+  expect(api.post).toHaveBeenLastCalledWith("/lecturer/sessions/reject", { question_ids: [21], rejection_code: "OTHER", reason: "Feedback" }, { skipRefresh: true });
+  await writeReview(scope(), 10, { kind: "complete" }); expect(api.post).toHaveBeenLastCalledWith("/lecturer/sessions/10/complete-review", undefined, { skipRefresh: true });
+  await expect(writeReview(scope(), 10, { kind: "approve", questionIds: [999] })).rejects.toThrow("không thuộc"); expect(api.post).toHaveBeenCalledTimes(3);
+});
+test("review rejects bad response/network and discards a response after logout", async () => {
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  jest.mocked(api.get).mockResolvedValueOnce({ session_status: "UNKNOWN" }); await expect(getReview(scope(), 10)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  jest.mocked(api.get).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0)); await expect(getReviewable(scope())).rejects.toMatchObject({ code: "NETWORK" });
+  let finish!: (v: unknown) => void; jest.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = getReview(scope(), 10); useAuthStore.setState({ user: null }); finish(review()); await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
+test("block walks beyond the first page and rejects incomplete/cyclic pagination", async () => {
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [], pagination: { has_next: true, after: 2 } }).mockResolvedValueOnce({ items: [{ user_id: 2 }], pagination: { has_next: false } });
+  await expect(assertNotBlocked(scope(), 2)).rejects.toMatchObject({ code: "BLOCKED" });
+  useBlockState.setState({ owner: null, blocked: {} }); jest.mocked(api.get).mockResolvedValue({ items: [], pagination: { has_next: true, after: 2 } });
+  await expect(assertNotBlocked(scope(), 2)).rejects.toMatchObject({ code: "BLOCK_UNKNOWN" });
+});
+test("block acknowledgement hides access and does not invent an extra unfriend request", async () => {
+  jest.mocked(request).mockResolvedValue({ blocked: true, blocked_user_id: 2 });
+  await mutateRelationship(scope(), 2, "block"); expect(useBlockState.getState().blocked[2]).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1); expect(request).toHaveBeenCalledWith("/blocks/2", { method: "POST", body: undefined, skipRefresh: true });
+  await expect(writeChat(scope(), { kind: "direct", targetUserId: 2 })).rejects.toMatchObject({ code: "BLOCKED" });
+  useAuthStore.setState({ user: null }); expect(useBlockState.getState().blocked).toEqual({});
+});
+test("a direct history response cannot expose content for a blocked peer", async () => {
+  jest.mocked(api.get).mockImplementation(async path => path.endsWith("/messages") ? { ...page([message]), conversation_type: "DIRECT" } : path.endsWith("/members") ? [{ user_id: 1 }, { user_id: 2 }] : { items: [{ user_id: 2 }], pagination: { has_next: false } });
+  await expect(getMessages(scope(), 4)).rejects.toMatchObject({ code: "BLOCKED" });
+});
+test("text send waits for a newly persisted matching message, not a publish call", async () => {
+  jest.mocked(api.get).mockResolvedValueOnce(page([{ ...message, message_id: 10 }])).mockResolvedValueOnce(page([message]));
+  await expect(sendText(scope(), 4, " Hello ")).resolves.toMatchObject({ message_id: 11 });
+  expect(chatRealtimeAdapter.sendText).toHaveBeenCalledTimes(1); expect(chatRealtimeAdapter.sendText).toHaveBeenCalledWith(4, "Hello");
+});
+test("publish without persistence becomes uncertain and is never automatically resent", async () => {
+  jest.useFakeTimers();
+  try {
+    const pending = sendText(scope(), 4, "Hello"); const checked = expect(pending).rejects.toBeInstanceOf(UnconfirmedMessageError);
+    await jest.runAllTimersAsync(); await checked; expect(chatRealtimeAdapter.sendText).toHaveBeenCalledTimes(1);
+  } finally { jest.useRealTimers(); }
+});
+test("confirmation excludes old IDs, other senders, different text and ambiguous matches", async () => {
+  const attempt = { owner: scope(), conversationId: 4, senderId: 1, content: "Hello", afterId: 10 };
+  for (const messages of [[{ ...message, message_id: 10 }], [{ ...message, sender_id: 2 }], [{ ...message, content: "Other" }], [message, { ...message, message_id: 12 }]]) { jest.mocked(api.get).mockResolvedValueOnce(page(messages)); await expect(confirmTextAttempt(attempt)).resolves.toBeNull(); }
+});
+test("disconnected, offline or changed session never creates a local delivered message", async () => {
+  jest.mocked(chatRealtimeAdapter.sendText).mockImplementationOnce(() => { throw new Error("Disconnected"); }); await expect(sendText(scope(), 4, "Hello")).rejects.toThrow("Disconnected");
+  jest.mocked(api.get).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0)); await expect(sendText(scope(), 4, "Hello")).rejects.toMatchObject({ code: "NETWORK" });
+  const old = scope(); useAuthStore.setState({ user: { ...user, userId: 2 } }); await expect(sendText(old, 4, "Hello")).rejects.toMatchObject({ code: "SESSION_CHANGED" }); expect(chatRealtimeAdapter.sendText).toHaveBeenCalledTimes(1);
+});
+test("camera denial/cancel never uploads and question images use QUESTION with verification", async () => {
+  jest.mocked(Picker.requestCameraPermissionsAsync).mockResolvedValue({ granted: false } as any);
+  await expect(pickAndUploadPostImage(scope(), 0, undefined, "camera")).rejects.toThrow("camera"); expect(Picker.launchCameraAsync).not.toHaveBeenCalled();
+  jest.mocked(Picker.requestCameraPermissionsAsync).mockResolvedValue({ granted: true } as any); jest.mocked(Picker.launchCameraAsync).mockResolvedValue({ canceled: true, assets: null });
+  await expect(pickAndUploadPostImage(scope(), 0, undefined, "camera")).resolves.toBeNull(); expect(uploadMedia).not.toHaveBeenCalled();
+  jest.mocked(Picker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///test.png", mimeType: "image/png", fileSize: 3, width: 5, height: 5 }] });
+  const original = global.fetch; global.fetch = jest.fn().mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) }); jest.mocked(uploadMedia).mockResolvedValue(["https://example.invalid/image.png"]);
+  try { await expect(pickAndUploadQuestionImage(scope())).resolves.toMatchObject({ url: "https://example.invalid/image.png" }); expect(uploadMedia).toHaveBeenCalledWith([expect.objectContaining({ purpose: "QUESTION" })], { verify: true, signal: undefined, existingPostImages: 0 }); } finally { global.fetch = original; }
+});

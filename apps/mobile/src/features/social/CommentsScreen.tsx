@@ -9,6 +9,7 @@ import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useComments, useSocialOwner, useSocialWrite } from "./queries";
 import { commentWriteSchema, isMine, type Comment } from "./model";
+import { countWords } from "./content";
 import { socialError } from "./service";
 import { AuthorLine, SocialImage } from "./components";
 export default function CommentsScreen() {
@@ -26,19 +27,20 @@ function CommentList({ owner, postId, parentId }: { owner: string; postId: numbe
   return <ScreenContainer>
     <Text style={{ color: c.textPrimary, fontSize: 20, fontWeight: "600" }}>{parentId == null ? "Bình luận bài viết" : "Phản hồi bình luận"}</Text>
     <AppTextInput label={parentId == null ? "Viết bình luận" : "Viết phản hồi"} multiline value={content} editable={!mutation.isPending} onChangeText={text => { setContent(text); setError(null); mutation.reset(); }} />
+    <Text style={{ color: countWords(content) > 500 ? c.danger : c.textMuted, fontSize: 12 }}>{countWords(content)}/500 từ</Text>
     <Feedback tone="error" message={error || (mutation.error ? socialError(mutation.error) : null)} />
-    <AppButton title="Gửi bình luận" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => {
+    <AppButton icon="send" title="Gửi bình luận" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => {
       if (sending.current || mutation.isPending || owner !== questionBankScope()) return;
       const parsed = commentWriteSchema.safeParse({ content }); if (!parsed.success) { setError(socialError(parsed.error)); return; }
       sending.current = true;
       mutation.mutate({ owner, action: { kind: "comment", postId, parentId, content } }, { onSuccess: () => { if (owner === questionBankScope()) setContent(""); }, onSettled: () => { sending.current = false; } });
     }} />
     {mutation.isSuccess && <Feedback tone="success" message="Server đã xác nhận bình luận." />}
-    <AppButton title="Làm mới bình luận" variant="secondary" disabled={query.isFetching} onPress={() => void query.refetch()} />
+    <AppButton icon="refresh" title="Làm mới bình luận" variant="secondary" disabled={query.isFetching} onPress={() => void query.refetch()} />
     {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
     {query.isPending ? <LoadingState /> : !query.error && !rows.length ? <EmptyState title="Chưa có bình luận" /> : null}
     {rows.map((comment, i) => <CommentRow key={`${comment.comment_id ?? "missing"}:${i}`} owner={owner} postId={postId} comment={comment} />)}
-    {query.hasNextPage && <AppButton title="Tải thêm bình luận" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />}
+    {query.hasNextPage && <AppButton icon="plus" title="Tải thêm bình luận" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />}
   </ScreenContainer>;
 }
 function CommentRow({ owner, postId, comment }: { owner: string; postId: number; comment: Comment }) {
@@ -48,15 +50,16 @@ function CommentRow({ owner, postId, comment }: { owner: string; postId: number;
   return <AppCard><AuthorLine author={comment.author} date={comment.created_at} />
     {comment.deleted ? <Text style={{ color: c.textMuted }}>Bình luận đã bị xóa</Text> : editing ? <>
       <AppTextInput label="Sửa bình luận" multiline value={content} editable={!mutation.isPending} onChangeText={setContent} />
+      <Text style={{ color: countWords(content) > 500 ? c.danger : c.textMuted, fontSize: 12 }}>{countWords(content)}/500 từ</Text>
       <SocialImage uri={media} />{media && <AppButton title="Gỡ ảnh bình luận hiện có" variant="ghost" disabled={mutation.isPending} onPress={() => setMedia("")} />}
-      <AppButton title="Lưu bình luận" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => {
+      <AppButton icon="check" title="Lưu bình luận" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => {
         const parsed = commentWriteSchema.safeParse({ content, media_url: media }); if (!parsed.success) { setError(socialError(parsed.error)); return; }
         mutation.mutate({ owner, action: { kind: "updateComment", postId, comment, content, mediaUrl: media } }, { onSuccess: () => { if (owner === questionBankScope()) setEditing(false); } });
-      }} /><AppButton title="Hủy sửa" variant="ghost" disabled={mutation.isPending} onPress={() => setEditing(false)} />
+      }} /><AppButton icon="close" title="Hủy sửa" variant="ghost" disabled={mutation.isPending} onPress={() => setEditing(false)} />
     </> : <><Text selectable style={{ color: c.textPrimary, lineHeight: 24 }}>{comment.content}</Text><SocialImage uri={comment.media_url} /></>}
     {comment.comment_id != null && <AppButton title={`Xem / trả lời${comment.reply_count != null ? ` (${comment.reply_count})` : ""}`} variant="secondary" onPress={() => router.push({ pathname: "/social/comments", params: { postId: String(postId), parentId: String(comment.comment_id) } })} />}
-    {mine && !editing && <View style={{ gap: 8 }}><AppButton title="Sửa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { setContent(comment.content ?? ""); setMedia(comment.media_url ?? ""); setEditing(true); setError(null); mutation.reset(); }} />
-      <AppButton title="Xóa bình luận" variant="danger" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => Alert.alert("Xóa bình luận?", "Chỉ xóa sau khi server xác nhận.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { if (owner === questionBankScope()) mutation.mutate({ owner, action: { kind: "deleteComment", postId, comment } }); } }])} />
+    {mine && !editing && <View style={{ gap: 8 }}><AppButton icon="edit" title="Sửa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { setContent(comment.content ?? ""); setMedia(comment.media_url ?? ""); setEditing(true); setError(null); mutation.reset(); }} />
+      <AppButton icon="trash" title="Xóa bình luận" variant="danger" loading={mutation.isPending} disabled={mutation.isPending} onPress={() => Alert.alert("Xóa bình luận?", "Chỉ xóa sau khi server xác nhận.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { if (owner === questionBankScope()) mutation.mutate({ owner, action: { kind: "deleteComment", postId, comment } }); } }])} />
     </View>}
     <Feedback tone="error" message={error || (mutation.error ? socialError(mutation.error) : null)} />
   </AppCard>;

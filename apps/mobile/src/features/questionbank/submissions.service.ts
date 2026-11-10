@@ -37,7 +37,7 @@ const locks = new Set<string>();
 export function submissionMutationError(error: unknown) {
   if (error instanceof ApiError) {
     if (["NETWORK", "TIMEOUT", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả sửa/xóa chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Không gửi lại ngay; hãy tải lại chi tiết hoặc xác minh với người quản lý.";
-    if (error.status === 401) return "Phiên đăng nhập hết hạn. Yêu cầu sửa/xóa không được tự gửi lại. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Cần phiên backend hợp lệ. Yêu cầu sửa/xóa không được tự gửi lại.";
     if (error.status === 403) return `Backend từ chối: không có quyền hoặc phiên không còn được phép sửa/xóa. Đang làm mới dữ liệu. ${error.message}`;
     if (error.status === 404) return "Không tìm thấy phiên hoặc phiên đã bị xóa. Danh sách và chi tiết đang được làm mới.";
     if (error.status === 409) return `Phiên đã thay đổi hoặc có xung đột. Đang làm mới dữ liệu; nội dung sửa được giữ lại. ${error.message}`;

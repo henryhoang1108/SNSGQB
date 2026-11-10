@@ -27,7 +27,8 @@ export async function loadMyExams(owner: string, after?: number, signal?: AbortS
 export async function loadExam(owner: string, id: number, signal?: AbortSignal) {
   assertExamOwner(owner); checkId(id);
   if (DEMO_MODE) { if (id !== 8501) throw new ApiError("404", "Không có đề demo này.", 404); return demoExam(); }
-  const raw = await api.get<unknown>(`/exams/${id}`, undefined, { signal }); assertExamOwner(owner);
+  assertExamOwner(owner, true);
+  const raw = await api.get<unknown>(`/exams/${id}`, undefined, { signal }); assertExamOwner(owner, true);
   const result = parse(examDetailSchema, raw);
   if (result.exam_id != null && result.exam_id !== id) throw new ApiError("INVALID_RESPONSE", "ID đề phản hồi không khớp.", 200);
   return result;
@@ -50,8 +51,9 @@ export async function generateExam(owner: string, input: GenerateExam) {
 }
 export async function requestExamExport(owner: string, id: number, options: ExportOptions, signal?: AbortSignal) {
   assertExamOwner(owner); checkId(id); if (DEMO_MODE) throw new Error("Demo không xuất hoặc tải file giả.");
+  assertExamOwner(owner, true);
   const query = exportOptionsSchema.parse(options);
-  const raw = await api.get<unknown>(`/exams/${id}/export`, query, { signal, skipRefresh: true }); assertExamOwner(owner);
+  const raw = await api.get<unknown>(`/exams/${id}/export`, query, { signal, skipRefresh: true }); assertExamOwner(owner, true);
   const data = parse(exportResponseSchema, raw);
   if (data.expires_at && Date.parse(data.expires_at) <= Date.now()) throw new Error("Liên kết export đã hết hạn. Hãy yêu cầu xuất lại.");
   return data;
@@ -60,7 +62,7 @@ export function examError(error: unknown) {
   if (error instanceof z.ZodError) return error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("\n");
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN"].includes(error.code)) return "Kết quả yêu cầu chưa xác định do mạng/phản hồi gián đoạn. Không tự tạo đề lại; hãy tải lại danh sách trước.";
-    if (error.status === 401) return "Phiên hết hạn. Vui lòng đăng nhập lại; yêu cầu không tự gửi lại.";
+    if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên hợp lệ; yêu cầu không tự gửi lại.";
     if (error.status === 403) return "Backend từ chối quyền. Tạo đề/danh sách đề của tôi dành cho giảng viên.";
     if (error.status === 404) return "Không tìm thấy đề hoặc tài nguyên tải đã hết hạn.";
   }

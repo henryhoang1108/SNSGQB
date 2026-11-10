@@ -70,7 +70,7 @@ export async function writeSocial(owner: string, action: SocialAction) {
 export function socialError(error: unknown) {
   if (error instanceof ApiError) {
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code)) return "Kết quả thao tác có thể chưa xác định. Không gửi lại ngay; hãy tải lại dữ liệu để kiểm tra.";
-    if (error.status === 401) return "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên được cấp hợp lệ.";
     if (error.status === 403) return "Không có quyền truy cập/thao tác, bài viết riêng tư hoặc tài khoản bị chặn.";
     if (error.status === 404) return "Bài viết/bình luận không còn tồn tại hoặc không được phép xem.";
   }

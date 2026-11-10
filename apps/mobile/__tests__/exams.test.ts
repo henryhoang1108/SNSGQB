@@ -76,6 +76,13 @@ test("students cannot generate or list lecturer exams/classes even by direct cal
   await expect(loadExamClasses(owner)).rejects.toMatchObject({ status: 403 });
   expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
 });
+
+test("students cannot open/export exams through direct service calls", async () => {
+  useAuthStore.setState({ user: { ...lecturer, role: "STUDENT" } }); const owner = questionBankScope()!;
+  await expect(loadExam(owner, 8501)).rejects.toMatchObject({ status: 403 });
+  await expect(exportAndShareExam(owner, 8501, options)).rejects.toMatchObject({ status: 403 });
+  expect(api.get).not.toHaveBeenCalled();
+});
 test.each([400, 401, 403, 409, 500])("generate failure %s is not retried", async status => {
   jest.mocked(api.post).mockRejectedValue(new ApiError("ERROR", "Not enough questions or permission", status));
   await expect(generateExam(questionBankScope()!, body())).rejects.toMatchObject({ status });

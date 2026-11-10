@@ -4,6 +4,7 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() 
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState", LoadingState: "LoadingState", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("../src/features/questionbank/components", () => ({ DemoNotice: "DemoNotice" }));
 jest.mock("../src/features/questionbank/submissions.components", () => ({ SubmissionInfo: "SubmissionInfo", SubmissionQuestions: "SubmissionQuestions" }));
 jest.mock("../src/features/questionbank/submissions.queries", () => ({ useMySubmissions: jest.fn(), useMySubmission: jest.fn(), useManageSubmission: jest.fn() }));
@@ -49,6 +50,13 @@ test("list keeps cached rows on next-page failure, retries next page and refresh
   expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
   list.props.refreshControl.props.onRefresh(); expect(state.refetch).toHaveBeenCalledTimes(1);
   list.props.ListFooterComponent.props.onPress(); expect(state.fetchNextPage).toHaveBeenCalledTimes(2);
+});
+
+test("new proposal starts with a real enrolled-class selection", () => {
+  jest.mocked(useMySubmissions).mockReturnValue(listState() as any);
+  const list = elements(SubmissionsScreen()).find(n => n.type === "FlatList");
+  elements(list.props.ListHeaderComponent).find(n => n.props?.title === "Tạo phiên đề xuất").props.onPress();
+  expect(router.push).toHaveBeenCalledWith("/question/classes");
 });
 test.each(["PENDING", "REVIEWING", "RESOLVED", null])("detail management visibility follows %s", status => {
   jest.mocked(useMySubmission).mockReturnValue({ data: { session_id: 8101, status }, isPending: false, isFetching: false } as any);

@@ -3,7 +3,9 @@ import { Client, type StompSubscription } from "@stomp/stompjs";
 import { z } from "zod";
 import { positiveIdSchema } from "@sqb/contracts";
 import { WS_URL } from "@/api/client";
-import { refreshSession, useAuthStore } from "@/store/auth.store";
+import { getAuthSessionVersion, refreshSession, useAuthStore } from "@/store/auth.store";
+import { isKnownExpiredToken } from "@/features/auth/access-policy";
+import { DEMO_MODE } from "@/demo";
 import { assertOnline } from "@/store/network.store";
 
 const sendSchema = z.object({ conversation_id: positiveIdSchema, content: z.string(), message_type: z.enum(["TEXT", "IMAGE", "FILE"]),
@@ -15,51 +17,72 @@ export type ReadMessagePayload = z.infer<typeof readSchema>;
 export type TypingPayload = z.infer<typeof typingSchema>;
 type Handler = (body: unknown) => void;
 type SubscriptionHandle = { unsubscribe: () => void };
+export type SocketState = "disconnected" | "connecting" | "connected" | "error";
+function socketOwner() { return `${getAuthSessionVersion()}:${useAuthStore.getState().user?.userId ?? "none"}`; }
 
 export class ChatSocket {
   private client: Client | null = null;
   private desired = new Map<string, Set<Handler>>();
   private active = new Map<string, StompSubscription>();
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private owner: string | null = null;
+  private stateListeners = new Set<(state: SocketState) => void>();
+  private state: SocketState = "disconnected";
+  subscribeState(handler: (state: SocketState) => void): SubscriptionHandle {
+    this.stateListeners.add(handler); handler(this.owner === socketOwner() ? this.state : "disconnected"); return { unsubscribe: () => { this.stateListeners.delete(handler); } };
+  }
+  private setState(state: SocketState) { this.state = state; this.stateListeners.forEach(listener => listener(state)); }
   onMessage: Handler | null = null;
   onError: ((error: Error) => void) | null = null;
 
   constructor() { this.desired.set("/user/queue/messages", new Set([body => this.onMessage?.(body)])); }
   connect(): void {
+    if (DEMO_MODE || !useAuthStore.getState().user) return;
+    if (this.owner && this.owner !== socketOwner()) this.disconnect();
     if (this.client?.active || !useAuthStore.getState().accessToken) return;
+    const owner = socketOwner(); this.owner = owner;
+    const currentOwner = () => owner === socketOwner();
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     let attempted = false;
     const client = new Client({ brokerURL: WS_URL, reconnectDelay: 3000, connectionTimeout: 15000,
       heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
       forceBinaryWSFrames: true, appendMissingNULLonIncoming: true, debug: () => {} });
     this.client = client;
+    this.setState("connecting");
     client.beforeConnect = async () => {
       try {
+        if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
         assertOnline();
-        const token = attempted ? await refreshSession() : useAuthStore.getState().accessToken;
+        const existing = useAuthStore.getState().accessToken;
+        const token = attempted || isKnownExpiredToken(existing) ? await refreshSession() : existing;
         attempted = true;
-        if (this.client !== client) return;
-        if (!token) { this.disconnect(); return; }
+        if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
+        if (!token || isKnownExpiredToken(token)) { this.disconnect(); return; }
         client.connectHeaders = { Authorization: `Bearer ${token}` };
       } catch (error) {
         if (this.client !== client) return;
         this.onError?.(error instanceof Error ? error : new Error("Không thể kết nối tin nhắn."));
         this.disconnect();
-        this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 5000);
+        this.setState("error");
+        this.retry = setTimeout(() => { this.retry = null; if (currentOwner()) this.connect(); }, 5000);
       }
     };
     client.onConnect = () => {
-      if (this.client !== client) return;
+      if (this.client !== client || !currentOwner()) return;
       this.active.clear();
       client.reconnectDelay = 3000;
       this.desired.forEach((_handlers, destination) => this.bind(destination));
+      this.setState("connected");
     };
     client.onWebSocketClose = () => {
-      if (this.client !== client) return;
+      if (this.client !== client || !currentOwner()) return;
       this.active.clear();
       client.reconnectDelay = Math.min((client.reconnectDelay || 3000) * 2, 30000);
+      this.setState("disconnected");
     };
     client.onStompError = () => {
+      if (this.client !== client || !currentOwner()) return;
+      this.setState("error");
       this.onError?.(new Error("Kết nối tin nhắn bị từ chối. Đang kết nối lại."));
       client.forceDisconnect(); // beforeConnect refreshes credentials for the next attempt.
     };
@@ -70,11 +93,14 @@ export class ChatSocket {
     this.retry = null;
     const client = this.client;
     this.client = null;
+    this.owner = null;
     this.active.clear();
     void client?.deactivate();
+    this.setState("disconnected");
   }
   private publish(destination: string, payload: unknown) {
     assertOnline();
+    if (this.owner !== socketOwner()) throw new Error("Phiên chat đã thay đổi.");
     if (!this.client?.connected) throw new Error("Tin nhắn chưa được gửi. Vui lòng chờ kết nối rồi thử lại.");
     this.client.publish({ destination, body: JSON.stringify(payload) });
   }
@@ -87,7 +113,8 @@ export class ChatSocket {
   subscribeMessages(handler: Handler): SubscriptionHandle { return this.subscribe("/user/queue/messages", handler); }
   private subscribe(destination: string, handler: Handler): SubscriptionHandle {
     // Each caller owns its subscription, even when passing the same callback.
-    const listener: Handler = body => handler(body);
+    const owner = socketOwner();
+    const listener: Handler = body => { if (owner === socketOwner()) handler(body); };
     const handlers = this.desired.get(destination) ?? new Set<Handler>();
     handlers.add(listener);
     this.desired.set(destination, handlers);
@@ -103,7 +130,9 @@ export class ChatSocket {
   }
   private bind(destination: string) {
     if (!this.client?.connected || this.active.has(destination)) return;
-    const sub = this.client.subscribe(destination, frame => {
+    const client = this.client; const owner = this.owner;
+    const sub = client.subscribe(destination, frame => {
+      if (this.client !== client || this.owner !== owner || owner !== socketOwner()) return;
       let body: unknown;
       try { body = JSON.parse(frame.body); } catch { body = frame.body; }
       this.desired.get(destination)?.forEach(handler => {

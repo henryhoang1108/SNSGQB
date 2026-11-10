@@ -8,6 +8,7 @@ import { DemoNotice, SemesterBadge } from "./components";
 import { routeId } from "./model";
 import { catalogErrorMessage, useEnrolledCourseClasses } from "./queries";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
+import { ProposalHeading } from "./ProposalHeading";
 
 export default function SelectedClassScreen() {
   const { colors: c, typography } = useAppTheme();
@@ -24,6 +25,7 @@ export default function SelectedClassScreen() {
   }, [scope, id, item, query.data]);
   return <><Stack.Screen options={{ title: "Lớp học phần đã chọn" }} /><ScreenContainer>
     <DemoNotice />
+    <ProposalHeading title="Lớp đề xuất" description="Kiểm tra lớp và môn học trước khi soạn câu hỏi." icon="people" />
     {id == null ? <EmptyState title="Mã lớp không hợp lệ" description="Quay lại danh sách để chọn lớp." />
       : query.isPending ? <LoadingState />
       : query.error ? <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />
@@ -38,11 +40,10 @@ export default function SelectedClassScreen() {
           <SemesterBadge item={item} />
           <Text style={{ color: c.textMuted, fontSize: 12 }}>Mã định danh lớp: {item.course_class_id}</Text>
         </AppCard>
-        <Feedback tone="info" message={item.can_propose === false ? "Lớp này hiện không được phép đề xuất câu hỏi. Bạn vẫn có thể xem thông tin và chọn lớp khác."
-          : item.can_propose === true ? "Lớp này đủ điều kiện đề xuất theo thông tin hiện tại. Bạn có thể mở biểu mẫu để tạo bản nháp."
+        <Feedback tone="info" message={item.can_propose === false ? "Lớp này hiện không được phép đề xuất câu hỏi."
+          : item.can_propose === true ? "Bạn có thể tạo phiên đề xuất cho lớp này."
           : "Chưa xác định quyền đề xuất của lớp này. Hãy tải lại danh sách hoặc liên hệ người quản lý."} />
-        <AppButton title="Đề xuất câu hỏi" disabled={item.can_propose !== true} onPress={() => router.push("/question/propose")} />
-        <Text style={{ fontSize: 12, lineHeight: 19, color: c.textMuted }}>Lựa chọn được giữ trong phiên hiện tại để tạo bản nháp đề xuất.</Text>
+        <AppButton icon="edit" title="Đề xuất câu hỏi" disabled={item.can_propose !== true} onPress={() => router.push("/question/propose")} />
       </>}
     <AppButton title="Chọn lớp khác" variant="secondary" onPress={() => router.replace("/question/classes")} />
   </ScreenContainer></>;

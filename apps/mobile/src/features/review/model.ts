@@ -1,0 +1,12 @@
+import { z } from "zod";
+import { authorSchema } from "@/features/social/model";
+import { submissionQuestion, submissionStatus } from "@/features/questionbank/submissions.model";
+const num = z.number().int().safe().nullish(); const str = z.string().nullish();
+export const reviewSummary = z.object({ session_id: num, topic: str, subject_id: num, subject_code: str, course_class_id: num, class_code: str, semester_id: num, semester_name: str, title: str, content: str, author: authorSchema.nullish(), status: submissionStatus.nullish(), created_at: str });
+export const reviewPage = z.object({ items: z.array(reviewSummary).nullish(), pagination: z.object({ before: num, after: num, has_next: z.boolean().nullish(), has_prev: z.boolean().nullish() }).nullish() });
+export const reviewQuestion = submissionQuestion.extend({ correct_answer: str });
+export const reviewDetail = z.object({ session_status: submissionStatus, items: z.array(reviewQuestion), duplicate_warnings: z.array(z.object({ question_index: z.number().int().nullish(), similar_question_id: num, similarity_score: z.number().nullish(), tier: z.enum(["RULE_BASED", "TRIGRAM", "P_HASH", "TEXT_EMBEDDING", "IMAGE_EMBEDDING"]).nullish(), matched_snipet: str, media_url: str })).nullish() });
+export const rejectionCode = z.enum(["DUPLICATE", "INCORRECT_ANSWER", "AMBIGUOUS_OR_INCOMPLETE", "OUT_OF_SCOPE", "LOW_QUALITY", "OTHER", "UNSPECIFIED", "AUTO_REJECTED_ON_COMPLETION"]);
+export const rejectSchema = z.object({ question_ids: z.array(z.number().int().positive().safe()).min(1), rejection_code: rejectionCode.optional(), reason: z.string().max(1000).optional() });
+export type ReviewDetail = z.infer<typeof reviewDetail>;
+export type ReviewAction = { kind: "approve"; questionIds: number[] } | { kind: "reject"; body: z.input<typeof rejectSchema> } | { kind: "complete" };

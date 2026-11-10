@@ -1,0 +1,147 @@
+jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("@/api/client", () => {
+  class ApiError extends Error { code: string; status: number;
+    constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
+  return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
+});
+jest.mock("@/store/auth.store", () => {
+  const { create } = jest.requireActual<typeof import("zustand")>("zustand");
+  return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
+});
+jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {}, useNetworkStore: Object.assign(jest.fn(() => true), { getState: () => ({ online: true }) }) }));
+import { api, ApiError, request } from "@/api/client";
+import { queryClient } from "@/api/query-client";
+import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
+import { questionBankScope } from "../src/features/questionbank/selection.store";
+import { publicUserSchema, searchPage, friendsPage, sentPage, receivedPage, followingPage, followersPage, blockedPage, profileActions, type RelationAction, type RelationList } from "../src/features/relationships/model";
+import { relationRows } from "../src/features/relationships/list.model";
+import { getPublicUser, getRelationList, listPaths, mapRelationAction, mutateRelationship, searchUsers, relationshipError } from "../src/features/relationships/service";
+import { invalidateRelationships, relationKeys } from "../src/features/relationships/queries";
+import { nextCursor } from "../src/features/social/model";
+const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
+const viewer = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
+const person = () => ({ user_id: 2, full_name: "Person", avatar_url: null });
+const profile = () => ({ ...person(), role: "STUDENT" as const, relationships: { is_friend: false, is_followed: false, is_following: true, friend_request_status: "NONE" as const } });
+beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(profile()); jest.mocked(request).mockResolvedValue({}); });
+afterAll(() => queryClient.clear());
+test("search whitelists public user fields and discards email/private extras", async () => {
+  jest.mocked(api.get).mockResolvedValue({ items: [{ type: "USER", user: { ...person(), email: "private@example.invalid", date_of_birth: "2000-01-01", major: "CS" } }], pagination: { after: 10, has_next: true }, total_hits: 20 });
+  const result = await searchUsers(questionBankScope()!, "  Test  ", 0);
+  expect(api.get).toHaveBeenCalledWith("/search", { query: "Test", type: "USER", limit: 10, after: 0 }, { signal: undefined });
+  expect(result.items?.[0]?.user).toMatchObject({ user_id: 2, major: "CS" }); expect(result.items?.[0]?.user).not.toHaveProperty("email"); expect(result.items?.[0]?.user).not.toHaveProperty("date_of_birth");
+  expect(nextCursor(result, 0)).toBe(10); expect(nextCursor(result, 10)).toBeUndefined();
+});
+test("search blank query never calls API; empty result stays empty", async () => {
+  await expect(searchUsers(questionBankScope()!, " ")).rejects.toThrow("từ khóa"); expect(api.get).not.toHaveBeenCalled();
+  jest.mocked(api.get).mockResolvedValue({ items: [], total_hits: 0, pagination: { has_next: false } }); await expect(searchUsers(questionBankScope()!, "Nobody")).resolves.toMatchObject({ items: [], total_hits: 0 });
+});
+test("public profile uses exact ID, nullable relationship and never exposes private fields", async () => {
+  jest.mocked(api.get).mockResolvedValue({ ...profile(), email: "private@example.invalid", date_of_birth: "2000-01-01" });
+  const result = await getPublicUser(questionBankScope()!, 2); expect(result).not.toHaveProperty("email"); expect(result).not.toHaveProperty("date_of_birth");
+  expect(api.get).toHaveBeenCalledWith("/users/2", undefined, { signal: undefined });
+  await expect(getPublicUser(questionBankScope()!, 3)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  expect(publicUserSchema.parse({ relationships: null }).relationships).toBeNull();
+});
+test("profile follower direction uses is_followed for outgoing follow, never is_following", () => {
+  expect(profileActions(profile(), viewer)).toEqual(["request", "follow", "block"]);
+  expect(profileActions({ ...profile(), relationships: { ...profile().relationships, is_followed: true, is_following: false } }, viewer)).toEqual(["request", "unfollow", "block"]);
+});
+test("PENDING never guesses invitation direction; follows do not imply friends", () => {
+  expect(profileActions({ ...profile(), relationships: { is_friend: false, is_followed: true, friend_request_status: "PENDING" } }, viewer)).toEqual(["unfollow", "block"]);
+  expect(profileActions({ ...profile(), relationships: { is_friend: true } }, viewer)).toEqual(["unfriend", "block"]);
+  expect(profileActions({ ...profile(), relationships: null }, viewer)).toEqual(["block"]);
+});
+test("self and different role cannot expose friend-request controls", () => {
+  expect(profileActions({ ...profile(), user_id: viewer.userId }, viewer)).toEqual([]);
+  expect(profileActions({ ...profile(), role: "LECTURER" }, viewer)).toEqual(["follow", "block"]);
+});
+test.each(Object.keys(listPaths) as RelationList[])("%s list uses correct endpoint, timestamp cursor and schema", async kind => {
+  jest.mocked(api.get).mockResolvedValue({ items: [], pagination: { after: 1728200000000, has_next: true } });
+  const result = await getRelationList(questionBankScope()!, kind, 1728100000000);
+  expect(result.kind).toBe(kind); expect(api.get).toHaveBeenCalledWith(listPaths[kind], { limit: 20, after: 1728100000000 }, { signal: undefined });
+  expect(nextCursor(result.data, 1728100000000)).toBe(1728200000000);
+});
+test("sent/received mapping uses receiver/requester IDs and only permits pending controls", () => {
+  const sent = relationRows([{ kind: "sent", data: sentPage.parse({ items: [{ receiver: person(), status: "PENDING" }, { receiver: { user_id: 3 }, status: "ACCEPTED" }] }) }]);
+  expect(sent[0]).toMatchObject({ person: { user_id: 2 }, actions: ["cancel"] }); expect(sent[1]?.actions).toEqual([]);
+  const received = relationRows([{ kind: "received", data: receivedPage.parse({ items: [{ requester: person(), status: "PENDING" }] }) }]);
+  expect(received[0]).toMatchObject({ person: { user_id: 2 }, actions: ["accept", "decline"] });
+});
+test("friend/follow/block lists map exact meaning without inferred friendship", () => {
+  expect(relationRows([{ kind: "friends", data: friendsPage.parse({ items: [person()] }) }])[0]?.actions).toEqual(["unfriend"]);
+  expect(relationRows([{ kind: "following", data: followingPage.parse({ items: [{ ...person(), friend: false }] }) }])[0]).toMatchObject({ actions: ["unfollow"], subtitle: "Đang theo dõi" });
+  const rows = relationRows([{ kind: "followers", data: followersPage.parse({ items: [{ ...person(), following_back: false }, { user_id: 3, following_back: true }, { user_id: 4 }] }) }]);
+  expect(rows.map(row => row.actions)).toEqual([["follow"], ["unfollow"], []]);
+  expect(relationRows([{ kind: "blocked", data: blockedPage.parse({ items: [person()] }) }])[0]?.actions).toEqual(["unblock"]);
+});
+test("invalid response/enum fails rather than inventing a relationship", async () => {
+  expect(searchPage.safeParse({ items: [{ type: "PERSON" }] }).success).toBe(false);
+  expect(receivedPage.safeParse({ items: [{ status: "FRIEND" }] }).success).toBe(false);
+  jest.mocked(api.get).mockResolvedValue({ items: "bad" }); await expect(getRelationList(questionBankScope()!, "friends")).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+test.each([
+  ["request", "/friendships/request", "POST", { addressee_id: 2 }], ["accept", "/friendships/accept", "POST", { requester_id: 2 }], ["decline", "/friendships/decline", "POST", { requester_id: 2 }],
+  ["cancel", "/friendships/requests/sent/2", "DELETE", undefined], ["unfriend", "/friendships/2", "DELETE", undefined],
+  ["follow", "/follows/2", "POST", undefined], ["unfollow", "/follows/2", "DELETE", undefined], ["block", "/blocks/2", "POST", undefined], ["unblock", "/blocks/2", "DELETE", undefined],
+] as const)("%s sends exact documented payload with no replay", async (action, path, method, body) => {
+  await mutateRelationship(questionBankScope()!, 2, action);
+  expect(request).toHaveBeenCalledWith(path, { method, body, skipRefresh: true }); expect(request).toHaveBeenCalledTimes(1);
+  expect(mapRelationAction(action, 2).path).toBe(path);
+});
+test("friend request can return ACCEPTED for a cross-invitation; client does not force PENDING", async () => {
+  jest.mocked(request).mockResolvedValue({ requester_id: 2, addressee_id: 1, status: "ACCEPTED" });
+  await expect(mutateRelationship(questionBankScope()!, 2, "request")).resolves.toMatchObject({ data: { status: "ACCEPTED" } });
+});
+test("wrong role request is blocked but follow remains a separate action", async () => {
+  jest.mocked(api.get).mockResolvedValue({ ...profile(), role: "LECTURER" });
+  await expect(mutateRelationship(questionBankScope()!, 2, "request")).rejects.toMatchObject({ status: 403 }); expect(request).not.toHaveBeenCalled();
+  await expect(mutateRelationship(questionBankScope()!, 2, "follow")).resolves.toMatchObject({ action: "follow" });
+});
+test.each(["request", "accept", "follow", "block", "unfriend"] as RelationAction[])("self %s is rejected before network", async action => {
+  await expect(mutateRelationship(questionBankScope()!, 1, action)).rejects.toMatchObject({ status: 400 }); expect(request).not.toHaveBeenCalled(); expect(api.get).not.toHaveBeenCalled();
+});
+test.each([400, 401, 403, 404, 409, 500])("HTTP %s never fabricates success or retries relationship action", async status => {
+  jest.mocked(request).mockRejectedValue(new ApiError("ERROR", "Backend denied", status));
+  await expect(mutateRelationship(questionBankScope()!, 2, "follow")).rejects.toMatchObject({ status }); expect(request).toHaveBeenCalledTimes(1);
+});
+test.each(["NETWORK", "TIMEOUT"])("%s is uncertain, with no retry", async code => {
+  const error = new ApiError(code, "Interrupted", 0); jest.mocked(request).mockRejectedValue(error);
+  await expect(mutateRelationship(questionBankScope()!, 2, "follow")).rejects.toBe(error); expect(relationshipError(error)).toContain("chưa xác định"); expect(request).toHaveBeenCalledTimes(1);
+});
+test("duplicate or conflicting actions for same user are locked synchronously", async () => {
+  let finish!: (v: unknown) => void; jest.mocked(request).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const owner = questionBankScope()!; const pending = mutateRelationship(owner, 2, "follow");
+  await expect(mutateRelationship(owner, 2, "block")).rejects.toThrow("đang được xử lý"); finish({ following: true }); await pending; expect(request).toHaveBeenCalledTimes(1);
+});
+test("malformed success becomes uncertain instead of inventing relationship state", async () => {
+  jest.mocked(request).mockResolvedValue({ following: "yes" }); await expect(mutateRelationship(questionBankScope()!, 2, "follow")).rejects.toMatchObject({ code: "UNCERTAIN" });
+});
+test("cache invalidation resets real Feed data and refreshes only current owner's relationships/profile", async () => {
+  const owner = questionBankScope()!; const keys = [relationKeys.profile(owner, 2), relationKeys.list(owner, "friends"), relationKeys.list(owner, "sent"), relationKeys.search(owner, "Test")];
+  keys.forEach(key => queryClient.setQueryData(key, {})); queryClient.setQueryData(["social", owner, "feed"], { private: "cached" });
+  queryClient.setQueryData(["profile", 1, 1], {}); queryClient.setQueryData(relationKeys.list("other", "friends"), {});
+  await invalidateRelationships(owner); expect(queryClient.getQueryData(keys[0]!)).toBeUndefined(); keys.slice(1).forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
+  expect(queryClient.getQueryData(["social", owner, "feed"])).toBeUndefined(); expect(queryClient.getQueryState(["profile", 1, 1])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(relationKeys.list("other", "friends"))?.isInvalidated).toBe(false);
+});
+test.each([null, { ...viewer, userId: 3 }])("logout/account switch rejects old request/callback and preserves new cache", async user => {
+  const owner = questionBankScope()!; useAuthStore.setState({ user });
+  await expect(getPublicUser(owner, 2)).rejects.toMatchObject({ code: "SESSION_CHANGED" }); await expect(mutateRelationship(owner, 2, "follow")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  const key = relationKeys.list(questionBankScope(), "friends"); queryClient.setQueryData(key, {}); await invalidateRelationships(owner); expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+});
+test("same user new auth version gets distinct keys", () => {
+  const previous = relationKeys.profile(questionBankScope(), 2); jest.mocked(getAuthSessionVersion).mockReturnValue(2); expect(relationKeys.profile(questionBankScope(), 2)).not.toEqual(previous);
+});
+test.each(["search", "profile", "list", "write"])("late %s response cannot return data to a new account", async kind => {
+  const owner = questionBankScope()!; let finish!: (raw: unknown) => void; let pending: Promise<unknown>;
+  if (kind === "write") { jest.mocked(request).mockImplementation(() => new Promise(resolve => { finish = resolve; })); pending = mutateRelationship(owner, 2, "follow"); }
+  else { jest.mocked(api.get).mockImplementation(() => new Promise(resolve => { finish = resolve; })); pending = kind === "search" ? searchUsers(owner, "Test") : kind === "profile" ? getPublicUser(owner, 2) : getRelationList(owner, "friends"); }
+  useAuthStore.setState({ user: { ...viewer, userId: 3 } }); finish(kind === "profile" ? profile() : kind === "write" ? { following: true } : { items: [] }); await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
+test("Live errors do not fallback to mock; old Demo explicitly refuses relationships", async () => {
+  jest.mocked(api.get).mockRejectedValue(new ApiError("NETWORK", "Offline", 0));
+  await expect(searchUsers(questionBankScope()!, "Test")).rejects.toMatchObject({ code: "NETWORK" });
+  jest.clearAllMocks(); mode.DEMO_MODE = true; const owner = questionBankScope()!;
+  await expect(searchUsers(owner, "Test")).rejects.toThrow("Live Mode"); await expect(getRelationList(owner, "friends")).rejects.toThrow("Live Mode"); await expect(mutateRelationship(owner, 2, "follow")).rejects.toThrow("Live Mode");
+  expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+});

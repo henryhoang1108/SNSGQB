@@ -57,3 +57,6 @@ test("post delete requires confirmation and navigates only on server success", (
   const actions = jest.mocked(Alert.alert).mock.calls[0]![2]!; actions.find(a => a.text === "Xóa")!.onPress!(); expect(router.replace).not.toHaveBeenCalled();
   mutate.mock.calls[0]![1].onSuccess(); expect(router.replace).toHaveBeenCalledWith("/(tabs)");
 });
+jest.mock("@/features/discovery/NotificationsScreen", () => ({ NotificationEntry: "NotificationEntry" }));
+jest.mock("react", () => ({ ...jest.requireActual("react"), useState: jest.fn((initial: unknown) => [initial, jest.fn()]) }));
+jest.mock("../src/features/social/FeedHeader", () => ({ FeedHeader: "FeedHeader" }));

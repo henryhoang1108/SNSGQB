@@ -6,7 +6,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
 import { ExitApp } from "@/components/ExitApp";
-import { Brand, Eyebrow, StudyArtwork } from "@/components/design";
+import { Brand } from "@/components/design";
 
 export default function LoginScreen() {
   const { colors: c, typography, spacing, radius } = useAppTheme();
@@ -35,15 +35,10 @@ export default function LoginScreen() {
   return <ScreenContainer fullSafeArea>
     <View style={{ paddingTop: 8, gap: 26 }}>
       <Brand />
-      <View style={{ borderRadius: 26, backgroundColor: c.hero, padding: 23, flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ flex: 1, gap: 12 }}><Text style={{ color: c.heroMuted, fontSize: 9, letterSpacing: 1.8, fontWeight: "700" }}>YOUR STUDY CIRCLE</Text>
-          <Text style={{ color: c.onHero, fontSize: 27, lineHeight: 34, letterSpacing: -0.8, fontWeight: "600" }}>Học cùng nhau.{"\n"}Tiến xa hơn.</Text>
-        </View><StudyArtwork compact />
-      </View>
     </View>
     <AppCard>
-      <View style={{ gap: 8 }}><Eyebrow>CHÀO MỪNG BẠN TRỞ LẠI</Eyebrow>
-        <Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 25, letterSpacing: -0.6, color: c.textPrimary }}>Tiếp tục hành trình của bạn</Text>
+      <View style={{ gap: 8 }}>
+        <Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 25, letterSpacing: -0.6, color: c.textPrimary }}>Đăng nhập</Text>
       </View>
       <AppTextInput label="Email" placeholder="Email được cấp" value={email} editable={!busy}
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
@@ -57,7 +52,7 @@ export default function LoginScreen() {
           <Text style={{ color: c.primaryDark, fontWeight: "600" }}>{showPassword ? "Ẩn" : "Hiện"}</Text>
         </Pressable>} />
       <Feedback message={error} tone="error" />
-      <AppButton title={signingIn ? "Đang đăng nhập…" : "Đăng nhập"} loading={signingIn} disabled={restoring} onPress={() => void submit()} />
+      <AppButton icon="lock" title={signingIn ? "Đang đăng nhập…" : "Đăng nhập"} loading={signingIn} disabled={restoring} onPress={() => void submit()} />
       {restoreError && <><Feedback message={restoreError} tone="error" />
         <AppButton title="Thử khôi phục phiên" loading={restoring} disabled={signingIn} variant="secondary" onPress={() => void hydrate()} /></>}
     </AppCard>

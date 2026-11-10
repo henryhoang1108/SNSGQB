@@ -25,7 +25,8 @@ export function useExamClasses() {
 }
 export function useExam(id: number | null) {
   const owner = useExamOwner();
-  return useQuery({ queryKey: examKeys.detail(owner, id), enabled: !!owner && id != null, queryFn: ({ signal }) => loadExam(owner!, id!, signal),
+  const role = useAuthStore(s => s.user?.role);
+  return useQuery({ queryKey: examKeys.detail(owner, id), enabled: !!owner && id != null && (DEMO_MODE || role === "LECTURER"), queryFn: ({ signal }) => loadExam(owner!, id!, signal),
     retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
 export function recordGeneratedExam(owner: string, data: Awaited<ReturnType<typeof generateExam>>) {

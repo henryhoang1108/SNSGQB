@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { AppButton, EmptyState, ErrorState, LoadingState, ScreenContainer } from "@/components/ui";
@@ -11,20 +11,30 @@ import PracticeQuestionCard from "./PracticeQuestionCard";
 import { usePracticeState } from "./practice.store";
 
 export default function PracticeSessionScreen() {
-  const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+  const params = useLocalSearchParams<{ sessionId?: string | string[]; questionId?: string | string[] }>();
   const id = routeId(params.sessionId); const owner = usePracticeOwner();
   const query = usePracticeSession(id); const { colors: c, typography } = useAppTheme();
   const [position, setPosition] = useState(0);
   const [showList, setShowList] = useState(false);
   const practice = usePracticeState();
   const rows = query.data?.questions ?? [];
+  const requestedQuestion = routeId(params.questionId);
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${owner}:${id}:${requestedQuestion}`;
+    if (focused.current === key || !rows.length) return;
+    focused.current = key;
+    const found = rows.findIndex(row => row.question_id === requestedQuestion);
+    setPosition(found >= 0 ? found : 0);
+  }, [owner, id, requestedQuestion, rows]);
   const index = Math.min(position, Math.max(0, rows.length - 1));
   const question = rows[index];
   return <ScreenContainer><View style={{ gap: 20 }}>
     <DemoNotice />
-    <AppButton title="Tải lại câu hỏi" variant="ghost" loading={query.isRefetching} disabled={id == null || query.isFetching} onPress={() => void query.refetch()} />
+    <AppButton icon="refresh" title="Tải lại câu hỏi" variant="ghost" loading={query.isRefetching} disabled={id == null || query.isFetching} onPress={() => void query.refetch()} />
     {id == null ? <EmptyState title="ID phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : query.error ? <ErrorState message={practiceError(query.error)} onRetry={() => void query.refetch()} /> : !rows.length ? <EmptyState title="Phiên chưa có câu hỏi để luyện tập" /> : <>
       <Text style={{ ...typography.heading, color: c.textPrimary }}>{query.data?.title ?? "Luyện tập theo phiên"}</Text>
+      {requestedQuestion != null && !rows.some(row => row.question_id === requestedQuestion) && <Text style={{ color: c.textMuted }}>Câu hỏi được chọn không có trong dữ liệu phiên đã tải. Bạn có thể xem các câu hỏi còn lại.</Text>}
       {query.data?.subject_name != null && <Text style={{ color: c.textMuted }}>{query.data.subject_name}</Text>}
       <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>Câu {index + 1}/{rows.length} câu đã tải{query.data?.total_questions != null ? ` · Tổng theo backend: ${query.data.total_questions}` : ""}</Text>
       <AppButton title={showList ? "Ẩn danh sách câu hỏi" : "Danh sách câu hỏi"} variant="secondary" onPress={() => setShowList(!showList)} />
@@ -37,7 +47,7 @@ export default function PracticeSessionScreen() {
         </Pressable>;
       })}</View>}
       <View style={{ flexDirection: "row", gap: 12 }}>
-        <AppButton title="Câu trước" variant="secondary" disabled={index === 0} onPress={() => setPosition(index - 1)} />
+        <AppButton icon="book" title="Câu trước" variant="secondary" disabled={index === 0} onPress={() => setPosition(index - 1)} />
         <AppButton title="Câu tiếp" variant="secondary" disabled={index + 1 >= rows.length} onPress={() => setPosition(index + 1)} />
       </View>
       {owner && question && <PracticeQuestionCard key={`${owner}:${id}:${question.question_id ?? index}`} owner={owner} sessionId={id!} question={question} />}

@@ -1,11 +1,10 @@
 import { Redirect } from "expo-router";
-import { LoadingState } from "@/components/ui";
-
 import { useAuthStore } from "@/store/auth.store";
-
+import { LoadingState } from "@/components/ui";
+import { DEMO_MODE } from "@/demo";
+import { isKnownExpiredToken } from "@/features/auth/access-policy";
 export default function IndexScreen() {
-  const user = useAuthStore(s => s.user);
-  const hydrated = useAuthStore(s => s.hydrated);
+  const { user, accessToken, hydrated } = useAuthStore();
   if (!hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
-  return <Redirect href={user ? "/(tabs)" : "/(auth)/login"} />;
+  return <Redirect href={user && (DEMO_MODE || (accessToken && !isKnownExpiredToken(accessToken))) ? "/(tabs)" : "/(auth)/login"} />;
 }

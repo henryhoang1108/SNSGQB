@@ -56,7 +56,7 @@ function EditForm({ profile }: { profile: Profile }) {
     </AppCard>
     <Feedback message={update.error ? errorMessage(update.error) : null} tone="error" />
     <Feedback message={saved ? "Đã lưu hồ sơ của bạn." : null} />
-    <AppButton title="Lưu thay đổi" loading={update.isPending} onPress={() => void submit()} />
+    <AppButton icon="check" title="Lưu thay đổi" loading={update.isPending} onPress={() => void submit()} />
     <AppButton title={saved ? "Về hồ sơ" : "Quay lại"} disabled={update.isPending} variant="ghost" onPress={() => router.back()} />
   </>;
 }

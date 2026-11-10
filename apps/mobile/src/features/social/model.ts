@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countWords, SOCIAL_WORD_LIMIT } from "./content";
 const str = z.string().nullish(); const num = z.number().int().safe().nullish();
 const id = z.number().int().positive().safe();
 export const reactionType = z.enum(["LIKE", "LOVE", "WOW"]);
@@ -17,10 +18,11 @@ export interface Comment { comment_id?: number | null; target_type?: string | nu
 export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment_id: num, target_type: str, target_id: num, parent_comment_id: num, content: str, media_url: str, author: authorSchema.nullish(), created_at: str, deleted: z.boolean().nullish(), reply_count: num, replies: z.array(commentSchema).nullish() }));
 export const commentPageSchema = z.object({ items: z.array(commentSchema).nullish(), pagination });
 const requestMedia = mediaSchema.transform(item => Object.fromEntries(Object.entries(item).filter(([, value]) => value != null)));
-export const postWriteSchema = z.object({ content: z.string(), visibility, media_urls: z.array(requestMedia).optional() })
+const socialContent = z.string().refine(value => countWords(value) <= SOCIAL_WORD_LIMIT, "Nội dung không được vượt quá 500 từ");
+export const postWriteSchema = z.object({ content: socialContent, visibility, media_urls: z.array(requestMedia).optional() })
   .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài")
   .refine(v => v.content.trim().length > 0 || !!v.media_urls?.length, "Bài viết cần nội dung hoặc ảnh");
-export const commentWriteSchema = z.object({ content: z.string(), media_url: z.string().optional() })
+export const commentWriteSchema = z.object({ content: socialContent, media_url: z.string().optional() })
   .refine(v => v.content.trim().length > 0 || !!v.media_url, "Bình luận cần nội dung hoặc ảnh");
 export const reactionResponseSchema = z.object({ my_reaction: reactionType.nullish(), total_count: num, reaction_counts: z.record(z.number().int()).nullish() });
 export type Post = z.infer<typeof postSchema>; export type FeedItem = z.infer<typeof feedItemSchema>;

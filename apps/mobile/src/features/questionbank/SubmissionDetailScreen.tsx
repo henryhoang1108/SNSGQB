@@ -11,6 +11,7 @@ import { mayManageSubmission } from "./submissions.model";
 import { SubmissionInfo, SubmissionQuestions } from "./submissions.components";
 import { submissionMutationError } from "./submissions.service";
 import { useSubmissionEdit } from "./submissions.edit.store";
+import { ProposalHeading } from "./ProposalHeading";
 
 export default function SubmissionDetailScreen() {
   const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
@@ -33,6 +34,7 @@ export default function SubmissionDetailScreen() {
     ]);
   };
   return <ScreenContainer><DemoNotice />
+    <ProposalHeading title="Chi tiết đề xuất" description="Nội dung câu hỏi, đáp án và kết quả xét duyệt." icon="exam" />
     {id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : query.error ? <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} /> : item ? <>
       <AppCard><SubmissionInfo item={item} /></AppCard><SubmissionQuestions item={item} />
       {item.status === "RESOLVED" && <>
@@ -41,8 +43,8 @@ export default function SubmissionDetailScreen() {
       </>}
       {mayManageSubmission(item) && <>
         {DEMO_MODE && <Feedback tone="info" message="Demo chỉ xem minh họa. Cần Live Mode để sửa hoặc xóa thật." />}
-        <AppButton title="Chỉnh sửa phiên" variant="secondary" disabled={DEMO_MODE || mutation.isPending || query.isFetching} onPress={() => router.push({ pathname: "/question/submission-edit", params: { sessionId: String(id) } })} />
-        <AppButton title="Xóa phiên" variant="danger" disabled={DEMO_MODE || mutation.isPending || query.isFetching} loading={mutation.isPending} onPress={remove} />
+        <AppButton icon="edit" title="Chỉnh sửa phiên" variant="secondary" disabled={DEMO_MODE || mutation.isPending || query.isFetching} onPress={() => router.push({ pathname: "/question/submission-edit", params: { sessionId: String(id) } })} />
+        <AppButton icon="trash" title="Xóa phiên" variant="danger" disabled={DEMO_MODE || mutation.isPending || query.isFetching} loading={mutation.isPending} onPress={remove} />
       </>}
     </> : <EmptyState title="Không có chi tiết phiên" />}
     <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? submissionMutationError(mutation.error) : null} />

@@ -1,0 +1,38 @@
+import { z } from "zod";
+const str = z.string().nullish(); const num = z.number().int().safe().nullish(); const id = z.number().int().positive().safe();
+export const conversationType = z.enum(["DIRECT", "GROUP"]);
+export const memberRole = z.enum(["CHIEF", "VILLAGE_ELDER", "VILLAGER"]);
+export const memberSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, role: memberRole.nullish(), created_at: str });
+const messageType = z.enum(["TEXT", "IMAGE", "VIDEO", "GIF"]);
+const lastMessage = z.object({ message_id: num, content: str, message_type: messageType.nullish(), created_at: str });
+export const conversationSchema = z.object({ conversation_id: num, type: conversationType.nullish(), display_name: str, display_avatar_url: str, member_count: num,
+  last_message: lastMessage.nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
+const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
+export const conversationsSchema = z.object({ items: z.array(conversationSchema).nullish(), pagination, total_conversations: num });
+export const conversationDetailSchema = z.object({ conversation_id: num, type: conversationType.nullish(), name: str, avatar_url: str, members: z.array(memberSchema).nullish(), created_at: str });
+export const messageSchema = z.object({ message_id: num, sender_id: num, sender_name: str, avatar_url: str, frame_url: str, content: str,
+  message_type: messageType.nullish(), media_urls: z.array(z.string()).nullish(), created_at: str, edited: z.boolean().nullish(), revoked: z.boolean().nullish(),
+  reply_to_message: z.object({ message_id: num, sender_id: num, sender_name: str, content_preview: str }).nullish() });
+export const messagesSchema = z.object({ conversation_id: num, conversation_type: conversationType.nullish(), messages: z.array(messageSchema).nullish(), pagination });
+export const directSchema = z.object({ target_user_id: id });
+export const groupSchema = z.object({ name: z.string().max(100), member_ids: z.array(id).min(2).max(99), avatar_url: z.string().optional() })
+  .refine(value => new Set(value.member_ids).size === value.member_ids.length, "Không chọn thành viên trùng");
+export const addMembersSchema = z.object({ user_ids: z.array(id).min(1).max(200) });
+export const groupUpdateSchema = z.object({ name: z.string().max(100).optional(), avatar_url: z.string().optional() });
+export const addMembersResponse = z.object({ added_members: z.array(memberSchema).nullish(), failed_members: z.array(z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, reason: str })).nullish() });
+export const leaveResponse = z.object({ conversation_id: num, new_chief: memberSchema.nullish() });
+export const deleteMessageSchema = z.object({ scope: z.enum(["ME", "EVERYONE"]) });
+export const deleteMessageResponse = z.object({ message_id: num, scope: z.enum(["ME", "EVERYONE"]).nullish(), note: str });
+export const pinSchema = z.object({ pin: z.string().regex(/^\d{6}$/, "PIN gồm đúng 6 chữ số"), old_pin: z.string().optional() });
+export type Message = z.infer<typeof messageSchema>;
+export type Member = z.infer<typeof memberSchema>;
+export function mergeMessages(pages: z.infer<typeof messagesSchema>[]) {
+  const map = new Map<number, Message>();
+  for (const page of pages) for (const message of page.messages ?? []) if (message.message_id != null && message.message_id > 0 && !map.has(message.message_id)) map.set(message.message_id, message);
+  return [...map.values()].sort((a, b) => b.message_id! - a.message_id!);
+}
+export function canManageGroup(role?: Member["role"]) { return role === "CHIEF" || role === "VILLAGE_ELDER"; }
+export function canRemoveMember(actor: Member, target: Member) {
+  if (actor.user_id == null || target.user_id == null || actor.user_id === target.user_id) return false;
+  return actor.role === "CHIEF" && (target.role === "VILLAGE_ELDER" || target.role === "VILLAGER") || actor.role === "VILLAGE_ELDER" && target.role === "VILLAGER";
+}
