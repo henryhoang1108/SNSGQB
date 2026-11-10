@@ -7,19 +7,28 @@ import type { SymbolViewProps } from "expo-symbols";
 import { useAppTheme } from "@/theme/useAppTheme";
 
 const names = {
+  info: { ios: "info.circle", android: "info" }, warning: { ios: "exclamationmark.triangle", android: "warning" },
+  search: { ios: "magnifyingglass", android: "search" }, bell: { ios: "bell", android: "notifications" },
+  chat: { ios: "bubble.left.and.bubble.right", android: "forum" }, edit: { ios: "square.and.pencil", android: "edit_square" },
+  refresh: { ios: "arrow.clockwise", android: "refresh" }, lock: { ios: "lock.shield", android: "lock" },
+  send: { ios: "paperplane", android: "send" }, heart: { ios: "heart", android: "favorite" },
+  comment: { ios: "text.bubble", android: "chat_bubble" }, grid: { ios: "square.grid.2x2", android: "grid_view" },
+  trash: { ios: "trash", android: "delete" }, download: { ios: "arrow.down.to.line", android: "download" },
+  close: { ios: "xmark", android: "close" }, plus: { ios: "plus", android: "add" },
   home: { ios: "house", android: "home" }, book: { ios: "book.closed", android: "menu_book" },
   person: { ios: "person.crop.circle", android: "account_circle" }, exam: { ios: "doc.text", android: "description" },
-  arrow: { ios: "arrow.up.right", android: "north_east" }, chevron: { ios: "chevron.right", android: "chevron_right" },
+  chevron: { ios: "chevron.right", android: "chevron_right" },
   settings: { ios: "slider.horizontal.3", android: "tune" }, moon: { ios: "moon", android: "dark_mode" },
   sun: { ios: "sun.max", android: "light_mode" }, system: { ios: "iphone", android: "devices" },
   sparkle: { ios: "sparkles", android: "auto_awesome" }, check: { ios: "checkmark", android: "check" },
   medal: { ios: "rosette", android: "workspace_premium" }, camera: { ios: "camera", android: "photo_camera" },
   leaf: { ios: "leaf", android: "eco" }, people: { ios: "person.2", android: "group" },
+  image: { ios: "photo.badge.plus", android: "add_photo_alternate" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 export type IconName = keyof typeof names;
 export function Icon({ name, color, size = 22 }: { name: IconName; color?: ColorValue | null; size?: number }) {
   const { colors: c } = useAppTheme();
-  return <SymbolView name={names[name]} tintColor={color ?? c.textPrimary} size={size} weight="regular" style={{ width: size, height: size }} />;
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}><SymbolView name={names[name]} tintColor={color ?? c.textPrimary} size={size} weight="regular" style={{ width: size, height: size }} /></View>;
 }
 export function useReducedMotionPreference() {
   const [reduced, setReduced] = useState(true);

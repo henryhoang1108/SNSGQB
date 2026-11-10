@@ -1,5 +1,5 @@
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 };
-export const radius = { sm: 14, md: 22, lg: 28, pill: 999 };
+export const radius = { sm: 20, md: 28, lg: 34, pill: 999 };
 export const typography = {
   title: { fontSize: 30, lineHeight: 37, letterSpacing: -0.9, fontWeight: "700" as const },
   heading: { fontSize: 22, lineHeight: 30, fontWeight: "700" as const },

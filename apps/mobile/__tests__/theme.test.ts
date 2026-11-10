@@ -3,6 +3,12 @@ import * as SecureStore from "expo-secure-store";
 import { resolveTheme, useThemeStore } from "../src/theme/theme.store";
 import { lightColors, darkColors } from "../src/theme/colors";
 
+test("preserves the approved sage brand in both themes", () => {
+  expect(lightColors.primary).toBe("#89AFA5");
+  expect(darkColors.primary).toBe("#89AFA5");
+  expect(darkColors.background).toBe("#17191D");
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   useThemeStore.setState({ preference: "light", hydrated: false, persistenceError: null });
