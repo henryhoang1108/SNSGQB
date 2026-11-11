@@ -11,7 +11,8 @@ import { assertOnline } from "@/store/network.store";
 const sendSchema = z.object({ conversation_id: positiveIdSchema, content: z.string(), message_type: z.enum(["TEXT", "IMAGE", "FILE"]),
   media_urls: z.array(z.string().url()).optional(), reply_to_message_id: positiveIdSchema.optional() });
 const readSchema = z.object({ conversation_id: positiveIdSchema, message_id: positiveIdSchema });
-const typingSchema = z.object({ conversation_id: positiveIdSchema, is_typing: z.boolean() });
+// Live Swagger (hieudv.id.vn) uses `typing`; the older bundled spec used `is_typing`.
+const typingSchema = z.object({ conversation_id: positiveIdSchema, typing: z.boolean() });
 export type SendMessagePayload = z.infer<typeof sendSchema>;
 export type ReadMessagePayload = z.infer<typeof readSchema>;
 export type TypingPayload = z.infer<typeof typingSchema>;
@@ -41,6 +42,7 @@ export class ChatSocket {
     if (this.owner && this.owner !== socketOwner()) this.disconnect();
     if (this.client?.active || !useAuthStore.getState().accessToken) return;
     const owner = socketOwner(); this.owner = owner;
+    // Session-bound handlers must not survive a logout/account change.
     const currentOwner = () => owner === socketOwner();
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     let attempted = false;
@@ -59,6 +61,7 @@ export class ChatSocket {
         if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
         if (!token || isKnownExpiredToken(token)) { this.disconnect(); return; }
         client.connectHeaders = { Authorization: `Bearer ${token}` };
+        this.setState("connecting");
       } catch (error) {
         if (this.client !== client) return;
         this.onError?.(error instanceof Error ? error : new Error("Không thể kết nối tin nhắn."));
@@ -107,6 +110,7 @@ export class ChatSocket {
   sendMessage(payload: SendMessagePayload) { this.publish("/app/chat.send", sendSchema.parse(payload)); }
   sendRead(payload: ReadMessagePayload) { this.publish("/app/chat.read", readSchema.parse(payload)); }
   sendTyping(payload: TypingPayload) { this.publish("/app/chat.typing", typingSchema.parse(payload)); }
+  /** Legacy destination retained for callers; current application listens only on the user queue. */
   subscribeTyping(conversationId: number, handler: Handler): SubscriptionHandle {
     return this.subscribe(`/topic/conv.${positiveIdSchema.parse(conversationId)}.typing`, handler);
   }

@@ -11,9 +11,9 @@ import { useChatMutation, useChatOwner, useMessages } from "./queries";
 import { mergeMessages, type Message } from "./model";
 import { ConnectionStatus, MessageBubble } from "./components";
 import { chatError } from "./service";
-import { confirmTextAttempt, sendText, UnconfirmedMessageError, type MessageAttempt } from "./send";
-import { questionBankScope } from "@/features/questionbank/selection.store";
-import { invalidateChat } from "./queries";
+import { useNetworkStore } from "@/store/network.store";
+import { useRoomComposer } from "./useRoomComposer";
+import { useRoomActivity } from "./useRoomActivity";
 export default function RoomScreen() {
   const params = useLocalSearchParams<{ conversationId?: string | string[] }>(); const id = routeId(params.conversationId); const owner = useChatOwner();
   return owner ? <Room key={`${owner}:${id}`} owner={owner} id={id} /> : <LoadingState />;
@@ -23,13 +23,14 @@ function Room({ owner, id }: { owner: string; id: number | null }) {
   useEffect(() => { const subscription = AppState.addEventListener("change", value => setForeground(value === "active")); return () => subscription.remove(); }, []);
   const query = useMessages(id, focused && foreground); const viewerId = useAuthStore(s => s.user?.userId);
   const mutation = useChatMutation();
-  const [draft, setDraft] = useState("");
   const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0) || ["BLOCKED", "BLOCK_UNKNOWN"].includes((query.error as { code?: string } | null)?.code ?? "");
   const rows = denied ? [] : mergeMessages(query.data?.pages ?? []);
-  const [sending, setSending] = useState(false); const [sendError, setSendError] = useState<string | null>(null); const [confirmed, setConfirmed] = useState(false);
-  const [uncertain, setUncertain] = useState(false); const attempt = useRef<MessageAttempt | null>(null); const sendLock = useRef(false); const sendAbort = useRef<AbortController | null>(null);
-  useEffect(() => { if (!focused || !foreground) sendAbort.current?.abort(); return () => sendAbort.current?.abort(); }, [focused, foreground]);
-  useEffect(() => useAuthStore.subscribe(() => { if (owner !== questionBankScope()) sendAbort.current?.abort(); }), [owner]);
+  const online = useNetworkStore(s => s.online);
+  const active = focused && foreground && online !== false && !DEMO_MODE && !denied && id != null;
+  const composer = useRoomComposer(owner, id, active);
+  const activity = useRoomActivity(owner, id, active, viewerId);
+  const reply = rows.find(message => message.message_id === composer.replyId);
+  const replyUnavailable = composer.replyId != null && (!reply || reply.revoked);
   const list = useRef<FlatList<Message>>(null); const nearBottom = useRef(true); const latest = useRef<number | null>(null);
   useEffect(() => {
     const first = rows[0]?.message_id ?? null;
@@ -48,32 +49,34 @@ function Room({ owner, id }: { owner: string; id: number | null }) {
     </View>
     {DEMO_MODE ? <Feedback tone="info" message="Chat cần Live Mode; không có tin nhắn mẫu." /> : id == null ? <EmptyState title="ID hội thoại không hợp lệ" /> : <FlatList ref={list} data={rows} inverted keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, flexGrow: 1 }}
       keyExtractor={item => String(item.message_id)} renderItem={({ item }) => <View><MessageBubble message={item} viewerId={viewerId} />
+        {!item.revoked && <AppButton icon="reply" title="Trả lời" variant="ghost" disabled={!active || composer.busy || composer.uncertain} onPress={() => composer.reply(item.message_id!)} />}
         <AppButton title="Ẩn tin phía tôi" variant="ghost" disabled={mutation.isPending} onPress={() => Alert.alert("Ẩn tin nhắn phía tôi?", "Không xóa tin ở người khác.", [{ text: "Hủy", style: "cancel" }, { text: "Ẩn", onPress: () => mutation.mutate({ owner, action: { kind: "deleteMessage", conversationId: id!, messageId: item.message_id!, scope: "ME" } }) }])} />
         {item.sender_id === viewerId && !item.revoked && <AppButton title="Thu hồi tin của tôi" variant="danger" disabled={mutation.isPending} onPress={() => Alert.alert("Thu hồi với mọi người?", "Chỉ backend xác nhận mới cập nhật tin.", [{ text: "Hủy", style: "cancel" }, { text: "Thu hồi", style: "destructive", onPress: () => mutation.mutate({ owner, action: { kind: "deleteMessage", conversationId: id!, messageId: item.message_id!, scope: "EVERYONE" } }) }])} />}
       </View>}
       onScroll={event => { nearBottom.current = event.nativeEvent.contentOffset.y < 80; }} scrollEventThrottle={100}
+      onViewableItemsChanged={activity.onViewableItemsChanged} viewabilityConfig={activity.viewabilityConfig}
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có tin nhắn" />}
       ListFooterComponent={query.hasNextPage ? <AppButton title="Tải tin cũ hơn" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage || !focused || !foreground} onPress={() => void query.fetchNextPage()} /> : undefined} />}
     <View style={{ padding: 14, gap: 8, borderTopWidth: 1, borderTopColor: c.divider }}>
-      <AppTextInput label="Soạn tin nhắn" multiline scrollEnabled style={{ maxHeight: 120 }} value={draft} editable={!DEMO_MODE && id != null && !sending && !uncertain && !denied} onChangeText={value => { setDraft(value); setSendError(null); setConfirmed(false); }} />
-      <AppButton icon="send" title="Gửi tin nhắn" loading={sending} disabled={DEMO_MODE || id == null || !draft.trim() || sending || uncertain || denied || !focused || !foreground} onPress={() => {
-        if (sendLock.current || attempt.current || uncertain || !draft.trim() || !id || DEMO_MODE || denied || owner !== questionBankScope() || !focused || !foreground) return;
-        sendLock.current = true; setSending(true); setSendError(null); setConfirmed(false); const abort = new AbortController(); sendAbort.current = abort;
-        void sendText(owner, id, draft, abort.signal).then(() => { if (owner === questionBankScope()) { setDraft(""); setConfirmed(true); void invalidateChat(owner, id); } }).catch(e => {
-          if (owner !== questionBankScope()) return;
-          if (e instanceof UnconfirmedMessageError) { attempt.current = e.attempt; setUncertain(true); }
-          setSendError(chatError(e));
-        }).finally(() => { sendLock.current = false; setSending(false); });
-      }} />
-      {uncertain && <AppButton icon="refresh" title="Kiểm tra lại tin đã gửi" variant="secondary" loading={sending} disabled={sending || !focused || !foreground} onPress={() => {
-        if (!attempt.current || sendLock.current || owner !== questionBankScope() || !focused || !foreground) return;
-        sendLock.current = true; setSending(true); const abort = new AbortController(); sendAbort.current = abort;
-        void confirmTextAttempt(attempt.current, abort.signal).then(result => { if (owner !== questionBankScope()) return; if (result) { attempt.current = null; setUncertain(false); setDraft(""); setConfirmed(true); setSendError(null); void invalidateChat(owner, id!); } else setSendError("Chưa tìm được bản ghi khớp duy nhất. Không tự gửi lại; kiểm tra lịch sử hoặc liên hệ quản lý."); }).catch(e => { if (owner === questionBankScope()) setSendError(chatError(e)); }).finally(() => { sendLock.current = false; setSending(false); });
-      }} />}
-      <Feedback tone="error" message={sendError} />
-      {confirmed && <Feedback tone="success" message="Đã xác nhận tin nhắn trong lịch sử backend." />}
-      <Text style={{ color: c.textMuted, fontSize: 11 }}>Tin được xác nhận qua lịch sử backend; chưa có contract ACK, typing nhận hoặc trạng thái người nhận đã đọc.</Text>
+      {composer.replyId != null && <View style={{ borderLeftWidth: 3, borderLeftColor: c.primary, paddingLeft: 10 }}>
+        <Text numberOfLines={2} style={{ color: c.textMuted }}>{replyUnavailable ? "Tin gốc không còn khả dụng. Hãy bỏ trả lời hoặc tải lại lịch sử." : `Trả lời ${reply?.sender_name ?? ""}: ${reply?.content || "Tệp đính kèm"}`}</Text>
+        <AppButton icon="close" title="Bỏ trả lời" variant="ghost" disabled={composer.busy || composer.uncertain} onPress={() => composer.reply(null)} />
+      </View>}
+      {composer.attachments.map((file, index) => <View key={`${file.url}:${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.textPrimary }}>{file.name}</Text>
+        <AppButton icon="close" iconOnly title={`Bỏ tệp ${index + 1}`} variant="ghost" disabled={composer.busy || composer.uncertain} onPress={() => composer.remove(index)} />
+      </View>)}
+      <AppTextInput label="Soạn tin nhắn" multiline scrollEnabled style={{ maxHeight: 120 }} value={composer.draft} editable={active && !composer.busy && !composer.uncertain}
+        onChangeText={value => { composer.change(value); activity.typing(!!value.trim()); }} onBlur={activity.stop} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <AppButton icon="image" title="Ảnh" variant="secondary" loading={composer.uploading} disabled={!active || composer.busy || composer.uncertain || composer.attachments.length >= 10 || composer.attachments[0]?.kind === "FILE"} onPress={() => void composer.attach("IMAGE")} />
+        <AppButton icon="download" title="Tệp" variant="secondary" disabled={!active || composer.busy || composer.uncertain || composer.attachments.length >= 10 || composer.attachments[0]?.kind === "IMAGE"} onPress={() => void composer.attach("FILE")} />
+        <AppButton icon="send" title="Gửi tin nhắn" loading={composer.busy && !composer.uploading} disabled={!active || composer.busy || composer.uncertain || replyUnavailable || (!composer.draft.trim() && !composer.attachments.length)} onPress={() => { activity.stop(); void composer.send(); }} />
+      </View>
+      {composer.uncertain && <AppButton icon="refresh" title="Kiểm tra lại tin đã gửi" variant="secondary" loading={composer.busy} disabled={!active || composer.busy} onPress={() => void composer.check()} />}
+      <Feedback tone="error" message={composer.error} />
+      {composer.confirmed && <Feedback tone="success" message="Đã xác nhận tin nhắn trong lịch sử backend." />}
     </View>
   </KeyboardAvoidingView></SafeAreaView>;
 }

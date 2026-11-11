@@ -9,7 +9,7 @@ jest.mock("@/store/auth.store", () => {
   return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
 });
 jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {} }));
-jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn() }));
 jest.mock("@/api/media", () => ({ uploadMedia: jest.fn() }));
 import { api, ApiError, request } from "@/api/client";
 import { queryClient } from "@/api/query-client";
@@ -18,7 +18,7 @@ import { questionBankScope } from "../src/features/questionbank/selection.store"
 import { feedPageSchema, commentSchema, postSchema, postWriteSchema, nextCursor, isMine } from "../src/features/social/model";
 import { getSocialFeed, getPost, getComments, writeSocial, socialError, type SocialAction } from "../src/features/social/service";
 import { socialKeys, invalidateSocial, recordSocialSuccess } from "../src/features/social/queries";
-import { pickAndUploadPostImage, validateSocialImage } from "../src/features/social/media";
+import { pickAndUploadPostImage, pickAndUploadPostImages, validateSocialImage } from "../src/features/social/media";
 import { uploadMedia } from "@/api/media";
 import * as ImagePicker from "expo-image-picker";
 import expoConfig from "../app.config";
@@ -191,4 +191,79 @@ test("lecturer-note permission never grants post ownership", async () => {
   jest.mocked(api.get).mockResolvedValue({ ...post(), can_edit_lecturer_note: true, author: { user_id: 99 } });
   await expect(writeSocial(questionBankScope()!, { kind: "deletePost", postId: 11 })).rejects.toMatchObject({ status: 403 });
   expect(request).not.toHaveBeenCalled(); expect(postSchema.parse({ can_edit_lecturer_note: true }).can_edit_lecturer_note).toBe(true);
+});
+
+const pickedAsset = (index: number) => ({ uri: `file:///photo-${index}.png`, mimeType: "image/png", fileName: `photo-${index}.png`, fileSize: 3, width: 100 + index, height: 80 });
+test("multi-select uses remaining capacity and uploads/verifies the ordered batch together", async () => {
+  const assets = [pickedAsset(1), pickedAsset(2), pickedAsset(3)];
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets });
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
+  const urls = assets.map((_, index) => `https://example.org/photo-${index}.png`); jest.mocked(uploadMedia).mockResolvedValue(urls);
+  try {
+    const result = await pickAndUploadPostImages(questionBankScope()!, 1);
+    expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ allowsMultipleSelection: true, selectionLimit: 3, orderedSelection: true, allowsEditing: false }));
+    expect(uploadMedia).toHaveBeenCalledTimes(1); expect(jest.mocked(uploadMedia).mock.calls[0]![0]).toHaveLength(3);
+    expect(uploadMedia).toHaveBeenCalledWith(expect.any(Array), { existingPostImages: 1, verify: true, signal: undefined });
+    expect(result.map(item => item.url)).toEqual(urls); expect(result.map(item => item.width)).toEqual([101, 102, 103]); expect(request).not.toHaveBeenCalled();
+  } finally { fetchMock.mockRestore(); }
+});
+
+test("multi-select cancellation and a full post never upload or create attachments", async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: true, assets: null });
+  await expect(pickAndUploadPostImages(questionBankScope()!, 0)).resolves.toEqual([]);
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockClear();
+  await expect(pickAndUploadPostImages(questionBankScope()!, 4)).rejects.toThrow("4 ảnh");
+  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled();
+});
+
+test.each(["too-many", "gif", "size"])("invalid %s batch fails before reading or uploading any selected file", async reason => {
+  const assets = [pickedAsset(1), pickedAsset(2)];
+  if (reason === "gif") assets[1]!.fileName = "photo.GIF";
+  if (reason === "size") assets[1]!.fileSize = 4 * 1024 * 1024 + 1;
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets });
+  const fetchMock = jest.spyOn(globalThis, "fetch");
+  try {
+    await expect(pickAndUploadPostImages(questionBankScope()!, reason === "too-many" ? 3 : 0)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+  } finally { fetchMock.mockRestore(); }
+});
+
+test("invalid bytes in a later image prevent presigning the entire batch", async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1), pickedAsset(2)] });
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValueOnce({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response)
+    .mockResolvedValueOnce({ blob: async () => ({ type: "image/png", size: 4 * 1024 * 1024 + 1 }) } as Response);
+  try { await expect(pickAndUploadPostImages(questionBankScope()!, 0)).rejects.toThrow("4 MB"); expect(uploadMedia).not.toHaveBeenCalled(); }
+  finally { fetchMock.mockRestore(); }
+});
+
+test.each(["verify", "missing-url"])("batch %s failure never returns a partial selection", async reason => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1), pickedAsset(2)] });
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
+  if (reason === "verify") jest.mocked(uploadMedia).mockRejectedValue(new Error("Verify failed"));
+  else jest.mocked(uploadMedia).mockResolvedValue(["https://example.org/only-one.png"]);
+  try { await expect(pickAndUploadPostImages(questionBankScope()!, 0)).rejects.toThrow(); expect(request).not.toHaveBeenCalled(); }
+  finally { fetchMock.mockRestore(); }
+});
+
+test.each(["abort", "session"])("%s while reading a batch stops it before presign", async reason => {
+  const abort = new AbortController(), owner = questionBankScope()!;
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1), pickedAsset(2)] });
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => {
+    if (reason === "abort") abort.abort(); else jest.mocked(getAuthSessionVersion).mockReturnValue(2);
+    return new Blob(["abc"], { type: "image/png" });
+  } } as Response);
+  try { await expect(pickAndUploadPostImages(owner, 0, abort.signal)).rejects.toThrow(); expect(fetchMock).toHaveBeenCalledTimes(1); expect(uploadMedia).not.toHaveBeenCalled(); }
+  finally { fetchMock.mockRestore(); }
+});
+
+test("camera choice remains single-photo and never opens the library multi-selector", async () => {
+  jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: true } as any);
+  jest.mocked(ImagePicker.launchCameraAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1)] });
+  jest.mocked(uploadMedia).mockResolvedValue(["https://example.org/camera.png"]);
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
+  try {
+    await expect(pickAndUploadPostImages(questionBankScope()!, 2, undefined, "camera")).resolves.toHaveLength(1);
+    expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled(); expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+    expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(expect.not.objectContaining({ allowsMultipleSelection: true }));
+  } finally { fetchMock.mockRestore(); }
 });

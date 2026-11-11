@@ -71,7 +71,11 @@ export async function writeChat(owner: string, action: ExtendedChatAction) {
     if (action.kind === "direct" || action.kind === "group" || action.kind === "rename") return { kind: action.kind, data: parse(conversationDetailSchema, raw) };
     if (action.kind === "add") return { kind: action.kind, data: parse(addMembersResponse, raw) };
     if (action.kind === "leave") return { kind: action.kind, data: parse(leaveResponse, raw) };
-    if (action.kind === "deleteMessage") return { kind: action.kind, data: parse(deleteMessageResponse, raw) };
+    if (action.kind === "deleteMessage") {
+      const data = parse(deleteMessageResponse, raw);
+      if (data.message_id != null && data.message_id !== action.messageId || data.scope != null && data.scope !== action.scope) throw new ApiError("UNCERTAIN", "Chưa xác nhận được tin đã xóa/thu hồi.", 0);
+      return { kind: action.kind, data };
+    }
     return { kind: action.kind };
   } catch (error) {
     if (sent && error instanceof ApiError && error.status >= 200 && error.status < 300) throw new ApiError("UNCERTAIN", "Kết quả thao tác chat chưa xác định do phản hồi không hợp lệ.", 0);

@@ -3,16 +3,17 @@ const str = z.string().nullish(); const num = z.number().int().safe().nullish();
 export const conversationType = z.enum(["DIRECT", "GROUP"]);
 export const memberRole = z.enum(["CHIEF", "VILLAGE_ELDER", "VILLAGER"]);
 export const memberSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, role: memberRole.nullish(), created_at: str });
-const messageType = z.enum(["TEXT", "IMAGE", "VIDEO", "GIF"]);
+// FILE is explicit in the live STOMP publish contract, although REST's enum omits it.
+const messageType = z.enum(["TEXT", "IMAGE", "FILE", "VIDEO", "GIF"]);
 const lastMessage = z.object({ message_id: num, content: str, message_type: messageType.nullish(), created_at: str });
 export const conversationSchema = z.object({ conversation_id: num, type: conversationType.nullish(), display_name: str, display_avatar_url: str, member_count: num,
-  last_message: lastMessage.nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
+  last_message: lastMessage.extend({ revoked: z.boolean().nullish() }).nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const conversationsSchema = z.object({ items: z.array(conversationSchema).nullish(), pagination, total_conversations: num });
 export const conversationDetailSchema = z.object({ conversation_id: num, type: conversationType.nullish(), name: str, avatar_url: str, members: z.array(memberSchema).nullish(), created_at: str });
 export const messageSchema = z.object({ message_id: num, sender_id: num, sender_name: str, avatar_url: str, frame_url: str, content: str,
   message_type: messageType.nullish(), media_urls: z.array(z.string()).nullish(), created_at: str, edited: z.boolean().nullish(), revoked: z.boolean().nullish(),
-  reply_to_message: z.object({ message_id: num, sender_id: num, sender_name: str, content_preview: str }).nullish() });
+  reply_to_message: z.object({ message_id: num, sender_id: num, sender_name: str, content_preview: str, unavailable: z.boolean().nullish() }).nullish() });
 export const messagesSchema = z.object({ conversation_id: num, conversation_type: conversationType.nullish(), messages: z.array(messageSchema).nullish(), pagination });
 export const directSchema = z.object({ target_user_id: id });
 export const groupSchema = z.object({ name: z.string().max(100), member_ids: z.array(id).min(2).max(99), avatar_url: z.string().optional() })
@@ -28,8 +29,15 @@ export type Message = z.infer<typeof messageSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export function mergeMessages(pages: z.infer<typeof messagesSchema>[]) {
   const map = new Map<number, Message>();
-  for (const page of pages) for (const message of page.messages ?? []) if (message.message_id != null && message.message_id > 0 && !map.has(message.message_id)) map.set(message.message_id, message);
-  return [...map.values()].sort((a, b) => b.message_id! - a.message_id!);
+  for (const page of pages) for (const message of page.messages ?? []) if (message.message_id != null && message.message_id > 0) {
+    const previous = map.get(message.message_id);
+    if (!previous || message.revoked && !previous.revoked) map.set(message.message_id, message);
+  }
+  const revoked = new Set([...map.values()].filter(message => message.revoked).map(message => message.message_id));
+  return [...map.values()].map(message => message.revoked ? { ...message, content: null, media_urls: [], reply_to_message: null }
+    : message.reply_to_message?.unavailable || revoked.has(message.reply_to_message?.message_id)
+      ? { ...message, reply_to_message: { ...message.reply_to_message, unavailable: true, content_preview: null } } : message)
+    .sort((a, b) => b.message_id! - a.message_id!);
 }
 export function canManageGroup(role?: Member["role"]) { return role === "CHIEF" || role === "VILLAGE_ELDER"; }
 export function canRemoveMember(actor: Member, target: Member) {

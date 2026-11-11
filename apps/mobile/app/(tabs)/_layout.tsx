@@ -5,12 +5,13 @@ import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { useAuthStore } from "@/store/auth.store";
 
 import { useAppTheme } from "@/theme/useAppTheme";
-import { FocusIcon } from "@/components/design";
+import { FocusIcon, useReducedMotionPreference } from "@/components/design";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { softSurface } from "@/theme/surfaces";
 
 export default function TabsLayout() {
   const { colors, isDark } = useAppTheme();
+  const reduced = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
   const { user, accessToken, hydrated } = useAuthStore();
   if (!hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
@@ -19,13 +20,14 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        animation: "fade",
+        animation: reduced ? "none" : "fade",
+        transitionSpec: { animation: "timing", config: { duration: reduced ? 0 : 240 } },
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.textPrimary,
         tabBarActiveTintColor: colors.primaryDark,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarShowLabel: false,
-        tabBarStyle: { ...softSurface(colors, isDark), height: 64, paddingTop: 8, paddingBottom: 8, marginHorizontal: 14, marginBottom: Math.max(insets.bottom, 10), marginTop: 6, borderRadius: 32, backgroundColor: colors.surface, borderTopWidth: 1 },
+        tabBarStyle: { ...softSurface(colors, isDark), height: 62, paddingTop: 7, paddingBottom: 7, marginHorizontal: 18, marginBottom: Math.max(insets.bottom, 10), marginTop: 6, borderRadius: 22, backgroundColor: colors.surface, borderTopWidth: 0.5 },
       }}>
       <Tabs.Screen name="index" options={{ title: "Trang chủ", tabBarIcon: props => <FocusIcon name="home" {...props} /> }} />
       <Tabs.Screen name="questions" options={{ title: "Ngân hàng câu hỏi", tabBarIcon: props => <FocusIcon name="book" {...props} /> }} />

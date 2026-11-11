@@ -1,8 +1,10 @@
 jest.mock("react", () => ({ ...jest.requireActual("react"), useEffect: jest.fn(), useState: jest.fn((initial: unknown) => [typeof initial === "function" ? initial() : initial, jest.fn()]), useRef: (initial: unknown) => ({ current: initial }) }));
-jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
+jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ conversationId: "4" }), useIsFocused: () => true }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
+jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
+jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
@@ -11,6 +13,9 @@ jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankS
 jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
 jest.mock("../src/features/chat/service", () => ({ chatError: (error: Error) => error.message }));
 jest.mock("../src/features/chat/UserPicker", () => ({ UserPicker: "UserPicker" }));
+jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
+jest.mock("../src/features/chat/attachments", () => ({ MAX_CHAT_ATTACHMENTS: 10, pickChatAttachments: jest.fn() }));
+jest.mock("../src/features/chat/useRoomActivity", () => ({ useRoomActivity: () => ({ stop: jest.fn(), typing: jest.fn() }) }));
 import { Alert } from "react-native";
 import { router } from "expo-router";
 import { useChatMutation, useConversations, useMembers, useMessages } from "../src/features/chat/queries";
@@ -33,8 +38,16 @@ test("conversation list distinguishes loading/empty/error and wires refresh/retr
 test("conversation opening uses server conversation ID and next page is explicit", () => {
   const fetchNextPage = jest.fn(); jest.mocked(useConversations).mockReturnValue({ hasNextPage: true, fetchNextPage, data: { pages: [{ items: [{ conversation_id: 4, display_name: "Group", unread_count: 0, type: "GROUP" }] }] } } as any);
   const list = elements(ConversationsScreen()).find(n => n.type === "FlatList"); const row = list.props.renderItem({ item: list.props.data[0] });
-  elements(row).find(n => n.props?.title === "Mở hội thoại").props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/room", params: { conversationId: "4" } });
-  list.props.ListFooterComponent.props.onPress(); expect(fetchNextPage).toHaveBeenCalledTimes(1); expect(text(row)).toContain("0 chưa đọc");
+  row.props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/room", params: { conversationId: "4" } });
+  list.props.ListFooterComponent.props.onPress(); expect(fetchNextPage).toHaveBeenCalledTimes(1); expect(list.props.data[0].unread_count).toBe(0); expect(text(row)).not.toContain("chưa đọc");
+});
+
+test("chat shortcuts use icons only and preserve their real navigation destinations", () => {
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [] } } as any);
+  const list = elements(ConversationsScreen()).find(n => n.type === "FlatList"); const actions = elements(list.props.ListHeaderComponent);
+  for (const [title, path] of [["Tạo nhóm chat", "/chat/create-group"], ["Tìm người để nhắn tin", "/social/people"], ["Kho trò chuyện ẩn / PIN", "/chat/hidden"]]) {
+    const button = actions.find(n => n.props?.title === title); expect(button.props.iconOnly).toBe(true); button.props.onPress(); expect(router.push).toHaveBeenLastCalledWith(path);
+  }
 });
 test("room does not send an empty draft or fabricate a delivered message", () => {
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_id: 4, messages: [{ message_id: 9, sender_id: 2, content: "Server text" }] }] } } as any);
@@ -56,7 +69,16 @@ test("revoked message hides old content/media and never invents read receipt", (
   const result = MessageBubble({ message: { message_id: 9, revoked: true, content: "Private old text", media_urls: ["https://example.invalid/private.png"] }, viewerId: 1 });
   expect(text(result)).toContain("đã được thu hồi"); expect(text(result)).not.toContain("Private old text"); expect(text(result)).not.toContain("Đã đọc");
 });
+test("unavailable original cannot leak its cached preview through the quote UI", () => {
+  const message = { message_id: 10, content: "Reply", reply_to_message: { message_id: 9, unavailable: true, sender_name: "Person", content_preview: "Private old text" } };
+  const result = MessageBubble({ message, viewerId: 1 }); expect(text(result)).toContain("Tin gốc không còn khả dụng"); expect(text(result)).not.toContain("Private old text");
+});
+test("conversation preview respects a revoked last message even if server still sends old content", () => {
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items: [{ conversation_id: 4, last_message: { revoked: true, content: "Private old text" } }] }] } } as any);
+  const list = elements(ConversationsScreen()).find(n => n.type === "FlatList"); const row = list.props.renderItem({ item: list.props.data[0] });
+  expect(text(row)).toContain("Tin nhắn đã được thu hồi"); expect(text(row)).not.toContain("Private old text");
+});
 test("Demo list never renders fabricated conversations", () => {
   mode.DEMO_MODE = true; jest.mocked(useConversations).mockReturnValue({} as any); expect(elements(ConversationsScreen()).some(n => n.type === "FlatList")).toBe(false);
 });
-jest.mock("../src/features/chat/send", () => ({ sendText: jest.fn(), confirmTextAttempt: jest.fn(), UnconfirmedMessageError: class extends Error {} }));
+jest.mock("../src/features/chat/send", () => ({ sendChatMessage: jest.fn(), confirmMessageAttempt: jest.fn(), storedMessageAttempt: () => null, UnconfirmedMessageError: class extends Error {} }));

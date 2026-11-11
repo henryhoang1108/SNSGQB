@@ -14,9 +14,11 @@ import { useThemeStore } from "@/theme/theme.store";
 import { LoadingState } from "@/components/ui";
 import { DEMO_MODE } from "@/demo";
 import { useNativePush } from "@/features/push/lifecycle";
+import { useStackMotionOptions } from "@/navigation/motion";
 
 export default function RootLayout() {
   const { colors, isDark } = useAppTheme();
+  const motion = useStackMotionOptions();
   const themeHydrated = useThemeStore(s => s.hydrated);
   const hydrateTheme = useThemeStore(s => s.hydrate);
   useEffect(() => { void hydrateTheme(); }, [hydrateTheme]);
@@ -45,7 +47,7 @@ export default function RootLayout() {
       {online === false && <SafeAreaView edges={["top"]} style={{ backgroundColor: colors.danger }}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: colors.textOnDanger, padding: 10, textAlign: "center" }}>Không có kết nối mạng</Text>
       </SafeAreaView>}
-      {!themeHydrated ? <LoadingState message="Đang chuẩn bị không gian học tập…" /> : <Stack screenOptions={{ headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.textPrimary,
+      {!themeHydrated ? <LoadingState message="Đang tải…" /> : <Stack screenOptions={{ ...motion, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.textPrimary,
         headerShadowVisible: false, headerTitleStyle: { fontSize: 16, fontWeight: "600" },
         contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

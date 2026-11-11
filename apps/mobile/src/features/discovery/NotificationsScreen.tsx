@@ -11,12 +11,13 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { notificationDestination, notificationLabels, uniqueNotifications, type Notification } from "./model";
 import { useDiscoveryOwner, useNotifications, useReadNotifications } from "./queries";
 import { discoveryError } from "./service";
+import { formatDateTime } from "@/utils/date-time";
 export function NotificationEntry({ compact = false }: { compact?: boolean } = {}) {
   const query = useNotifications(); const count = query.isError ? null : query.data?.pages[0]?.unread_count; const { colors: c } = useAppTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={`Thông báo${count != null ? `, ${count} chưa đọc` : ""}`} onPress={() => router.push("/notifications")}
-    style={{ minHeight: compact ? 44 : 48, padding: compact ? 10 : 14, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.divider, flexDirection: "row", alignItems: "center", gap: 12 }}>
-    <Icon name="bell" size={22} color={c.primaryDark} />{!compact && <Text style={{ color: c.textPrimary, flex: 1, fontWeight: "600" }}>Thông báo</Text>}
-    {count != null && count > 0 && <View style={{ borderRadius: 20, backgroundColor: c.danger, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: c.textOnDanger }}>{count > 99 ? "99+" : count}</Text></View>}
+    style={({ pressed }) => ({ minHeight: 48, minWidth: 48, padding: 14, borderRadius: 10, backgroundColor: pressed ? c.surfaceMuted : compact ? "transparent" : c.surface, borderWidth: compact ? 0 : 0.5, borderColor: c.border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 })}>
+    <Icon name="bell" size={20} color={c.primaryDark} />{!compact && <Text style={{ color: c.textPrimary, flex: 1, fontWeight: "600" }}>Thông báo</Text>}
+    {count != null && count > 0 && <View style={{ ...(compact ? { position: "absolute", top: 4, right: 2 } as const : {}), minWidth: 17, minHeight: 17, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: c.danger, paddingHorizontal: 4, paddingVertical: 1 }}><Text style={{ color: c.textOnDanger, fontSize: 10, fontWeight: "600", lineHeight: 15 }}>{count > 99 ? "99+" : count}</Text></View>}
   </Pressable>;
 }
 function NotificationContent({ item }: { item: Notification }) {
@@ -26,7 +27,7 @@ function NotificationContent({ item }: { item: Notification }) {
     {item.actor && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><Avatar name={item.actor.full_name ?? ""} uri={item.actor.avatar_url} size={36} /><Text style={{ color: c.textPrimary, flex: 1 }}>{item.actor.full_name}</Text></View>}
     <Text style={{ ...typography.heading, color: c.textPrimary }}>{item.title ?? "Thông báo"}</Text>
     {!!item.body && <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{item.body}</Text>}
-    {!!item.created_at && <Text style={{ color: c.textMuted }}>{item.created_at}</Text>}
+    {formatDateTime(item.created_at) && <Text style={{ color: c.textMuted }}>{formatDateTime(item.created_at)}</Text>}
   </View>;
 }
 export default function NotificationsScreen() {
@@ -65,7 +66,7 @@ function NotificationList({ owner }: { owner: string }) {
       {!item.read_at && <AppButton icon="check" title="Đánh dấu đã đọc" variant="ghost" loading={mutation.isPending && mutation.variables?.notificationId === item.notification_id} disabled={mutation.isPending || item.notification_id == null} onPress={() => mutation.mutate({ owner, notificationId: item.notification_id! })} />}
       {item.notification_id == null && <Feedback tone="info" message="Thông báo thiếu ID; chỉ có thể xem nội dung tại đây." />}
     </AppCard>}
-    ListEmptyComponent={online !== true && !query.data ? <EmptyState title="Cần kết nối mạng để tải thông báo" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Bạn đã xem hết rồi" description="Chưa có thông báo nào từ backend." />}
+    ListEmptyComponent={online !== true && !query.data ? <EmptyState title="Cần kết nối mạng để tải thông báo" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có thông báo" />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm thông báo" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
   </SafeAreaView>;
 }

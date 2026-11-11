@@ -36,8 +36,7 @@ function EditForm({ profile }: { profile: Profile }) {
     finally { saving.current = false; }
   }
   return <>
-    <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>Một chút về bạn</Text>
-    <Text style={{ ...typography.body, color: c.textMuted }}>Cập nhật thông tin để cộng đồng học tập hiểu bạn hơn.</Text>
+    <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>Chỉnh sửa hồ sơ</Text>
     <AppCard>
       <AppTextInput label="Họ và tên" value={values.full_name} editable={!update.isPending} maxLength={100} error={errors.full_name} onChangeText={v => change("full_name", v)} />
       <AppTextInput label="Giới thiệu" value={values.bio} editable={!update.isPending} multiline maxLength={500} error={errors.bio}

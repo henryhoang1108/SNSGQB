@@ -23,6 +23,6 @@ export function PlaceholderScreen({ title, fullSafeArea = false }: { title: stri
         <Text style={{ fontSize: 13, lineHeight: 21, color: c.textMuted }}>Chức năng này hiện chưa khả dụng.</Text>
       </View>
     </AppCard>
-    <AppButton title="Khám phá trang chủ" variant="secondary" onPress={() => router.replace("/(tabs)")} />
+    <AppButton title="Về Trang chủ" variant="secondary" onPress={() => router.replace("/(tabs)")} />
   </ScreenContainer>;
 }

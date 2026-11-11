@@ -25,7 +25,7 @@ export default function PublicProfileScreen() {
   if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Hồ sơ người khác cần Live Mode. Không dùng thông tin giả." /></ScreenContainer>;
   const profile = query.data;
   return <ScreenContainer refreshControl={<RefreshControl refreshing={query.isRefetching || blocks.isRefetching} onRefresh={() => { if (id != null) { void query.refetch(); void blocks.refetch(); } }} tintColor={c.primaryDark} />}>
-    {knownBlocked && owner && id != null ? <><Feedback tone="info" message="Bạn đã chặn tài khoản này. Hồ sơ được ẩn và không thể mở chat. Bỏ chặn không tự khôi phục bạn bè hoặc theo dõi." /><RelationshipButtons owner={owner} userId={id} actions={["unblock"]} /></> : id == null ? <EmptyState title="ID người dùng không hợp lệ" /> : blocks.error ? <ErrorState message="Chưa xác minh được danh sách chặn. Hồ sơ tạm ẩn." onRetry={() => void blocks.refetch()} /> : !blocks.data || blocks.hasNextPage || query.isPending ? <LoadingState /> : query.error ? <ErrorState message={relationshipError(query.error)} onRetry={() => void query.refetch()} /> : profile && owner && user ? <>
+    {knownBlocked && owner && id != null ? <><Feedback tone="info" message="Bạn đã chặn tài khoản này. Hồ sơ được ẩn và không thể mở chat. Bỏ chặn không tự khôi phục bạn bè hoặc theo dõi." /><RelationshipButtons key={`relationships:${owner}:${id}`} owner={owner} userId={id} actions={["unblock"]} /></> : id == null ? <EmptyState title="ID người dùng không hợp lệ" /> : blocks.error ? <ErrorState message="Chưa xác minh được danh sách chặn. Hồ sơ tạm ẩn." onRetry={() => void blocks.refetch()} /> : !blocks.data || blocks.hasNextPage || query.isPending ? <LoadingState /> : query.error ? <ErrorState message={relationshipError(query.error)} onRetry={() => void query.refetch()} /> : profile && owner && user ? <>
       <SocialImage uri={profile.cover_url} /><Avatar uri={profile.avatar_url} name={profile.full_name} size={80} />
       <Text style={{ ...typography.title, color: c.textPrimary }}>{profile.full_name ?? "Chưa có tên người dùng"}</Text>
       <AppCard>{[profile.role, profile.bio, profile.school_faculty, profile.major, profile.class_name, profile.student_lecturer_code].filter(Boolean).map((value, i) => <Text key={i} style={{ color: c.textPrimary, lineHeight: 24 }}>{value}</Text>)}
@@ -39,8 +39,8 @@ export default function PublicProfileScreen() {
       {profile.relationships?.friend_request_status === "PENDING" && <Feedback tone="info" message="Lời mời đang chờ, nhưng DTO hồ sơ không chỉ ra chiều gửi. Mở danh sách lời mời nhận/gửi để chấp nhận, từ chối hoặc rút đúng lời mời." />}
       {profile.role != null && profile.role !== user.role && <Feedback tone="info" message="Backend chỉ cho kết bạn cùng vai trò. Theo dõi vẫn do backend kiểm tra riêng." />}
       {knownBlocked && <Feedback tone="info" message="Backend đang liệt kê người này trong danh sách bạn đã chặn. Chỉ có thể bỏ chặn tại đây; không tự khôi phục bạn bè/theo dõi." />}
-      <RelationshipButtons key={`${owner}:${id}`} owner={owner} userId={id!} actions={knownBlocked ? ["unblock"] : profileActions(profile, user)} />
-      {!knownBlocked && <DirectChatButton key={`${owner}:${id}`} owner={owner} userId={id!} />}
+      <RelationshipButtons key={`relationships:${owner}:${id}`} owner={owner} userId={id!} actions={knownBlocked ? ["unblock"] : profileActions(profile, user)} />
+      {!knownBlocked && <DirectChatButton key={`direct-chat:${owner}:${id}`} owner={owner} userId={id!} />}
       {!knownBlocked && <Feedback tone="info" message="DTO hồ sơ không trả trạng thái chặn. Không thấy trong trang chặn đã tải chưa chứng minh là chưa chặn. Xem danh sách đã chặn để xác định và bỏ chặn; lỗi403 hồ sơ không tự được hiểu là bạn đã chặn người này." />}
     </> : null}
     <AppButton title="Lời mời đã nhận" variant="secondary" onPress={() => router.push({ pathname: "/social/relationships", params: { kind: "received" } })} />

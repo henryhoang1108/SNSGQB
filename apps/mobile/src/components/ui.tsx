@@ -8,12 +8,15 @@ import { useRef } from "react";
 import { Icon, MotionView, useReducedMotionPreference } from "./design";
 import type { IconName } from "./design";
 import { softSurface } from "@/theme/surfaces";
+import { AnimatedSymbol } from "./AnimatedPopover";
 
-export function AppButton({ title, onPress, loading = false, disabled = false, variant = "primary", style, accessibilityLabel, icon, description, compact = false, selected, iconOnly = false }: {
+export function AppButton({ title, onPress, onLongPress, loading = false, disabled = false, variant = "primary", style, accessibilityLabel, icon, symbol, description, compact = false, selected, iconOnly = false }: {
   title: string; onPress: () => void; loading?: boolean; disabled?: boolean;
   variant?: "primary" | "secondary" | "danger" | "ghost"; style?: StyleProp<ViewStyle>; accessibilityLabel?: string; icon?: IconName; description?: string; compact?: boolean; selected?: boolean; iconOnly?: boolean;
+  onLongPress?: () => void;
+  symbol?: string;
 }) {
-  const { colors: c, radius, spacing, isDark } = useAppTheme();
+  const { colors: c, radius, spacing } = useAppTheme();
   const blocked = disabled || loading;
   const scale = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotionPreference();
@@ -21,15 +24,16 @@ export function AppButton({ title, onPress, loading = false, disabled = false, v
   function animate(value: number) {
     if (!reduced) Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
   }
-  const bg = iconOnly ? c.primarySoft : blocked ? c.disabled : variant === "primary" ? c.primary : variant === "danger" ? c.danger : c.surface;
-  const fg = blocked ? c.disabledText : variant === "primary" ? c.textOnPrimary : variant === "danger" ? c.textOnDanger : c.textPrimary;
+  const bg = blocked ? variant === "ghost" ? "transparent" : c.disabled
+    : selected ? c.primarySoft : variant === "primary" ? c.primary : variant === "danger" ? c.danger : variant === "ghost" ? "transparent" : c.surface;
+  const fg = blocked ? c.disabledText : selected ? c.primaryDark : variant === "primary" ? c.textOnPrimary : variant === "danger" ? c.textOnDanger : c.textPrimary;
   return <Animated.View style={[style, { transform: [{ scale }] }]}><Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (description ? `${title}. ${description}` : title)}
     onPressIn={() => animate(0.975)} onPressOut={() => animate(1)}
-    accessibilityState={{ disabled: blocked, busy: loading, ...(selected == null ? {} : { selected }) }} disabled={blocked} onPress={onPress}
-    style={({ pressed }) => [{ minHeight: 48, paddingVertical: compact ? 10 : 14, paddingHorizontal: compact ? 13 : spacing.lg, borderRadius: compact ? 24 : radius.sm,
-      ...(variant === "secondary" && !blocked ? softSurface(c, isDark) : {}), backgroundColor: bg,
-      opacity: pressed ? 0.88 : 1, flexDirection: "row", justifyContent: description ? "flex-start" : "center", alignItems: "center", gap: spacing.sm }]}>
-    {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} color={fg} size={22} /> : null}
+    accessibilityState={{ disabled: blocked, busy: loading, ...(selected == null ? {} : { selected }) }} disabled={blocked} onPress={onPress} onLongPress={onLongPress}
+    style={({ pressed }) => [{ minHeight: 48, minWidth: iconOnly ? 48 : undefined, paddingVertical: compact ? 10 : 13, paddingHorizontal: iconOnly ? 12 : compact ? 13 : spacing.lg, borderRadius: radius.sm,
+      borderWidth: variant === "secondary" ? 0.5 : 0, borderColor: c.border, backgroundColor: pressed && variant === "ghost" && !blocked ? c.surfaceMuted : bg,
+      opacity: pressed ? 0.8 : 1, flexDirection: "row", justifyContent: description ? "flex-start" : "center", alignItems: "center", gap: spacing.sm }]}>
+    {loading ? <ActivityIndicator color={fg} /> : symbol ? <AnimatedSymbol key={symbol}><Text accessible={false} style={{ fontSize: 23, lineHeight: 28 }}>{symbol}</Text></AnimatedSymbol> : icon ? <Icon name={icon} color={fg} size={20} /> : null}
     {!iconOnly && <View style={{ flexShrink: 1, gap: 4, ...(description ? { flex: 1 } : {}) }}><Text style={{ fontSize: compact ? 13 : 15, fontWeight: "600", color: fg, textAlign: description ? "left" : "center" }}>{title}</Text>
       {!!description && <Text style={{ color: fg, fontSize: 12, lineHeight: 18 }}>{description}</Text>}
     </View>}{!!description && <Icon name="chevron" color={fg} size={17} />}
@@ -37,11 +41,11 @@ export function AppButton({ title, onPress, loading = false, disabled = false, v
 }
 
 export function AppTextInput({ label, error, trailing, ...props }: TextInputProps & { label: string; error?: string; trailing?: ReactNode }) {
-  const { colors: c, mode, spacing, radius, typography, isDark } = useAppTheme();
+  const { colors: c, mode, spacing, radius, typography } = useAppTheme();
   const [focused, setFocused] = useState(false);
   return <View style={{ gap: spacing.sm }}>
     <Text style={{ ...typography.caption, fontWeight: "600", color: c.textPrimary }}>{label}</Text>
-    <View style={{ ...softSurface(c, isDark), flexDirection: "row", alignItems: "center", borderWidth: error || focused ? 1.5 : 1, borderColor: error ? c.danger : focused ? c.primaryDark : isDark ? c.divider : c.surface,
+    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: error || focused ? 1 : 0.5, borderColor: error ? c.danger : focused ? c.primaryDark : c.border,
       borderRadius: radius.sm, backgroundColor: props.editable === false ? c.disabled : c.surface }}>
       <TextInput keyboardAppearance={mode} {...props} accessibilityLabel={props.accessibilityLabel ?? label} placeholderTextColor={c.textMuted}
         accessibilityHint={error ?? props.accessibilityHint}
@@ -66,9 +70,9 @@ export function Avatar({ uri, name, size = 88 }: { uri?: string | null; name?: s
   useEffect(() => setFailed(false), [uri]);
   const initials = name?.trim().split(/\s+/).slice(-2).map(word => word.charAt(0)).join("").toUpperCase() || "SQ";
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primarySoft,
-    borderWidth: 4, borderColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+    borderWidth: size >= 72 ? 3 : 1, borderColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
     {uri && !failed ? <Image accessibilityLabel="Ảnh đại diện" source={{ uri }} onError={() => setFailed(true)}
-      style={{ width: "100%", height: "100%" }} /> : <Text accessibilityLabel="Ảnh đại diện mặc định" style={{ fontSize: size / 3, fontWeight: "600", color: c.primaryDark }}>{initials}</Text>}
+      style={{ width: "100%", height: "100%" }} /> : <Text accessibilityLabel="Ảnh đại diện mặc định" style={{ fontSize: size / 3, fontWeight: "500", color: c.primaryDark }}>{initials}</Text>}
   </View>;
 }
 

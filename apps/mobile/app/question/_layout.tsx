@@ -1,10 +1,12 @@
 import { Stack } from "expo-router";
 import { ProtectedLayout } from "@/components/Access";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { useStackMotionOptions } from "@/navigation/motion";
 
 export default function QuestionBankLayout() {
   const { colors: c } = useAppTheme();
-  return <ProtectedLayout><Stack screenOptions={{ headerStyle: { backgroundColor: c.surface }, headerTintColor: c.textPrimary,
+  const motion = useStackMotionOptions();
+  return <ProtectedLayout><Stack screenOptions={{ ...motion, headerStyle: { backgroundColor: c.surface }, headerTintColor: c.textPrimary,
     headerShadowVisible: false, headerTitleStyle: { fontSize: 16, fontWeight: "600" }, contentStyle: { backgroundColor: c.background } }}>
     <Stack.Screen name="index" options={{ headerShown: false }} />
     <Stack.Screen name="subject" options={{ title: "Thông tin môn học" }} />

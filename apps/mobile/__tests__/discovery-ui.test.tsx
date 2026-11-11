@@ -1,23 +1,27 @@
 jest.mock("react", () => ({ ...jest.requireActual("react"), useState: jest.fn((initial: unknown) => [initial, jest.fn()]) }));
-jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", Text: "Text", View: "View" }));
+jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", Text: "Text", View: "View", Keyboard: { dismiss: jest.fn() } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn(() => ({ notificationId: "8" })) }));
 jest.mock("@/components/Access", () => ({ ProtectedLayout: "ProtectedLayout" }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover", AnimatedSymbol: "AnimatedSymbol" }));
 jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: jest.fn(() => true) }));
 jest.mock("@/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "owner") }));
 jest.mock("@/features/discovery/service", () => ({ discoveryError: (error: Error) => error.message }));
 jest.mock("@/features/discovery/queries", () => ({ useDiscoveryOwner: jest.fn(() => "owner"), useNotifications: jest.fn(), useReadNotifications: jest.fn(), useSystemSearch: jest.fn(), useDebouncedSearch: jest.fn(() => "java") }));
 import { useState } from "react";
+import { Keyboard } from "react-native";
 import { router } from "expo-router";
 import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useNotifications, useReadNotifications, useSystemSearch } from "../src/features/discovery/queries";
 import NotificationsScreen, { NotificationEntry, NotificationDetailScreen } from "../src/features/discovery/NotificationsScreen";
 import SearchScreen, { SearchResultCard } from "../src/features/discovery/SearchScreen";
+import { SearchFilter } from "../src/features/discovery/SearchFilter";
+import { searchType, searchLabels } from "../src/features/discovery/model";
 const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
 function expand(node: any): any { return typeof node.type === "function" ? node.type(node.props) : node; }
@@ -72,6 +76,45 @@ test("unknown detail ID shows an honest missing page instead of guessing detail 
 });
 test("unified search defaults ALL; people wrapper uses same screen and USER filter", () => {
   const outer = SearchScreen({ initialType: "USER" }); const body = outer.props.children; expect(body.props.initialType).toBe("USER"); expand(body);
+  expect(useSystemSearch).toHaveBeenCalledWith("java", "USER");
+});
+
+test.each([
+  ["ALL", "filter"], ["USER", "person"], ["POST", "comment"], ["SUBJECT", "book"], ["QUESTION", "sparkle"], ["SESSION", "exam"],
+] as const)("search embeds an icon-only %s filter inside the keyword field", (value, icon) => {
+  const toggle = jest.fn(); jest.mocked(useState).mockReturnValue([false, toggle] as any);
+  const onChange = jest.fn(), onInputChange = jest.fn(); const nodes = elements(SearchFilter({ value, onChange, input: "java", onInputChange }));
+  const field = nodes.find(node => node.type === "AppTextInput"); const trigger = field.props.trailing;
+  expect(field.props.value).toBe("java"); field.props.onChangeText("sql"); expect(onInputChange).toHaveBeenCalledWith("sql");
+  expect(trigger.props.accessibilityLabel).toBe(`Bộ lọc: ${searchLabels[value]}`);
+  expect(elements(trigger).find(node => node.type === "Icon").props.name).toBe(icon);
+  expect(elements(trigger).some(node => node.type === "Text")).toBe(false);
+  expect(trigger.props.accessibilityState.expanded).toBe(false);
+  expect(nodes.filter(node => node.props?.accessibilityRole === "radio")).toHaveLength(0);
+  trigger.props.onPress(); expect(Keyboard.dismiss).toHaveBeenCalledTimes(1); expect(toggle.mock.calls[0]![0](false)).toBe(true);
+  field.props.onFocus(); expect(toggle).toHaveBeenLastCalledWith(false);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("expanded search filter lists the backend types and collapses after each choice", () => {
+  const toggle = jest.fn(); jest.mocked(useState).mockReturnValue([true, toggle] as any);
+  const onChange = jest.fn(); const nodes = elements(SearchFilter({ value: "ALL", onChange, input: "java", onInputChange: jest.fn() }));
+  const options = nodes.filter(node => node.props?.accessibilityRole === "radio");
+  expect(options.map(option => option.props.accessibilityLabel)).toEqual(searchType.options.map(type => searchLabels[type]));
+  options[0]!.props.onPress(); expect(onChange).not.toHaveBeenCalled(); expect(toggle).toHaveBeenLastCalledWith(false);
+  searchType.options.slice(1).forEach((type, index) => {
+    expect(options[index + 1]!.props.accessibilityState.checked).toBe(false);
+    options[index + 1]!.props.onPress(); expect(onChange).toHaveBeenLastCalledWith(type); expect(toggle).toHaveBeenLastCalledWith(false);
+  });
+});
+
+test("search screen passes dropdown selection into the existing query state", () => {
+  const setType = jest.fn(), setInput = jest.fn(); jest.mocked(useState).mockImplementation((value?: any) => value === "" ? ["java", setInput] as any : [value, setType] as any);
+  const tree = expand(SearchScreen({ initialType: "USER" }).props.children);
+  const list = elements(tree).find(node => node.type === "FlatList");
+  const filter = elements(list.props.ListHeaderComponent).find(node => node.type === SearchFilter);
+  expect(filter.props.input).toBe("java"); filter.props.onInputChange("sql"); expect(setInput).toHaveBeenCalledWith("sql");
+  expect(filter.props.value).toBe("USER"); filter.props.onChange("SUBJECT"); expect(setType).toHaveBeenCalledWith("SUBJECT");
   expect(useSystemSearch).toHaveBeenCalledWith("java", "USER");
 });
 test("search card navigates exact result ID and unavailable question stays non-navigable", () => {

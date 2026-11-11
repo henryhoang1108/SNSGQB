@@ -10,7 +10,14 @@ import { ExitApp } from "@/components/ExitApp";
 import { useMyProfile } from "./hooks";
 import { useProfileImage } from "./image";
 import { Brand, Eyebrow, Icon, StudyArtwork } from "@/components/design";
+import type { IconName } from "@/components/design";
 import { softSurface } from "@/theme/surfaces";
+
+const fieldIcons: Record<string, IconName> = {
+  "Email": "mail", "Vai trò": "identity", "Mã sinh viên / giảng viên": "identity",
+  "Khoa / trường": "school", "Chuyên ngành": "book", "Lớp": "people",
+  "Ngày sinh": "calendar", "Giới tính": "person", "Múi giờ": "clock",
+};
 
 export default function ProfileScreen() {
   const { colors: c, typography, spacing, radius, isDark } = useAppTheme();
@@ -48,10 +55,9 @@ export default function ProfileScreen() {
   ].filter(([, value]) => value != null && value !== "");
   return <ScreenContainer fullSafeArea>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-      <Brand small /><Pressable accessibilityRole="button" accessibilityLabel="Mở cài đặt giao diện" onPress={() => router.push("/settings")}
-        style={{ width: 42, height: 42, backgroundColor: c.surface, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.divider }}><Icon name="settings" size={20} /></Pressable>
+      <Brand small /><AppButton compact iconOnly icon="settings" title="Mở cài đặt giao diện" variant="ghost" onPress={() => router.push("/settings")} />
     </View>
-    <View style={{ gap: 8 }}><Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 26, color: c.textPrimary }}>Hồ sơ cá nhân</Text></View>
+    <View style={{ gap: 8 }}><Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 24, color: c.textPrimary }}>Hồ sơ cá nhân</Text></View>
     <View style={{ ...softSurface(c, isDark), borderRadius: radius.lg, backgroundColor: c.surface, overflow: "hidden" }}>
       <View style={{ height: 150, backgroundColor: c.hero, justifyContent: "center", overflow: "hidden" }}>
         <View pointerEvents="none" accessible={false} style={{ position: "absolute", left: -32, top: -84, width: 240, height: 150, borderRadius: 95, backgroundColor: c.primary, opacity: 0.65, transform: [{ rotate: "20deg" }] }} />
@@ -65,7 +71,7 @@ export default function ProfileScreen() {
         <View style={{ marginTop: -39, alignSelf: "flex-start" }}><Avatar uri={p?.avatar_url ?? user?.avatarUrl} name={name} size={94} /></View>
         <View style={{ gap: 9 }}><Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 25, letterSpacing: -0.7, color: c.textPrimary }}>{name || "Hồ sơ cá nhân"}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: c.primarySoft, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 }}>
-            <Icon name="leaf" size={12} color={c.primaryDark} /><Text style={{ fontSize: 10, fontWeight: "600", color: c.primaryDark }}>{DEMO_MODE ? "Đang khám phá SQB" : p?.role === "LECTURER" ? "Giảng viên" : "Thành viên SQB"}</Text>
+            <Icon name="leaf" size={12} color={c.primaryDark} /><Text style={{ fontSize: 10, fontWeight: "600", color: c.primaryDark }}>{DEMO_MODE ? "Demo" : p?.role === "LECTURER" ? "Giảng viên" : "Thành viên SQB"}</Text>
           </View>
         </View>
         {p?.bio ? <Text style={{ ...typography.body, color: c.textMuted }}>{p.bio}</Text> : null}
@@ -76,15 +82,15 @@ export default function ProfileScreen() {
         </View>}
       </View>
     </View>
-    {DEMO_MODE && <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 4 }}><Icon name="sparkle" size={17} color={c.primaryDark} /><Text style={{ flex: 1, fontSize: 12, lineHeight: 19, color: c.textMuted }}>Chế độ xem thử · Hồ sơ mẫu. Bạn có thể khám phá giao diện mà chưa cần tài khoản.</Text></View>}
+    {DEMO_MODE && <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 4 }}><Icon name="sparkle" size={17} color={c.primaryDark} /><Text style={{ flex: 1, fontSize: 12, lineHeight: 19, color: c.textMuted }}>Demo · Hồ sơ mẫu</Text></View>}
     {query.isPending && !DEMO_MODE && <LoadingState message="Đang tải hồ sơ…" />}
     {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
     {image.error && <Feedback message={errorMessage(image.error)} tone="error" />}
     <Feedback message={feedback} />
     {p && <AppCard>
       <Eyebrow>THÔNG TIN CÁ NHÂN</Eyebrow>
-      {fields.map(([label, value]) => <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.divider }}>
-        <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}><Icon name={label === "Vai trò" ? "medal" : "person"} size={19} color={c.primaryDark} /></View>
+      {fields.map(([label, value]) => <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
+        <Icon name={fieldIcons[label ?? ""] ?? "person"} size={20} color={c.textMuted} />
         <View style={{ flex: 1, gap: 4 }}><Text style={{ ...typography.caption, color: c.textMuted }}>{label}</Text>
         <Text selectable style={{ ...typography.body, color: c.textPrimary }}>{value}</Text></View>
       </View>)}

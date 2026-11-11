@@ -68,8 +68,24 @@ test("offline reconnect retry is cancelled on disconnect/logout", async () => {
     useAuthStore.setState({ user: null, accessToken: null }); await jest.advanceTimersByTimeAsync(6000); expect(clients).toHaveLength(1);
   } finally { jest.useRealTimers(); }
 });
-test("application adapter exposes documented text sending while leaving unverified receipt events uninterpreted", () => {
-  expect(chatRealtimeAdapter.canSend).toBe(true); expect(chatRealtimeAdapter.sendText).toEqual(expect.any(Function)); expect(chatRealtimeAdapter).not.toHaveProperty("sendRead"); expect(chatRealtimeAdapter).not.toHaveProperty("sendTyping");
+test("application adapter exposes documented outbound payloads, without an invented inbound receipt parser", () => {
+  expect(chatRealtimeAdapter.canSend).toBe(true);
+  for (const method of ["sendText", "sendMessage", "sendRead", "sendTyping"] as const) expect(chatRealtimeAdapter[method]).toEqual(expect.any(Function));
+  expect(chatRealtimeAdapter).not.toHaveProperty("onReadReceipt");
+});
+
+test("IMAGE, FILE and replies publish exact documented payloads; read/typing use the new field name", async () => {
+  const socket = new ChatSocket(); const client = await connected(socket);
+  for (const message_type of ["IMAGE", "FILE"] as const) {
+    const payload = { conversation_id: 4, content: "", message_type, media_urls: ["https://example.invalid/file"], reply_to_message_id: 9 };
+    socket.sendMessage(payload); expect(client.publish).toHaveBeenLastCalledWith({ destination: "/app/chat.send", body: JSON.stringify(payload) });
+  }
+  socket.sendTyping({ conversation_id: 4, typing: true });
+  expect(client.publish).toHaveBeenLastCalledWith({ destination: "/app/chat.typing", body: '{"conversation_id":4,"typing":true}' });
+  socket.sendRead({ conversation_id: 4, message_id: 9 });
+  expect(client.publish).toHaveBeenLastCalledWith({ destination: "/app/chat.read", body: '{"conversation_id":4,"message_id":9}' });
+  expect(() => socket.sendTyping({ conversation_id: 4, is_typing: true } as any)).toThrow();
+  socket.disconnect(); expect(() => socket.sendRead({ conversation_id: 4, message_id: 10 })).toThrow();
 });
 
 test("text publish uses the exact info.description payload without a guessed ACK", async () => {

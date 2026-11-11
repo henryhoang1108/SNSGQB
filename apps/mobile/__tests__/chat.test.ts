@@ -44,8 +44,8 @@ test("history merge dedupes exact IDs across REST resync/pages and preserves rev
   const pages = [messagesSchema.parse({ messages: [{ message_id: 4, content: "New" }, { message_id: 3, revoked: true }] }), messagesSchema.parse({ messages: [{ message_id: 3, content: "Old" }, { message_id: 2 }, { content: "No ID" }] })];
   const merged = mergeMessages(pages); expect(merged.map(m => m.message_id)).toEqual([4, 3, 2]); expect(merged[1]?.revoked).toBe(true); expect(pages[1]?.messages).toHaveLength(3);
 });
-test("unsupported enum/shape fails rather than inventing FILE message contract", () => {
-  expect(messageSchema.safeParse({ message_type: "FILE" }).success).toBe(false); expect(messagesSchema.safeParse({ messages: "bad" }).success).toBe(false);
+test("FILE follows the live publish contract; unknown message types and malformed history still fail", () => {
+  expect(messageSchema.safeParse({ message_type: "FILE" }).success).toBe(true); expect(messageSchema.safeParse({ message_type: "UNKNOWN" }).success).toBe(false); expect(messagesSchema.safeParse({ messages: "bad" }).success).toBe(false);
   expect(messagesSchema.parse({ messages: null }).messages).toBeNull(); expect(conversationDetailSchema.parse({ members: null }).members).toBeNull();
 });
 test("direct chat uses reuse endpoint and actual conversation ID", async () => {
@@ -139,6 +139,19 @@ test("resync queued before logout cannot invalidate new account cache", async ()
   try { const owner = questionBankScope()!; const sync = createChatResync(owner); sync.schedule(); useAuthStore.setState({ user: { ...user, userId: 2 } });
     const key = chatKeys.conversations(questionBankScope()); queryClient.setQueryData(key, {}); await jest.advanceTimersByTimeAsync(250); expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false); sync.dispose();
   } finally { jest.useRealTimers(); }
+});
+test("realtime bursts are rate-limited; background cancels scheduled resync and reconnect resumes", async () => {
+  jest.useFakeTimers(); const spy = jest.spyOn(queryClient, "invalidateQueries");
+  try {
+    const sync = createChatResync(questionBankScope()!); sync.now(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    sync.schedule(); await jest.advanceTimersByTimeAsync(250); expect(spy).toHaveBeenCalledTimes(1);
+    sync.pause(); await jest.advanceTimersByTimeAsync(1500); expect(spy).toHaveBeenCalledTimes(1);
+    sync.resume(); sync.now(); await Promise.resolve(); await Promise.resolve(); expect(spy).toHaveBeenCalledTimes(2); sync.dispose();
+  } finally { spy.mockRestore(); jest.useRealTimers(); }
+});
+test("a mismatched revoke ACK is not treated as confirmation", async () => {
+  jest.mocked(request).mockResolvedValueOnce({ message_id: 10, scope: "EVERYONE" });
+  await expect(writeChat(questionBankScope()!, { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" })).rejects.toMatchObject({ code: "UNCERTAIN" });
 });
 test.each(["list", "history", "write"])("late %s after account switch is discarded", async kind => {
   let finish!: (v: unknown) => void; const owner = questionBankScope()!; let pending: Promise<unknown>;

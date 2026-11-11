@@ -2,7 +2,7 @@ jest.mock("react-native", () => ({ Text: "Text", View: "View" }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock("expo-router", () => ({ Redirect: "Redirect", Slot: "Slot", router: { push: jest.fn(), replace: jest.fn() }, Tabs: Object.assign(jest.fn(), { Screen: "TabsScreen" }) }));
 jest.mock("@/components/ui", () => ({ LoadingState: "LoadingState", AppButton: "AppButton", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
-jest.mock("@/components/design", () => ({ FocusIcon: "FocusIcon", Icon: "Icon" }));
+jest.mock("@/components/design", () => ({ FocusIcon: "FocusIcon", Icon: "Icon", useReducedMotionPreference: jest.fn(() => false) }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
 jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn((mockSelector?: any) => mockSelector ? mockSelector(mockState) : mockState) }));
@@ -15,12 +15,13 @@ import TabsLayout from "../app/(tabs)/_layout";
 import HomeTab from "../app/(tabs)/index";
 import MessagesTab from "../app/(tabs)/messages";
 import { ProtectedLayout, LecturerOnly } from "@/components/Access";
+import { useReducedMotionPreference } from "@/components/design";
 let mockState: any;
 const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const expired = `fixture.${btoa(JSON.stringify({ exp: 1 }))}.fixture`;
 function active() { mockState.user = { userId: 7, role: "STUDENT" }; mockState.accessToken = "backend-test-fixture"; }
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
-beforeEach(() => { mode.DEMO_MODE = false; mockState = { hydrated: true, user: null, accessToken: null }; });
+beforeEach(() => { mode.DEMO_MODE = false; mockState = { hydrated: true, user: null, accessToken: null }; jest.mocked(useReducedMotionPreference).mockReturnValue(false); });
 test("cold start waits for stored-session hydration before choosing Login", () => {
   mockState.hydrated = false; expect(IndexScreen().type).toBe("LoadingState");
   mockState.hydrated = true; expect(IndexScreen().props.href).toBe("/(auth)/login");
@@ -65,6 +66,13 @@ test("student cannot gain lecturer privileges from a route", () => {
   active(); const exams = elements(TabsLayout()).find(n => n.props?.name === "exams"); expect(exams.props.options.href).toBeNull();
   const child = createElement("LecturerContent"); expect(LecturerOnly({ children: child }).props.children).not.toBe(child);
   mockState.user.role = "LECTURER"; expect(LecturerOnly({ children: child }).props.children).toBe(child);
+});
+
+test("tab animation respects Reduce Motion without changing authentication gates", () => {
+  active(); expect(TabsLayout().props.screenOptions.animation).toBe("fade");
+  jest.mocked(useReducedMotionPreference).mockReturnValue(true);
+  expect(TabsLayout().props.screenOptions.animation).toBe("none");
+  mockState.accessToken = null; expect(TabsLayout().props.href).toBe("/(auth)/login");
 });
 test("explicit legacy Demo remains opt-in and does not change the default Live gate", () => {
   mode.DEMO_MODE = true; mockState.user = { userId: 7, role: "STUDENT" };
