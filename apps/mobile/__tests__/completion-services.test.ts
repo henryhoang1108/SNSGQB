@@ -22,7 +22,7 @@ import { getReviewable, getReview, writeReview } from "../src/features/review/se
 import { invalidateReview } from "../src/features/review/queries";
 import { queryClient } from "@/api/query-client";
 import { assertNotBlocked, mutateRelationship } from "../src/features/relationships/service";
-import { useBlockState } from "../src/features/relationships/block-state";
+import { recordBlock, reconcileBlockList, useBlockState } from "../src/features/relationships/block-state";
 import { sendText, confirmTextAttempt, UnconfirmedMessageError } from "../src/features/chat/send";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 import { getMessages, writeChat } from "../src/features/chat/service";
@@ -116,8 +116,56 @@ test("block acknowledgement hides access and does not invent an extra unfriend r
   jest.mocked(request).mockResolvedValue({ blocked: true, blocked_user_id: 2 });
   await mutateRelationship(scope(), 2, "block"); expect(useBlockState.getState().blocked[2]).toBe(true);
   expect(request).toHaveBeenCalledTimes(1); expect(request).toHaveBeenCalledWith("/blocks/2", { method: "POST", body: undefined, skipRefresh: true });
+  jest.mocked(api.get).mockResolvedValue({ items: [{ user_id: 2 }], pagination: { has_next: false } });
   await expect(writeChat(scope(), { kind: "direct", targetUserId: 2 })).rejects.toMatchObject({ code: "BLOCKED" });
   useAuthStore.setState({ user: null }); expect(useBlockState.getState().blocked).toEqual({});
+});
+
+test("a stale local positive block is cleared only after a full server list confirms absence", async () => {
+  recordBlock(scope(), 2, true);
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [{ user_id: 3 }], pagination: { has_next: true, after: 4 } }).mockResolvedValueOnce({ items: [], pagination: { has_next: false } });
+  await expect(assertNotBlocked(scope(), 2)).resolves.toBeUndefined(); expect(useBlockState.getState().blocked[2]).toBeUndefined();
+  expect(api.get).toHaveBeenCalledTimes(2);
+});
+
+test("unblocking permits a fresh direct request without restoring friendship or changing another user's block", async () => {
+  recordBlock(scope(), 2, true); recordBlock(scope(), 3, true);
+  jest.mocked(request).mockResolvedValueOnce({ unblocked_user_id: 2, blocked: false }).mockResolvedValueOnce({ conversation_id: 4, type: "DIRECT" });
+  await mutateRelationship(scope(), 2, "unblock");
+  jest.mocked(api.get).mockResolvedValue({ items: [{ user_id: 3 }], pagination: { has_next: false } });
+  await expect(writeChat(scope(), { kind: "direct", targetUserId: 2 })).resolves.toMatchObject({ data: { conversation_id: 4 } });
+  expect(useBlockState.getState().blocked[2]).toBeUndefined(); expect(useBlockState.getState().blocked[3]).toBe(true);
+  expect(jest.mocked(request).mock.calls.map(call => call[0])).toEqual(["/blocks/2", "/conversations/direct"]);
+});
+
+test.each([true, false])("a delayed block-list response cannot restore an entry after unblock (cached: %s)", async cached => {
+  recordBlock(scope(), 2, cached); let finish!: (value: unknown) => void;
+  jest.mocked(api.get).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const check = assertNotBlocked(scope(), 2);
+  jest.mocked(request).mockResolvedValueOnce({ unblocked_user_id: 2, blocked: false }); await mutateRelationship(scope(), 2, "unblock");
+  finish({ items: [{ user_id: 2 }], pagination: { has_next: false } });
+  await expect(check).rejects.toMatchObject({ code: "BLOCK_UNKNOWN" }); expect(useBlockState.getState().blocked[2]).toBeUndefined();
+});
+
+test("failed block verification retains cached protection and never creates a conversation", async () => {
+  recordBlock(scope(), 2, true); jest.mocked(api.get).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0));
+  await expect(writeChat(scope(), { kind: "direct", targetUserId: 2 })).rejects.toMatchObject({ code: "NETWORK" });
+  expect(useBlockState.getState().blocked[2]).toBe(true); expect(request).not.toHaveBeenCalled();
+});
+
+test("missing IDs cannot be treated as absence or clear a known block", async () => {
+  recordBlock(scope(), 2, true); jest.mocked(api.get).mockResolvedValueOnce({ items: [{}], pagination: { has_next: false } });
+  await expect(assertNotBlocked(scope(), 2)).rejects.toMatchObject({ code: "BLOCK_UNKNOWN" });
+  expect(useBlockState.getState().blocked[2]).toBe(true);
+});
+
+test("complete snapshots reconcile remote unblock while stale snapshots cannot undo a newer local block", () => {
+  const owner = scope(); recordBlock(owner, 2, true); const before = useBlockState.getState().revision;
+  recordBlock(owner, 3, true); reconcileBlockList(owner, [], before);
+  expect(useBlockState.getState().blocked).toEqual({ 2: true, 3: true });
+  reconcileBlockList(owner, [3], useBlockState.getState().revision); expect(useBlockState.getState().blocked).toEqual({ 3: true });
+  useAuthStore.setState({ user: null }); reconcileBlockList(owner, [2], useBlockState.getState().revision);
+  expect(useBlockState.getState().blocked).toEqual({});
 });
 test("a direct history response cannot expose content for a blocked peer", async () => {
   jest.mocked(api.get).mockImplementation(async path => path.endsWith("/messages") ? { ...page([message]), conversation_type: "DIRECT" } : path.endsWith("/members") ? [{ user_id: 1 }, { user_id: 2 }] : { items: [{ user_id: 2 }], pagination: { has_next: false } });

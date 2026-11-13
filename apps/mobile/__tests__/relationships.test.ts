@@ -74,6 +74,15 @@ test("friend/follow/block lists map exact meaning without inferred friendship", 
   expect(rows.map(row => row.actions)).toEqual([["follow"], ["unfollow"], []]);
   expect(relationRows([{ kind: "blocked", data: blockedPage.parse({ items: [person()] }) }])[0]?.actions).toEqual(["unblock"]);
 });
+
+test("relationship presentation translates backend enums and formats dates without changing allowed actions", () => {
+  const rows = relationRows([{ kind: "sent", data: sentPage.parse({ items: [{ receiver: person(), status: "PENDING", created_at: "2026-11-13" }] }) }]);
+  expect(rows[0]).toMatchObject({ subtitle: "Đang chờ phản hồi", details: ["13/11/2026"], actions: ["cancel"] });
+  const following = relationRows([{ kind: "following", data: followingPage.parse({ items: [{ ...person(), role: "STUDENT", followed_at: "invalid" }] }) }]);
+  expect(following[0]?.details).toEqual(["Sinh viên"]); expect(following[0]?.actions).toEqual(["unfollow"]);
+  const invalidDate = relationRows([{ kind: "friends", data: friendsPage.parse({ items: [{ ...person(), friends_since: "invalid" }] }) }]);
+  expect(invalidDate[0]?.details).toEqual([]);
+});
 test("invalid response/enum fails rather than inventing a relationship", async () => {
   expect(searchPage.safeParse({ items: [{ type: "PERSON" }] }).success).toBe(false);
   expect(receivedPage.safeParse({ items: [{ status: "FRIEND" }] }).success).toBe(false);

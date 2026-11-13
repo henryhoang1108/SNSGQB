@@ -1,0 +1,120 @@
+jest.mock("react", () => {
+  const cells: any[] = []; let cursor = 0;
+  function cell(initial: any) { const index = cursor++; if (!(index in cells)) cells[index] = typeof initial === "function" ? initial() : initial; return index; }
+  return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(),
+    useRef: (initial: any) => cells[cell({ current: initial })], useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; } };
+});
+jest.mock("react-native", () => ({ View: "View", Text: "Text", Pressable: "Pressable", Image: "Image", ScrollView: "ScrollView" }));
+jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), router: { push: jest.fn(), replace: jest.fn(), canDismiss: jest.fn(() => true), dismissAll: jest.fn() } }));
+jest.mock("@/components/ui", () => ({ AppButton: "AppButton", Avatar: "Avatar", ConfirmationDialog: "ConfirmationDialog", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
+jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
+jest.mock("@/components/ExitApp", () => ({ ExitApp: "ExitApp" }));
+jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
+jest.mock("@/demo", () => ({ DEMO_MODE: false }));
+jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector(mockAuth) }));
+jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
+jest.mock("../src/features/social/queries", () => ({ useSocialOwner: jest.fn(() => "scope") }));
+jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "PostList" }));
+jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
+jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn() }));
+jest.mock("../src/features/profile/image", () => ({ useProfileImage: jest.fn() }));
+import { router, useIsFocused } from "expo-router";
+import { questionBankScope } from "../src/features/questionbank/selection.store";
+import { useSocialOwner } from "../src/features/social/queries";
+import { useMyProfile } from "../src/features/profile/hooks";
+import { useProfileImage } from "../src/features/profile/image";
+import ProfileScreen from "../src/features/profile/ProfileScreen";
+import { ProfileDetails } from "../src/features/profile/ProfileDetails";
+import type { Profile } from "../src/features/profile/model";
+const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
+const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
+const profile: Profile = { user_id: 7, full_name: "Test User", role: "STUDENT", email: "test@example.invalid", student_lecturer_code: "20230000", timezone: "Asia/Ho_Chi_Minh", date_of_birth: "2000-01-02", bio: "User biography", verified: true };
+let mockAuth: any; let currentKey: unknown;
+const mutateAsync = jest.fn(), refetch = jest.fn(), logout = jest.fn();
+function render() {
+  const outer = ProfileScreen();
+  if (outer.key !== currentKey) { hooks.reset(); currentKey = outer.key; }
+  hooks.begin(); return (outer.type as any)(outer.props);
+}
+function nodes(node: any): any[] { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(nodes); return [node, ...nodes(node.props?.profileHeader), ...nodes(node.props?.children)]; }
+function text(node: any): string { if (node == null || typeof node === "boolean") return ""; if (typeof node !== "object") return String(node); if (Array.isArray(node)) return node.map(text).join(""); return text(node.props?.profileHeader) + text(node.props?.children); }
+function button(title: string) { return nodes(render()).find(node => node.props?.title === title); }
+function openMenu() { button("Tùy chọn hồ sơ cá nhân").props.onPress(); }
+function dismissMenu() { nodes(render()).find(node => node.type === "SocialSheet").props.onClose(); }
+beforeEach(() => {
+  hooks.reset(); currentKey = undefined; jest.clearAllMocks(); mode.DEMO_MODE = false;
+  mockAuth = { user: { userId: 7, fullName: "Test User", role: "STUDENT" }, logout };
+  jest.mocked(questionBankScope).mockReturnValue("scope"); jest.mocked(useSocialOwner).mockReturnValue("scope"); jest.mocked(useIsFocused).mockReturnValue(true);
+  jest.mocked(useMyProfile).mockReturnValue({ data: profile, refetch } as any); jest.mocked(useProfileImage).mockReturnValue({ mutateAsync } as any); mutateAsync.mockResolvedValue(profile);
+  logout.mockImplementation(async () => { jest.mocked(questionBankScope).mockReturnValue(null); mockAuth.user = null; });
+});
+async function settle() { for (let index = 0; index < 6; index++) await Promise.resolve(); }
+test("main profile keeps the inline feed and hides biography/edit controls from its header", () => {
+  const tree = render(); expect(tree.type).toBe("PostList"); expect(tree.props).toMatchObject({ collection: { kind: "mine" }, enabled: true, fullSafeArea: true });
+  const main = nodes(tree.props.profileHeader); expect(main.some(node => node.props?.title === "Chỉnh sửa hồ sơ")).toBe(false);
+  for (const title of ["Bài viết của tôi", "Đổi avatar", "Đổi ảnh bìa", "Đăng xuất", "Cài đặt thông báo"]) expect(main.some(node => node.props?.title === title)).toBe(false);
+  expect(text(tree.props.profileHeader)).toContain("Sinh viên"); expect(text(tree.props.profileHeader)).not.toContain(profile.email); expect(text(tree.props.profileHeader)).not.toContain(profile.timezone); expect(text(tree.props.profileHeader)).not.toContain(profile.bio);
+  tree.props.onRefresh(); expect(refetch).toHaveBeenCalledTimes(1);
+});
+test("full personal details remain accessible from the menu, including localized timezone and birth date", () => {
+  openMenu(); button("Thông tin cá nhân").props.onPress(); const sheet = nodes(render()).find(node => node.type === "SocialSheet"); expect(sheet.props.title).toBe("Thông tin cá nhân");
+  const detail = nodes(sheet).find(node => node.type === ProfileDetails); const visible = text(ProfileDetails(detail.props));
+  expect(visible).toContain(profile.email); expect(visible).toContain("Mã sinh viên"); expect(visible).toContain("Giờ Việt Nam (UTC+7)"); expect(visible).toContain("02/01/2000"); expect(visible).toContain(profile.bio);
+});
+test("edit, appearance and notification settings keep their existing navigation", () => {
+  openMenu(); button("Chỉnh sửa hồ sơ").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/profile/edit");
+  openMenu(); button("Giao diện").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings");
+  openMenu(); button("Cài đặt thông báo").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings/notifications");
+  openMenu(); button("Bạn bè và lời mời").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/social/relationships");
+});
+test.each([["Đổi ảnh đại diện", "AVATAR"], ["Đổi ảnh bìa", "COVER"]] as const)("%s still calls the existing upload flow with %s", async (title, purpose) => {
+  openMenu(); button(title).props.onPress(); expect(mutateAsync).not.toHaveBeenCalled();
+  expect(nodes(render()).find(node => node.type === "SocialSheet").props.closeRequested).toBe(true);
+  dismissMenu(); await settle(); expect(mutateAsync).toHaveBeenCalledWith(purpose);
+  expect(nodes(render()).some(node => node.type === "Feedback" && node.props.tone === "success")).toBe(false);
+  expect(nodes(render()).some(node => node.type === "Feedback" && node.props.message?.startsWith("Đã cập nhật ảnh"))).toBe(true);
+});
+test("duplicate image actions are locked; cancel and upload failure never claim success", async () => {
+  let finish!: (value: unknown) => void; mutateAsync.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  openMenu(); const old = button("Đổi ảnh đại diện"); old.props.onPress(); old.props.onPress(); expect(mutateAsync).not.toHaveBeenCalled();
+  const close = nodes(render()).find(node => node.type === "SocialSheet").props.onClose; close(); close(); expect(mutateAsync).toHaveBeenCalledTimes(1); finish(null); await settle();
+  expect(nodes(render()).some(node => node.props?.message?.startsWith("Đã cập nhật ảnh"))).toBe(false);
+  jest.mocked(useProfileImage).mockReturnValue({ mutateAsync, error: new Error("Upload failed") } as any);
+  expect(nodes(render()).some(node => node.props?.message === "Upload failed")).toBe(true);
+});
+test("pending/mismatched profiles do not enable posts, details or image updates", () => {
+  jest.mocked(useMyProfile).mockReturnValue({ data: { ...profile, user_id: 99 }, refetch } as any);
+  expect(render().props.enabled).toBe(false);
+  openMenu(); expect(button("Chỉnh sửa hồ sơ").props.disabled).toBe(true); button("Chỉnh sửa hồ sơ").props.onPress(); expect(router.push).not.toHaveBeenCalled();
+  expect(button("Thông tin cá nhân").props.disabled).toBe(true); button("Đổi ảnh đại diện").props.onPress(); expect(mutateAsync).not.toHaveBeenCalled();
+});
+test("logout stays confirmed, locked against duplicate requests and returns to Login", async () => {
+  let finish!: () => void; logout.mockImplementationOnce(() => new Promise<void>(resolve => { finish = () => { jest.mocked(questionBankScope).mockReturnValue(null); resolve(); }; }));
+  openMenu(); button("Đăng xuất").props.onPress(); expect(logout).not.toHaveBeenCalled();
+  const dialog = nodes(render()).find(node => node.type === "ConfirmationDialog"); expect(dialog.props.visible).toBe(true); dialog.props.onConfirm(); dialog.props.onConfirm(); expect(logout).toHaveBeenCalledTimes(1);
+  finish(); await settle(); expect(router.replace).toHaveBeenCalledWith("/(auth)/login"); expect(router.dismissAll).toHaveBeenCalled();
+});
+test("a late logout response cannot navigate a newly authenticated account to Login", async () => {
+  let finish!: () => void; logout.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  openMenu(); button("Đăng xuất").props.onPress(); nodes(render()).find(node => node.type === "ConfirmationDialog").props.onConfirm();
+  jest.mocked(questionBankScope).mockReturnValue("other-session"); finish(); await settle(); expect(router.replace).not.toHaveBeenCalled();
+});
+test("account changes and blur close menus and discard late image feedback", async () => {
+  let finish!: (value: unknown) => void; mutateAsync.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  openMenu(); const stale = button("Đổi ảnh đại diện"); stale.props.onPress(); dismissMenu();
+  jest.mocked(questionBankScope).mockReturnValue("other-session"); jest.mocked(useSocialOwner).mockReturnValue("other-session"); mockAuth.user = { userId: 8, fullName: "Other User", role: "STUDENT" };
+  finish(profile); await settle(); expect(nodes(render()).some(node => node.props?.message?.startsWith("Đã cập nhật ảnh"))).toBe(false); expect(render().props.enabled).toBe(false);
+  openMenu(); jest.mocked(useIsFocused).mockReturnValue(false); expect(nodes(render()).some(node => node.type === "SocialSheet")).toBe(false);
+});
+
+test.each(["account", "blur"])("a queued image action is discarded on %s before the menu closes", async change => {
+  openMenu(); button("Đổi ảnh đại diện").props.onPress();
+  const close = nodes(render()).find(node => node.type === "SocialSheet").props.onClose;
+  if (change === "account") jest.mocked(questionBankScope).mockReturnValue("other-session");
+  else { jest.mocked(useIsFocused).mockReturnValue(false); render(); }
+  close(); await settle(); expect(mutateAsync).not.toHaveBeenCalled();
+});
+test("Demo remains optional and never renders a live own-post query", () => {
+  mode.DEMO_MODE = true; const tree = render(); expect(tree.type).toBe("ScreenContainer"); expect(nodes(tree).some(node => node.type === "PostList")).toBe(false);
+  openMenu(); expect(button("Đổi ảnh đại diện")).toBeUndefined(); expect(button("Đăng xuất")).toBeUndefined(); expect(button("Giao diện")).toBeDefined();
+});
