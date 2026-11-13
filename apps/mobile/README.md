@@ -71,7 +71,152 @@ verify trước khi gắn vào draft; hủy/không đủ URL/verify lỗi không
 Không tự retry gửi bài, không bịa ID/ngày đăng hoặc tài khoản trong preview.
 Editor ảnh câu hỏi vẫn chọn một ảnh mỗi lần, không đổi theo luồng multi-select bài viết.
 
+## Posts: danh sách, video và ghi chú giảng viên
+
+Đối chiếu ngày 13/11/2026 với OpenAPI công khai tại
+https://hieudv.id.vn/api/v1/docs/openapi.json và đặc tả được cung cấp:
+
+| Thao tác | API / DTO | Lối vào |
+|---|---|---|
+| Bài viết của tôi | GET /posts/me, CursorResponsePostResponseDto | Hiển thị ngay dưới hồ sơ cá nhân |
+| Bài của người khác | GET /users/{userId}/posts, CursorResponsePostResponseDto | Hiển thị ngay dưới hồ sơ người dùng |
+| Video bài giảng | GET /video-posts, CursorResponseVideoPostItemDto / VideoPostItemDto | Bảng tin, Ngân hàng câu hỏi, chi tiết môn/lớp |
+| Thêm/sửa ghi chú | PUT /posts/{id}/lecturer-notes, UpdateLecturerNoteRequest {content}, GlobalResponseVoid | Ba chấm trên bài vinh danh → Ghi chú giảng viên |
+
+Hai danh sách bài viết dùng limit=10; video limit=2, lọc subject_id từ danh mục
+môn học thật. Cả ba dùng cursor after, pull-to-refresh, tải tiếp, empty/error/retry,
+dedupe post_id. Các query keys theo phiên, loại danh sách, userId và subjectId.
+CRUD/reaction/ghi chú làm mới các danh sách; xóa thành công bỏ bài khỏi cache.
+HTTP 401/403/404 ẩn nội dung cache cũ; kiểm tra block trước khi đọc bài người khác.
+Server vẫn quyết định quyền riêng tư PUBLIC/FRIENDS/ONLY_ME và quyền môn học video.
+
+Từ chi tiết môn hoặc lớp, Video môn học mở thư viện với subject_id thật của môn;
+không dùng course_class_id làm bộ lọc video. Quyền xem video độc lập với
+can_propose; backend vẫn kiểm tra quyền truy cập. Không bịa liên kết nếu thiếu subject_id.
+
+Danh sách quan hệ có ô tìm người và một bộ chọn icon cho sáu danh sách, thay
+cho sáu nút lớn. Bấm avatar/tên mở hồ sơ; hủy kết bạn nằm trong menu ba chấm,
+vẫn xác nhận và đợi server. Trạng thái/ngày giờ được định dạng dễ đọc. Header
+native chỉ hiện mũi tên quay lại, không kèm tên màn trước. Giữ nguyên tone sage.
+
+Kiểm tra sau cập nhật điều hướng này: typecheck 4 workspaces PASS;
+678 mobile tests / 42 suites, 3 spec/codegen tests và bundle Android/iOS PASS.
+Chưa kiểm thử backend hoặc điện thoại thật trong phiên cập nhật này.
+
+Hồ sơ cá nhân dùng một vùng cuộn chung với bài viết. Menu ba chấm chứa thông tin
+cá nhân đầy đủ, đổi ảnh đại diện/ảnh bìa, giao diện, thông báo và đăng xuất có xác
+nhận. Thông tin riêng không trải dài trên bảng tin cá nhân; các thao tác ảnh và
+phiên vẫn dùng service cũ. Múi giờ Việt Nam hiển thị dễ đọc, không đổi dữ liệu API.
+
+Đổi ảnh đại diện/ảnh bìa từ menu: đóng sheet có animation trước; trên iOS,
+chờ [Modal.onDismiss](https://reactnative.dev/docs/modal#ondismiss) rồi mới mở
+thư viện ảnh. Không mở picker ngay lúc gỡ modal khỏi cây UI và không dùng delay
+cố định. Khóa bấm trùng, hủy thao tác chờ khi đổi tài khoản/rời màn; ảnh chỉ được
+cập nhật sau upload → verify → PUT hồ sơ, rồi cập nhật cache và thông tin tài khoản.
+
+Kiểm tra bản sửa đổi ảnh: typecheck 4 workspaces, 695 mobile tests / 43 suites,
+3 spec/codegen tests và bundle Android/iOS PASS. Thư viện ảnh/native dismissal
+vẫn cần thử trên điện thoại thật; unit tests và bundle không chứng minh phần này.
+
+Chỉ role LECTURER + post_type QUESTION_APPROVED_NOTIFICATION +
+can_edit_lecturer_note=true mới hiện thao tác ghi chú. Service GET lại chi tiết
+để xác minh quyền trước PUT, không tự suy ra phụ trách lớp từ vai trò. Chỉ gửi
+content không rỗng, giữ lỗi khi backend từ chối; không tự retry mutation hoặc giả
+ghi chú thành công. Ghi chú hiển thị tên giảng viên và thời gian do server trả về.
+
+Video dùng expo-video đã cài, không đổi SDK/dependency. Chỉ tạo player khi bấm
+Phát, có native controls/toàn màn hình; unmount khi offscreen, blur, background,
+offline hoặc đổi tài khoản. URL media phải HTTPS; không gắn JWT API vào CDN.
+VideoPostItemDto thiếu my_reaction/quyền nên tải GET /posts/{id} trước khi cho
+tương tác. Bài viết ảnh và luồng soạn/xem trước/CRUD cũ được giữ nguyên.
+Phần bổ sung này phục vụ xem video đã có; không thêm form đăng video bài giảng.
+
+Kiểm thử Live bằng hai tài khoản Student/Lecturer hợp lệ: bài của mình/người khác,
+quyền FRIENDS/ONLY_ME và block; hơn 10 bài để phân trang, lọc video theo môn đã học;
+play/pause/seek/fullscreen rồi background/cuộn ra ngoài. Với Lecturer, thử ghi chú
+trên bài được giao và bài không có quyền. Chưa có phiên backend/điện thoại nối vào
+môi trường agent: không coi unit tests hoặc bundle là bằng chứng backend/device PASS.
+
+Kiểm tra ngày 13/11/2026: typecheck 4 workspaces PASS; 645 mobile tests/40 suites
+và 3 spec/codegen tests PASS; check:spec PASS (5 warning enum upstream giữ nguyên),
+check:generated PASS; export Hermes Android/iOS PASS. Không thay SDK, dependency,
+backend, OpenAPI nguồn hoặc generated API types; không commit/push.
+
 ## Chat và block: mức xác nhận
+
+### Thu gọn giao diện và đồng bộ bỏ chặn — 13/11/2026
+
+Tin nhắn dùng bong bóng gọn, giờ gửi và dấu kiểm cho bản ghi đã có trên server;
+dấu kiểm không có nghĩa người nhận đã đọc. Nhấn giữ hoặc ba chấm để Trả lời,
+Chọn văn bản, Ẩn hoặc Thu hồi. Thu hồi chỉ dành cho tin của mình; thao tác xóa
+vẫn có xác nhận và kiểm tra lại phiên/tin hiện tại sau khi menu đóng.
+Ô soạn dùng nút đính kèm chung cho ảnh/tệp và nút gửi bằng icon. Bỏ banner xác
+nhận kỹ thuật sau mỗi tin; giữ lỗi gửi và kiểm tra kết quả khi chưa xác định.
+
+Danh sách chặn đầy đủ từ server có thể xóa trạng thái chặn cũ trên máy. Mỗi
+ACK chặn/bỏ chặn tăng phiên bản quan hệ, kể cả khi chưa có cache; phản hồi
+đến trễ và trang chặn cũ không được khôi phục trạng thái trước thao tác.
+Lỗi mạng hoặc dữ liệu phân trang thiếu không được hiểu là đã bỏ chặn.
+Bỏ chặn không tự khôi phục bạn bè/theo dõi, không bỏ qua quyền backend và
+không chứng minh người kia đã bỏ chặn mình. Nguyên nhân từ chối riêng tài
+khoản My chưa được xác minh bằng phiên backend thật trong môi trường agent.
+
+Trên điện thoại: Reload Expo Go, thử chặn → bỏ chặn → mở lại hồ sơ → Nhắn tin;
+kiểm tra cả hai tài khoản. Nếu vẫn bị từ chối, cần đối chiếu lỗi server của
+thao tác đó, không gán mọi HTTP 403 thành lỗi block hoặc WebSocket.
+
+Kiểm tra bản cập nhật này: typecheck 4 workspaces PASS; 737 mobile tests /
+44 suites và 3 Node spec/codegen tests PASS; bundle Hermes Android/iOS PASS.
+Tests có mock HTTP/native UI, không thay thế kiểm chứng quan hệ hai tài khoản
+trên backend và Android/iPhone thật.
+
+### Sửa kết nối Expo Go — 13/11/2026
+
+Kiểm tra handshake công khai trên cả snsqb.duckdns.org và hieudv.id.vn:
+
+| Yêu cầu | Kết quả thực tế |
+|---|---|
+| WebSocket Upgrade /api/v1/ws | HTTP 400 |
+| GET /api/v1/ws/info | HTTP 200, websocket=true |
+| WebSocket Upgrade /api/v1/ws/websocket | HTTP 101, v12.stomp |
+
+Server live đang dùng SockJS. Client cũ dùng brokerURL=/ws trực tiếp nên không
+mở được WebSocket dù REST đã tạo hội thoại. Client mới đọc /info công khai để
+chọn transport native /websocket; endpoint đã có đuôi /websocket giữ nguyên,
+server STOMP raw không có /info vẫn giữ URL đã cấu hình. Không đổi .env thật.
+JWT chỉ nằm trong STOMP CONNECT như trước, không đưa vào URL hoặc request discovery.
+Tham khảo [SockJS discovery](https://docs.spring.io/spring-framework/reference/web/websocket/fallback.html)
+và [vòng đời StompJS](https://stomp-js.github.io/guide/stompjs/using-stompjs-v5.html).
+
+Discovery có timeout 5 giây, hủy khi logout/đổi tài khoản/background; reconnect
+giữ subscription theo phiên, không tự gửi lại tin. Nút kết nối lại kiểm tra transport
+lại từ đầu. Draft vẫn nhập được khi mất kết nối; nút Gửi chờ đúng phiên connected.
+Danh sách chỉ inverted khi có tin, nên empty/loading không bị lật ngược. Thanh
+công cụ dùng icon và phòng có mũi tên quay lại khi vào từ hồ sơ.
+
+Typecheck 4 workspaces, 726 mobile tests / 44 suites, 3 spec/codegen tests và
+bundle Android/iOS PASS. Handshake thật đã xác minh; STOMP CONNECT bằng JWT,
+gửi/nhận hai tài khoản và thiết bị vật lý chưa được kiểm chứng trong môi trường agent.
+Lỗi REST 403 riêng một tài khoản vẫn là luồng quyền/quan hệ riêng, không được
+bỏ kiểm tra hoặc gán thành lỗi WebSocket. Cần phản hồi backend cụ thể để xác nhận.
+
+Rà source ngày 13/11/2026: trong 19 endpoint Conversations được yêu cầu,
+14 endpoint có caller và giao diện. Chưa nối GET /conversations/group/candidates,
+GET /conversations/group/invitations, DELETE /conversations/group/invitations/{id},
+POST /conversations/group/invitations/{id}/accept và POST /conversations/hidden/lock.
+Picker thành viên đang dùng tìm người chung, chưa dùng danh sách ứng viên nhóm.
+Rời kho ẩn chỉ khóa giao diện/xóa cache local, chưa khóa phiên phía server.
+PUT /conversations/{id} mới nối đổi tên nhóm, chưa có chỉnh ảnh nhóm. Các caller
+đã có không đồng nghĩa đã xác minh đầy đủ với backend/tài khoản thật.
+
+Thông báo mở chat giữ lý do thực tế từ server. Chỉ mã rõ ràng như USER_IS_BLOCKED,
+HIDDEN_CHAT_LOCKED hoặc GROUP_MEMBER_REMOVED/INACTIVE mới được diễn giải theo
+nghiệp vụ tương ứng; HTTP 403 đơn lẻ không chứng minh bị chặn hoặc cần kết bạn.
+Không áp mã số 3xxx tạm thời của backend local cho server live. Lỗi nhắn tin trên
+hồ sơ hiển thị dưới toàn bộ hàng thao tác, gắn với đúng người dùng/phiên; không
+nằm trong cột nút hẹp. Không đổi API, bỏ kiểm tra JWT/block hoặc giả lập chat thành công.
+Kiểm tra bản sửa thông báo: typecheck 4 workspaces, 706 mobile tests / 43 suites
+và 3 spec/codegen tests PASS; nguyên nhân từ chối của tài khoản thật chưa xác minh.
 
 Payload STOMP gửi được đối chiếu trong `info.description` của OpenAPI:
 `/app/chat.send` nhận conversation_id, content, message_type, media_urls,
