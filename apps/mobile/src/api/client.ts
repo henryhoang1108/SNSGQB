@@ -130,13 +130,34 @@ async function rawRequest(path: string, options: RequestOptions = {}): Promise<T
   }
 }
 
+function isSuccessCode(code: string | undefined): boolean {
+  if (!code) return false;
+  const normalized = code.trim().toUpperCase();
+  return (
+    normalized === "0000" ||
+    normalized === "1000" ||
+    normalized === "0" ||
+    normalized === "200" ||
+    normalized === "SUCCESS" ||
+    normalized === "OK"
+  );
+}
+
 async function parse<T>(response: TransportResponse): Promise<T> {
   const text = response.text;
   let envelope: ApiEnvelope<T> | null = null;
   try {
     const body: unknown = text ? JSON.parse(text) : null;
-    envelope = body && typeof body === "object" && "code" in body && typeof body.code === "string"
-      && "message" in body && typeof body.message === "string" && "data" in body ? body as ApiEnvelope<T> : null;
+    if (body && typeof body === "object") {
+      const b = body as Record<string, unknown>;
+      const code = b.code != null ? String(b.code) : "";
+      const message = b.message != null ? String(b.message) : "";
+      if ("data" in b) {
+        envelope = { code, message, data: b.data as T };
+      } else if (isSuccessCode(code)) {
+        envelope = { code, message, data: body as unknown as T };
+      }
+    }
   } catch {
     envelope = null;
   }
@@ -151,7 +172,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
   }
 
   if (!envelope) throw new ApiError("9999", "Phản hồi không hợp lệ", response.status);
-  if (envelope.code !== "0000") {
+  if (!isSuccessCode(envelope.code)) {
     throw new ApiError(envelope.code, envelope.message, response.status);
   }
   return envelope.data;

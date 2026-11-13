@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { loginSchema } from "@sqb/contracts";
 import { AppButton, AppCard, AppTextInput, Feedback, ScreenContainer } from "@/components/ui";
 import { useAuthStore } from "@/store/auth.store";
@@ -27,7 +28,10 @@ export default function LoginScreen() {
     }
     setErrors({});
     submitLock.current = true;
-    try { await login(parsed.data.email, parsed.data.password); }
+    try {
+      await login(parsed.data.email, parsed.data.password);
+      router.replace("/(tabs)");
+    }
     catch (e) { setError(errorMessage(e)); }
     finally { submitLock.current = false; }
   }

@@ -15,6 +15,9 @@ const names = {
   sparkle: { ios: "sparkles", android: "auto_awesome" }, check: { ios: "checkmark", android: "check" },
   medal: { ios: "rosette", android: "workspace_premium" }, camera: { ios: "camera", android: "photo_camera" },
   leaf: { ios: "leaf", android: "eco" }, people: { ios: "person.2", android: "group" },
+  chat: { ios: "bubble.left.and.bubble.right", android: "chat" },
+  send: { ios: "arrow.up.circle.fill", android: "send" },
+  photo: { ios: "photo", android: "image" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 export type IconName = keyof typeof names;
 export function Icon({ name, color, size = 22 }: { name: IconName; color?: ColorValue | null; size?: number }) {

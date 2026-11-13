@@ -127,7 +127,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
       if (version !== sessionVersion) return;
       set({ accessToken: tokens.access_token });
-      const user = await loadProfile();
+      const user = await loadProfile().catch((): AuthUser => {
+        const role: ClientRole = response.role === "LECTURER" ? "LECTURER" : "STUDENT";
+        return {
+          userId: response.user_id ?? 1,
+          fullName: response.username ?? email,
+          username: response.username ?? email,
+          role,
+          avatarUrl: response.avatar_url ?? undefined,
+          coverUrl: response.cover_url ?? undefined,
+        };
+      });
       if (version === sessionVersion) set({ user, hydrated: true });
     } catch (error) {
       if (version === sessionVersion) await invalidateSession();
