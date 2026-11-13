@@ -1,7 +1,12 @@
-jest.mock("react", () => ({ ...jest.requireActual("react"), useEffect: jest.fn(), useState: jest.fn((initial: unknown) => [typeof initial === "function" ? initial() : initial, jest.fn()]), useRef: (initial: unknown) => ({ current: initial }) }));
-jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
+jest.mock("react", () => {
+  const cells: any[] = []; let cursor = 0;
+  const cell = (value: any) => { const index = cursor++; if (!(index in cells)) cells[index] = typeof value === "function" ? value() : value; return index; };
+  return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(),
+    useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; }, useRef: (initial: any) => cells[cell({ current: initial })] };
+});
+jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ conversationId: "4" }), useIsFocused: () => true }));
+jest.mock("expo-router", () => ({ Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => ({ conversationId: "4" }), useIsFocused: () => true }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
@@ -16,18 +21,55 @@ jest.mock("../src/features/chat/UserPicker", () => ({ UserPicker: "UserPicker" }
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
 jest.mock("../src/features/chat/attachments", () => ({ MAX_CHAT_ATTACHMENTS: 10, pickChatAttachments: jest.fn() }));
 jest.mock("../src/features/chat/useRoomActivity", () => ({ useRoomActivity: () => ({ stop: jest.fn(), typing: jest.fn() }) }));
+const mockConnection = { owner: "scope", state: "connected" };
+jest.mock("../src/features/chat/connection.store", () => ({ useChatConnection: (selector?: any) => selector ? selector(mockConnection) : mockConnection }));
+jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { reconnect: jest.fn() } }));
+jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 import { Alert } from "react-native";
+import { useEffect } from "react";
 import { router } from "expo-router";
 import { useChatMutation, useConversations, useMembers, useMessages } from "../src/features/chat/queries";
 import ConversationsScreen from "../src/features/chat/ConversationsScreen";
 import RoomScreen from "../src/features/chat/RoomScreen";
 import GroupScreen from "../src/features/chat/GroupScreen";
-import { MessageBubble } from "../src/features/chat/components";
+import { ConnectionStatus, MessageBubble } from "../src/features/chat/components";
+import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
+import * as roomComposer from "../src/features/chat/useRoomComposer";
+import { DirectChatButton } from "../src/features/chat/DirectChatButton";
+import { ComposerBar } from "../src/features/chat/ComposerBar";
+import { MessageMenu, messageActions } from "../src/features/chat/MessageMenu";
+const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
 const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
-function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
-function expand(node: any) { return typeof node.type === "function" ? node.type(node.props) : node; }
+function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children), ...(node.type === ComposerBar ? elements(ComposerBar(node.props)) : [])]; }
+function expand(node: any) { hooks.begin(); return typeof node.type === "function" ? node.type(node.props) : node; }
 function text(node: any): string { if (node == null || typeof node === "boolean") return ""; if (typeof node !== "object") return String(node); if (Array.isArray(node)) return node.map(text).join(""); return text(node.props?.children); }
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn() } as any); });
+beforeEach(() => { hooks.reset(); jest.clearAllMocks(); mode.DEMO_MODE = false; mockConnection.state = "connected"; mockConnection.owner = "scope"; jest.mocked(router.canGoBack).mockReturnValue(true); jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn() } as any); });
+
+test("compact direct chat reports errors to its parent instead of squeezing feedback into the button column", () => {
+  const onFeedback = jest.fn();
+  jest.mocked(useChatMutation).mockReturnValue({ error: new Error("Server explanation"), variables: { owner: "scope", action: { kind: "direct", targetUserId: 2 } } } as any);
+  const tree = DirectChatButton({ owner: "scope", userId: 2, compact: true, onFeedback });
+  jest.mocked(useEffect).mock.calls.at(-1)![0]();
+  expect(onFeedback).toHaveBeenCalledWith({ owner: "scope", userId: 2, tone: "error", message: "Server explanation" });
+  expect(elements(tree).some(node => node.type === "Feedback")).toBe(false);
+});
+
+test.each([{ owner: "scope", targetUserId: 3 }, { owner: "other-session", targetUserId: 2 }])("direct chat does not show another target/session's error: %j", variables => {
+  const onFeedback = jest.fn();
+  jest.mocked(useChatMutation).mockReturnValue({ error: new Error("Old error"), variables: { owner: variables.owner, action: { kind: "direct", targetUserId: variables.targetUserId } } } as any);
+  const tree = DirectChatButton({ owner: "scope", userId: 2, compact: true, onFeedback });
+  jest.mocked(useEffect).mock.calls.at(-1)![0](); expect(onFeedback).toHaveBeenCalledWith(null);
+  expect(elements(tree).some(node => node.props?.message === "Old error")).toBe(false);
+});
+
+test("direct chat still creates only once on tap and opens only a real returned conversation", () => {
+  const mutate = jest.fn(), onFeedback = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
+  const button = elements(DirectChatButton({ owner: "scope", userId: 2, compact: true, onFeedback })).find(node => node.type === "AppButton");
+  button.props.onPress(); button.props.onPress(); expect(mutate).toHaveBeenCalledTimes(1); expect(onFeedback).toHaveBeenCalledWith(null); expect(router.push).not.toHaveBeenCalled();
+  expect(mutate.mock.calls[0][0]).toEqual({ owner: "scope", action: { kind: "direct", targetUserId: 2 } });
+  mutate.mock.calls[0][1].onSuccess({ kind: "direct", data: { conversation_id: 4 } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/room", params: { conversationId: "4" } });
+});
 test("conversation list distinguishes loading/empty/error and wires refresh/retry", () => {
   for (const state of [{ isPending: true, expected: "LoadingState" }, { isPending: false, expected: "EmptyState" }, { isPending: false, error: new Error("Offline"), expected: undefined }]) {
     const refetch = jest.fn(); jest.mocked(useConversations).mockReturnValue({ ...state, refetch, data: { pages: [{ items: [] }] } } as any);
@@ -54,12 +96,88 @@ test("room does not send an empty draft or fabricate a delivered message", () =>
   const room = expand(RoomScreen()); const button = elements(room).find(n => n.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(true);
   const list = elements(room).find(n => n.type === "FlatList"); expect(list.props.data).toHaveLength(1); expect(list.props.data[0].message_id).toBe(9);
 });
+
+test("empty/loading states remain upright while actual chat rows keep newest messages at the bottom", () => {
+  for (const isPending of [true, false]) {
+    jest.mocked(useMessages).mockReturnValue({ isPending, data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
+    const list = elements(expand(RoomScreen())).find(node => node.type === "FlatList");
+    expect(list.props.inverted).toBe(false); expect(list.props.ListEmptyComponent.type).toBe(isPending ? "LoadingState" : "EmptyState");
+  }
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [{ message_id: 9, content: "Server" }] }] } } as any);
+  expect(elements(expand(RoomScreen())).find(node => node.type === "FlatList").props.inverted).toBe(true);
+});
+
+test("send waits for the current owner's connected socket while preserving an editable draft", () => {
+  const send = jest.fn(); const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], send } as any);
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
+  try {
+    for (const state of ["connecting", "disconnected", "error"]) {
+      mockConnection.state = state;
+      const room = elements(expand(RoomScreen())); const button = room.find(node => node.props?.title === "Gửi tin nhắn");
+      expect(button.props.disabled).toBe(true); button.props.onPress(); expect(send).not.toHaveBeenCalled();
+      expect(room.find(node => node.type === "TextInput").props).toMatchObject({ value: "Hello", editable: true });
+    }
+    mockConnection.state = "connected"; mockConnection.owner = "other-session";
+    expect(elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn").props.disabled).toBe(true);
+    mockConnection.owner = "scope";
+    const button = elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(false); button.props.onPress(); expect(send).toHaveBeenCalledTimes(1);
+  } finally { spy.mockRestore(); }
+});
+
+test("reconnect is explicit and never submits or clears a draft", () => {
+  mockConnection.state = "disconnected"; jest.mocked(useMessages).mockReturnValue({ data: { pages: [] } } as any);
+  const connection = elements(expand(RoomScreen())).find(node => node.type === ConnectionStatus);
+  const reconnect = elements(ConnectionStatus(connection.props)).find(node => node.props?.title === "Kết nối lại tin nhắn");
+  expect(reconnect.props.disabled).toBe(false); reconnect.props.onPress(); expect(chatRealtimeAdapter.reconnect).toHaveBeenCalledTimes(1);
+});
+
+test("chat toolbar uses accessible icons and supplies a back arrow for a room entered from Profile", () => {
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
+  const nodes = elements(expand(RoomScreen()));
+  for (const title of ["Đồng bộ lịch sử", "Ẩn hội thoại"]) expect(nodes.find(node => node.props?.title === title).props.iconOnly).toBe(true);
+  const back = nodes.find(node => node.type === "StackScreen").props.options.headerLeft(); expect(back.props.iconOnly).toBe(true); back.props.onPress(); expect(router.back).toHaveBeenCalledTimes(1);
+  jest.mocked(router.canGoBack).mockReturnValue(false); back.props.onPress(); expect(router.replace).toHaveBeenCalledWith("/chat");
+});
 test("only sender sees EVERYONE recall; delete confirmation precedes mutation", () => {
-  const mutate = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any); jest.mocked(useMessages).mockReturnValue({ data: { pages: [] } } as any);
+  const mutate = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any); jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }, { message_id: 10, sender_id: 2 }] }] } } as any);
   const list = elements(expand(RoomScreen())).find(n => n.type === "FlatList");
-  const own = elements(list.props.renderItem({ item: { message_id: 9, sender_id: 1 } })); const other = elements(list.props.renderItem({ item: { message_id: 10, sender_id: 2 } }));
-  expect(other.some(n => n.props?.title === "Thu hồi tin của tôi")).toBe(false); own.find(n => n.props?.title === "Thu hồi tin của tôi").props.onPress(); expect(mutate).not.toHaveBeenCalled();
-  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Thu hồi")!.onPress!(); expect(mutate).toHaveBeenCalledWith({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" } });
+  const own = list.props.renderItem({ item: { message_id: 9, sender_id: 1 } });
+  expect(elements(own).some(n => n.props?.title === "Thu hồi tin của tôi")).toBe(false);
+  expect(messageActions({ message_id: 10, sender_id: 2 }, 1)).not.toContain("recall"); own.props.onMenu();
+  const menu = elements(expand(RoomScreen())).find(node => node.type === MessageMenu); menu.props.onClose(); menu.props.onAction("recall"); expect(mutate).not.toHaveBeenCalled();
+  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Thu hồi")!.onPress!(); expect(mutate.mock.calls[0][0]).toEqual({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" } });
+});
+
+test("message menu waits for sheet dismissal before running an action, without duplicate actions", () => {
+  const onAction = jest.fn(), onClose = jest.fn();
+  const menu = MessageMenu({ message: { message_id: 9, sender_id: 1, content: "Hello" }, viewerId: 1, replyDisabled: false, onAction, onClose });
+  const recall = elements(menu).find(node => node.props?.accessibilityLabel === "Thu hồi tin nhắn"); recall.props.onPress(); recall.props.onPress();
+  expect(onAction).not.toHaveBeenCalled(); expect(onClose).not.toHaveBeenCalled(); menu.props.onClose(); menu.props.onClose();
+  expect(onAction).toHaveBeenCalledTimes(1); expect(onAction).toHaveBeenCalledWith("recall");
+});
+
+test("revoked messages offer only local hiding; a changed server record cannot be recalled from an old confirmation", () => {
+  expect(messageActions({ message_id: 9, sender_id: 1, revoked: true, content: "Old private content" }, 1)).toEqual(["hide"]);
+  const mutate = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }] }] } } as any);
+  elements(expand(RoomScreen())).find(node => node.type === "FlatList").props.renderItem({ item: { message_id: 9, sender_id: 1 } }).props.onMenu();
+  elements(expand(RoomScreen())).find(node => node.type === MessageMenu).props.onAction("recall");
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1, revoked: true }] }] } } as any); expand(RoomScreen());
+  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(button => button.text === "Thu hồi")!.onPress!(); expect(mutate).not.toHaveBeenCalled();
+});
+
+test("composer uses one attachment picker and icon-only send, without the backend confirmation banner", () => {
+  const attach = jest.fn(), send = jest.fn();
+  const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], attach, send, confirmed: true } as any);
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [] }] } } as any);
+  try {
+    const nodes = elements(expand(RoomScreen())); const picker = nodes.find(node => node.props?.title === "Đính kèm ảnh hoặc tệp"); expect(picker.props.iconOnly).toBe(true); picker.props.onPress();
+    const choices = jest.mocked(Alert.alert).mock.calls[0]![2]!;
+    choices.find(choice => choice.text === "Ảnh từ thư viện")!.onPress!(); expect(attach).toHaveBeenCalledWith("IMAGE");
+    choices.find(choice => choice.text === "Chọn tệp")!.onPress!(); expect(attach).toHaveBeenCalledWith("FILE");
+    expect(nodes.find(node => node.props?.title === "Gửi tin nhắn").props.iconOnly).toBe(true);
+    expect(nodes.some(node => node.props?.message === "Đã xác nhận tin nhắn trong lịch sử backend.")).toBe(false);
+  } finally { spy.mockRestore(); }
 });
 test.each([["CHIEF", 2], ["VILLAGE_ELDER", 1], ["VILLAGER", 0]] as const)("%s removal controls match hierarchy", (role, count) => {
   jest.mocked(useMembers).mockReturnValue({ data: [{ user_id: 1, role }, { user_id: 2, role: "VILLAGE_ELDER" }, { user_id: 3, role: "VILLAGER" }] } as any);

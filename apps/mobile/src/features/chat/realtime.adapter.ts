@@ -8,6 +8,7 @@ export const chatRealtimeAdapter = {
   sendRead: (payload: ReadMessagePayload) => chatSocket.sendRead(payload),
   sendTyping: (payload: TypingPayload) => chatSocket.sendTyping(payload),
   connect: () => chatSocket.connect(), disconnect: () => chatSocket.disconnect(),
+  reconnect: () => chatSocket.reconnect(),
   onHint: (handler: () => void) => chatSocket.subscribeMessages(() => handler()),
   onState: chatSocket.subscribeState.bind(chatSocket),
 };

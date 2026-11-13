@@ -82,11 +82,22 @@ export async function writeChat(owner: string, action: ExtendedChatAction) {
     throw error;
   } finally { locks.delete(key); }
 }
-export function chatError(error: unknown) {
+export function chatError(error: unknown, context?: "direct") {
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN"].includes(error.code)) return "Kết quả có thể chưa xác định do mạng/phản hồi gián đoạn. Không tự gửi lại; hãy tải lại để đối chiếu.";
+    if (error.code === "BLOCKED") return "Bạn đã chặn tài khoản này. Bỏ chặn để nhắn tin.";
+    if (error.code === "USER_IS_BLOCKED") return "Không thể nhắn tin do có quan hệ chặn giữa hai tài khoản.";
+    if (error.code === "HIDDEN_CHAT_LOCKED") return "Hội thoại đang ở kho ẩn đã khóa. Mở khóa kho trò chuyện rồi thử lại.";
+    if (error.code === "GROUP_MEMBER_REMOVED" || error.code === "GROUP_MEMBER_INACTIVE") return "Bạn không còn là thành viên đang hoạt động của nhóm này.";
     if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên được cấp hợp lệ.";
-    if (error.status === 403) return "Không đủ quyền, không còn là thành viên hoặc quan hệ đang bị chặn.";
+    if (error.status === 403) {
+      // A bare 403 does not identify a block, friendship requirement or membership state.
+      // Numeric business codes are deployment-specific; retain the server's actual explanation.
+      const message = error.message.trim();
+      const generic = /^(?:http\s*)?403(?:\s+(?:forbidden|access denied))?$|^(?:forbidden|access[_ ]denied|success|error)$/i;
+      if (message && !generic.test(message)) return context === "direct" ? `Không mở được hội thoại. ${message}` : message;
+      return context === "direct" ? "Máy chủ chưa cho phép mở hội thoại với tài khoản này." : "Máy chủ từ chối quyền thực hiện thao tác này.";
+    }
     if (error.status === 404) return "Không tìm thấy hội thoại/người dùng/thành viên.";
   }
   return error instanceof z.ZodError ? error.issues.map(i => i.message).join("\n") : error instanceof Error ? error.message : "Không thực hiện được thao tác chat.";

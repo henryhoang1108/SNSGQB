@@ -19,7 +19,7 @@ import { queryClient } from "@/api/query-client";
 import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { canManageGroup, canRemoveMember, conversationDetailSchema, conversationsSchema, groupSchema, mergeMessages, messagesSchema, messageSchema } from "../src/features/chat/model";
-import { getConversations, getHiddenConversations, getMessages, getMembers, manageChatPin, writeChat, type ExtendedChatAction } from "../src/features/chat/service";
+import { chatError, getConversations, getHiddenConversations, getMessages, getMembers, manageChatPin, writeChat, type ExtendedChatAction } from "../src/features/chat/service";
 import { chatKeys, invalidateChat } from "../src/features/chat/queries";
 import { chatPollInterval } from "../src/features/chat/connection.store";
 import { createChatResync } from "../src/features/chat/lifecycle";
@@ -52,6 +52,29 @@ test("direct chat uses reuse endpoint and actual conversation ID", async () => {
   jest.mocked(request).mockResolvedValue({ conversation_id: 4, type: "DIRECT" });
   await expect(writeChat(questionBankScope()!, { kind: "direct", targetUserId: 2 })).resolves.toMatchObject({ data: { conversation_id: 4 } });
   expect(request).toHaveBeenCalledWith("/conversations/direct", { method: "POST", body: { target_user_id: 2 }, skipRefresh: true });
+});
+
+test.each(["403", "1009", "3003"])("unclassified 403 code %s does not invent a block, removed membership or friendship requirement", code => {
+  const message = chatError(new ApiError(code, "Forbidden", 403), "direct");
+  expect(message).toBe("Máy chủ chưa cho phép mở hội thoại với tài khoản này.");
+  expect(message).not.toMatch(/chặn|thành viên|kết bạn/);
+});
+
+test("direct chat retains the actual backend explanation rather than replacing it with unrelated group errors", () => {
+  const message = chatError(new ApiError("1009", "Tài khoản hiện chưa được phép thực hiện thao tác này.", 403), "direct");
+  expect(message).toBe("Không mở được hội thoại. Tài khoản hiện chưa được phép thực hiện thao tác này.");
+  expect(chatError(new ApiError("1009", "Không có quyền thực thi", 403))).toBe("Không có quyền thực thi");
+});
+
+test("only explicit block codes identify a blocking relationship, without guessing which user blocked the other", () => {
+  expect(chatError(new ApiError("USER_IS_BLOCKED", "Forbidden", 403), "direct")).toBe("Không thể nhắn tin do có quan hệ chặn giữa hai tài khoản.");
+  expect(chatError(new ApiError("BLOCKED", "Local confirmed block", 403), "direct")).toBe("Bạn đã chặn tài khoản này. Bỏ chặn để nhắn tin.");
+});
+
+test("hidden-chat and group membership codes are distinguished from generic access denial", () => {
+  expect(chatError(new ApiError("HIDDEN_CHAT_LOCKED", "Forbidden", 403), "direct")).toContain("Mở khóa kho trò chuyện");
+  for (const code of ["GROUP_MEMBER_REMOVED", "GROUP_MEMBER_INACTIVE"]) expect(chatError(new ApiError(code, "Forbidden", 403))).toBe("Bạn không còn là thành viên đang hoạt động của nhóm này.");
+  expect(chatError(new ApiError("ACTION_NOT_ALLOWED", "HTTP 403", 403))).toBe("Máy chủ từ chối quyền thực hiện thao tác này.");
 });
 test("cannot create direct chat with self; groups use 2–99 other IDs per request DTO", async () => {
   await expect(writeChat(questionBankScope()!, { kind: "direct", targetUserId: 1 })).rejects.toThrow("chính mình");

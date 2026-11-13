@@ -7,6 +7,7 @@ import { getAuthSessionVersion, refreshSession, useAuthStore } from "@/store/aut
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { DEMO_MODE } from "@/demo";
 import { assertOnline } from "@/store/network.store";
+import { resolveChatTransport } from "./transport";
 
 const sendSchema = z.object({ conversation_id: positiveIdSchema, content: z.string(), message_type: z.enum(["TEXT", "IMAGE", "FILE"]),
   media_urls: z.array(z.string().url()).optional(), reply_to_message_id: positiveIdSchema.optional() });
@@ -27,6 +28,8 @@ export class ChatSocket {
   private active = new Map<string, StompSubscription>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private owner: string | null = null;
+  private brokerUrl: string | null = null;
+  private connecting: AbortController | null = null;
   private stateListeners = new Set<(state: SocketState) => void>();
   private state: SocketState = "disconnected";
   subscribeState(handler: (state: SocketState) => void): SubscriptionHandle {
@@ -52,9 +55,13 @@ export class ChatSocket {
     this.client = client;
     this.setState("connecting");
     client.beforeConnect = async () => {
+      const abort = new AbortController(); this.connecting?.abort(); this.connecting = abort;
       try {
         if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
         assertOnline();
+        const brokerUrl = this.brokerUrl ?? await resolveChatTransport(WS_URL, abort.signal);
+        if (this.client !== client || !currentOwner() || abort.signal.aborted) { void client.deactivate(); return; }
+        this.brokerUrl = brokerUrl; client.brokerURL = brokerUrl;
         const existing = useAuthStore.getState().accessToken;
         const token = attempted || isKnownExpiredToken(existing) ? await refreshSession() : existing;
         attempted = true;
@@ -68,7 +75,7 @@ export class ChatSocket {
         this.disconnect();
         this.setState("error");
         this.retry = setTimeout(() => { this.retry = null; if (currentOwner()) this.connect(); }, 5000);
-      }
+      } finally { if (this.connecting === abort) this.connecting = null; }
     };
     client.onConnect = () => {
       if (this.client !== client || !currentOwner()) return;
@@ -92,6 +99,7 @@ export class ChatSocket {
     client.activate();
   }
   disconnect(): void {
+    this.connecting?.abort(); this.connecting = null;
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
     const client = this.client;
@@ -101,6 +109,7 @@ export class ChatSocket {
     void client?.deactivate();
     this.setState("disconnected");
   }
+  reconnect(): void { this.brokerUrl = null; this.disconnect(); this.connect(); }
   private publish(destination: string, payload: unknown) {
     assertOnline();
     if (this.owner !== socketOwner()) throw new Error("Phiên chat đã thay đổi.");

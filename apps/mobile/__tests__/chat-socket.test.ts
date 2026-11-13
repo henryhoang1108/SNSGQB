@@ -5,6 +5,7 @@ jest.mock("@/store/auth.store", () => {
   return { getAuthSessionVersion: jest.fn(() => 1), refreshSession: jest.fn(async () => "REFRESHED_TEST_TOKEN"), useAuthStore: create(() => ({ user: { userId: 1 }, accessToken: "TEST_TOKEN" })) };
 });
 jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn() }));
+jest.mock("../src/realtime/transport", () => ({ resolveChatTransport: jest.fn(async (endpoint: string) => `${endpoint}/websocket`) }));
 jest.mock("@stomp/stompjs", () => {
   const instances: any[] = [];
   class FakeClient {
@@ -21,6 +22,7 @@ jest.mock("@stomp/stompjs", () => {
 import { getAuthSessionVersion, refreshSession, useAuthStore } from "@/store/auth.store";
 import { assertOnline } from "@/store/network.store";
 import { ChatSocket } from "@/realtime/stomp";
+import { resolveChatTransport } from "../src/realtime/transport";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 const clients = jest.requireMock<{ testClients: any[] }>("@stomp/stompjs").testClients;
 const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
@@ -29,6 +31,8 @@ async function connected(socket: ChatSocket) { socket.connect(); const client = 
 test("CONNECT carries bearer in STOMP headers, with one user queue subscription", async () => {
   const socket = new ChatSocket(); const state = jest.fn(); const subscription = socket.subscribeState(state); const client = await connected(socket);
   expect(client.connectHeaders).toEqual({ Authorization: "Bearer TEST_TOKEN" }); expect(client.subscribe).toHaveBeenCalledTimes(1); expect(client.subscribe.mock.calls[0][0]).toBe("/user/queue/messages");
+  expect(client.brokerURL).toBe("wss://example.invalid/api/v1/ws/websocket");
+  expect(resolveChatTransport).toHaveBeenCalledWith("wss://example.invalid/api/v1/ws", expect.any(AbortSignal));
   expect(state).toHaveBeenLastCalledWith("connected"); subscription.unsubscribe(); socket.disconnect();
 });
 test("multiple consumers share one STOMP subscription and own their cleanup", async () => {
@@ -95,3 +99,29 @@ test("text publish uses the exact info.description payload without a guessed ACK
   socket.disconnect();
 });
 test("Demo cannot establish WebSocket", () => { mode.DEMO_MODE = true; const socket = new ChatSocket(); socket.connect(); expect(clients).toHaveLength(0); socket.disconnect(); });
+
+test("manual reconnect rediscovers the native endpoint without resending any message", async () => {
+  const socket = new ChatSocket(); const previous = await connected(socket);
+  socket.reconnect(); const next = clients.at(-1)!; await next.beforeConnect(); next.connected = true; next.onConnect();
+  expect(previous.deactivate).toHaveBeenCalled(); expect(resolveChatTransport).toHaveBeenCalledTimes(2);
+  expect(next.brokerURL).toBe("wss://example.invalid/api/v1/ws/websocket"); expect(next.connectHeaders).toEqual({ Authorization: "Bearer TEST_TOKEN" }); expect(next.publish).not.toHaveBeenCalled(); socket.disconnect();
+});
+
+test("disconnect aborts discovery and a late result cannot attach credentials or revive the old socket", async () => {
+  let finish!: (url: string) => void; jest.mocked(resolveChatTransport).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const socket = new ChatSocket(); socket.connect(); const old = clients.at(-1)!; const pending = old.beforeConnect();
+  const signal = jest.mocked(resolveChatTransport).mock.calls[0]![1]!; socket.disconnect(); expect(signal.aborted).toBe(true);
+  finish("wss://example.invalid/api/v1/ws/websocket"); await pending;
+  expect(old.connectHeaders).toEqual({}); expect(old.deactivate).toHaveBeenCalled(); expect(old.subscribe).not.toHaveBeenCalled();
+});
+
+test("discovery failure retries with a fresh transport lookup and stops after logout", async () => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(resolveChatTransport).mockRejectedValueOnce(new Error("HTTP 502"));
+    const socket = new ChatSocket(); socket.connect(); await clients.at(-1)!.beforeConnect();
+    await jest.advanceTimersByTimeAsync(5000); const retry = clients.at(-1)!; await retry.beforeConnect();
+    expect(resolveChatTransport).toHaveBeenCalledTimes(2); expect(retry.brokerURL).toBe("wss://example.invalid/api/v1/ws/websocket");
+    socket.disconnect(); await jest.advanceTimersByTimeAsync(10000); expect(clients).toHaveLength(2);
+  } finally { jest.useRealTimers(); }
+});
