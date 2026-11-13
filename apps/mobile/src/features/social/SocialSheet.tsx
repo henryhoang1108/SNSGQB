@@ -5,15 +5,23 @@ import { AppButton } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { MotionView } from "@/components/design";
 
-export function SocialSheet({ title, children, onClose, compact = false, busy = false }: { title: string; children: ReactNode; onClose: () => void; compact?: boolean; busy?: boolean }) {
+export function SocialSheet({ title, children, onClose, compact = false, busy = false, closeRequested = false }: { title: string; children: ReactNode; onClose: () => void; compact?: boolean; busy?: boolean; closeRequested?: boolean }) {
   const { colors: c } = useAppTheme();
   const { height } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
-  const mounted = useRef(false); const reducing = useRef(true); const closing = useRef(false); const finished = useRef(false);
+  const mounted = useRef(false); const reducing = useRef(true); const closing = useRef(false); const finished = useRef(false); const dismissingNative = useRef(false);
   const onClosed = useRef(onClose); onClosed.current = onClose;
   const [dismissing, setDismissing] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const completeClose = () => {
+    if (mounted.current && dismissingNative.current && !finished.current) { finished.current = true; onClosed.current(); }
+  };
   const finishClose = () => {
-    if (mounted.current && !finished.current) { finished.current = true; onClosed.current(); }
+    if (!mounted.current || dismissingNative.current) return;
+    dismissingNative.current = true; setVisible(false);
+    // iOS cannot present the photo picker from a controller still being dismissed.
+    // Keep Modal mounted until its native onDismiss event, rather than guessing a delay.
+    if (Platform.OS !== "ios") completeClose();
   };
   useEffect(() => {
     mounted.current = true;
@@ -39,7 +47,8 @@ export function SocialSheet({ title, children, onClose, compact = false, busy = 
     Animated.timing(progress, { toValue: 0, duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true })
       .start(({ finished: completed }) => { if (completed) finishClose(); });
   };
-  return <Modal transparent visible animationType="none" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={close}>
+  useEffect(() => { if (closeRequested) close(); }, [closeRequested, busy]);
+  return <Modal transparent visible={visible} animationType="none" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={close} onDismiss={completeClose}>
     <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
       <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.overlay, opacity: progress }} />
       <KeyboardAvoidingView style={{ flex: 1, justifyContent: "flex-end" }} behavior={Platform.OS === "ios" ? "padding" : "height"}>

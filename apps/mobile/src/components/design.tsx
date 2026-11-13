@@ -13,12 +13,15 @@ const names = {
   chat: { ios: "bubble.left.and.bubble.right", android: "forum" }, edit: { ios: "square.and.pencil", android: "edit_square" },
   refresh: { ios: "arrow.clockwise", android: "refresh" }, lock: { ios: "lock", android: "lock" },
   send: { ios: "paperplane", android: "send" }, heart: { ios: "heart", android: "favorite" },
+  attachment: { ios: "paperclip", android: "attach_file" },
   comment: { ios: "bubble.left", android: "chat_bubble" }, grid: { ios: "square.grid.2x2", android: "grid_view" },
   trash: { ios: "trash", android: "delete" }, download: { ios: "arrow.down.to.line", android: "download" },
   close: { ios: "xmark", android: "close" }, plus: { ios: "plus", android: "add" },
   home: { ios: "house", android: "home" }, book: { ios: "book.closed", android: "menu_book" },
   person: { ios: "person", android: "person" }, exam: { ios: "doc.text", android: "description" },
   chevron: { ios: "chevron.right", android: "chevron_right" },
+  back: { ios: "chevron.left", android: "arrow_back" },
+  chevronDown: { ios: "chevron.down", android: "keyboard_arrow_down" },
   filter: { ios: "line.3.horizontal.decrease", android: "filter_list" },
   eye: { ios: "eye", android: "visibility" },
   settings: { ios: "slider.horizontal.3", android: "tune" }, moon: { ios: "moon", android: "dark_mode" },
@@ -33,6 +36,8 @@ const names = {
   mail: { ios: "envelope", android: "mail" }, calendar: { ios: "calendar", android: "calendar_today" },
   identity: { ios: "person.text.rectangle", android: "badge" }, school: { ios: "graduationcap", android: "school" },
   clock: { ios: "clock", android: "schedule" },
+  play: { ios: "play.fill", android: "play_arrow" },
+  logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 export type IconName = keyof typeof names;
 const symbolWeight = { ios: "light", android: lightSymbolWeight } satisfies SymbolViewProps["weight"];
