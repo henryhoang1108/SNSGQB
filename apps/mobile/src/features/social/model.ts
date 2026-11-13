@@ -14,6 +14,15 @@ export const feedItemSchema = z.object({ feed_id: num, target_id: num, target_ty
   action_type: z.enum(["CREATED_POST", "PUBLISHED_LECTURE_VIDEO", "SESSION_RESOLVED_APPROVED", "EARNED_BADGE", "REACHED_MILESTONE"]).nullish(), actor: authorSchema.nullish(), content: z.record(z.unknown()).nullish(), created_at: str, weight: num });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const feedPageSchema = z.object({ items: z.array(feedItemSchema).nullish(), pagination });
+export const postPageSchema = z.object({ items: z.array(postSchema).nullish(), pagination });
+export const lecturerNoteSchema = z.object({ content: z.string().trim().min(1, "Nhập nội dung ghi chú.") });
+export function canWriteLecturerNote(post: Post, role?: string) {
+  return role === "LECTURER" && post.post_type === "QUESTION_APPROVED_NOTIFICATION" && post.can_edit_lecturer_note === true;
+}
+export function mergePostPages(pages: z.infer<typeof postPageSchema>[]) {
+  const seen = new Set<number>();
+  return pages.flatMap(page => page.items ?? []).filter(post => post.post_id != null && post.post_id > 0 && !seen.has(post.post_id) && !!seen.add(post.post_id));
+}
 export interface Comment { comment_id?: number | null; target_type?: string | null; target_id?: number | null; parent_comment_id?: number | null; content?: string | null; media_url?: string | null; author?: z.infer<typeof authorSchema> | null; created_at?: string | null; deleted?: boolean | null; reply_count?: number | null; replies?: Comment[] | null }
 export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment_id: num, target_type: str, target_id: num, parent_comment_id: num, content: str, media_url: str, author: authorSchema.nullish(), created_at: str, deleted: z.boolean().nullish(), reply_count: num, replies: z.array(commentSchema).nullish() }));
 export const commentPageSchema = z.object({ items: z.array(commentSchema).nullish(), pagination });
@@ -26,6 +35,7 @@ export const commentWriteSchema = z.object({ content: socialContent, media_url: 
   .refine(v => v.content.trim().length > 0 || !!v.media_url, "Bình luận cần nội dung hoặc ảnh");
 export const reactionResponseSchema = z.object({ my_reaction: reactionType.nullish(), total_count: num, reaction_counts: z.record(z.number().int()).nullish() });
 export type Post = z.infer<typeof postSchema>; export type FeedItem = z.infer<typeof feedItemSchema>;
+export type PostPage = z.infer<typeof postPageSchema>;
 export type Media = z.infer<typeof mediaSchema>;
 export type PostWrite = z.input<typeof postWriteSchema>;
 export function isMine(author: Post["author"], userId?: number) { return userId != null && author?.user_id === userId; }

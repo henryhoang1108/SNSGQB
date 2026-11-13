@@ -7,7 +7,8 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
 import { DEMO_MODE } from "@/demo";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { isMine, type Post } from "./model";
+import { canWriteLecturerNote, isMine, type Post } from "./model";
+import { LecturerNoteForm } from "./LecturerNoteForm";
 import { useSocialOwner, useSocialWrite } from "./queries";
 import { socialError } from "./service";
 import { PostBody } from "./components";
@@ -21,11 +22,16 @@ export const postReactions = [
   { value: "LOVE", label: "Yêu thích", symbol: "❤️" },
   { value: "WOW", label: "Wow", symbol: "😮" },
 ] as const;
-export function postMenuActions(post: Post, userId?: number): ("edit" | "delete" | "report")[] { return isMine(post.author, userId) ? ["edit", "delete"] : ["report"]; }
+type MenuAction = "edit" | "delete" | "report" | "note";
+export function postMenuActions(post: Post, userId?: number, role?: string): MenuAction[] {
+  const actions: MenuAction[] = isMine(post.author, userId) ? ["edit", "delete"] : ["report"];
+  return canWriteLecturerNote(post, role) ? [...actions, "note"] : actions;
+}
 
-export function PostCard({ post, postId, detail = false, onDeleted }: { post: Post; postId: number; detail?: boolean; onDeleted?: () => void }) {
+export function PostCard({ post, postId, detail = false, mediaActive = true, onDeleted }: { post: Post; postId: number; detail?: boolean; mediaActive?: boolean; onDeleted?: () => void }) {
   const owner = useSocialOwner(); const userId = useAuthStore(s => s.user?.userId); const { colors: c, isDark } = useAppTheme(); const mutation = useSocialWrite();
-  const [sheet, setSheet] = useState<{ owner: string; kind: "menu" | "comments" | "report" } | null>(null);
+  const role = useAuthStore(state => state.user?.role);
+  const [sheet, setSheet] = useState<{ owner: string; kind: "menu" | "comments" | "report" | "note" } | null>(null);
   const [choosing, setChoosing] = useState(false); const [deleted, setDeleted] = useState(false); const lock = useRef(false);
   const focused = useIsFocused();
   const active = useRef(focused); active.current = focused;
@@ -39,16 +45,17 @@ export function PostCard({ post, postId, detail = false, onDeleted }: { post: Po
   }, [choosing, live]);
   const current = () => live && active.current && owner === questionBankScope();
   const kind = owner && sheet?.owner === owner ? sheet.kind : null;
-  const open = (value: "menu" | "comments" | "report") => { if (current()) { setChoosing(false); setSheet({ owner: owner!, kind: value }); } };
+  const open = (value: "menu" | "comments" | "report" | "note") => { if (current()) { setChoosing(false); setSheet({ owner: owner!, kind: value }); } };
   const react = (reaction: "LIKE" | "LOVE" | "WOW") => {
     if (!current() || lock.current || mutation.isPending) return;
     lock.current = true; setChoosing(false);
     mutation.mutate({ owner: owner!, action: { kind: "reaction", postId, reaction } }, { onSettled: () => { lock.current = false; } });
   };
-  const menu = postMenuActions(post, userId);
-  const chooseMenu = (action: "edit" | "delete" | "report") => {
+  const menu = postMenuActions(post, userId, role);
+  const chooseMenu = (action: MenuAction) => {
     if (!current() || !menu.includes(action) || mutation.isPending) return;
     if (action === "report") { open("report"); return; }
+    if (action === "note") { open("note"); return; }
     setSheet(null);
     if (action === "edit") { router.push({ pathname: "/social/compose", params: { postId: String(postId) } }); return; }
     Alert.alert("Xóa bài viết?", "Bài chỉ được xóa sau khi backend xác nhận.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
@@ -59,7 +66,7 @@ export function PostCard({ post, postId, detail = false, onDeleted }: { post: Po
   };
   if (deleted) return null;
   return <View style={{ gap: 8 }}>
-    <PostBody post={post} collapse={!detail} onMenu={live ? () => open("menu") : undefined}
+    <PostBody post={post} collapse={!detail} mediaActive={mediaActive} onMenu={live ? () => open("menu") : undefined}
       onReaction={live ? () => react(post.my_reaction ?? "LIKE") : undefined} onChooseReaction={live ? () => setChoosing(value => !value) : undefined}
       onComments={live ? () => open("comments") : undefined} reactionLabel={postReactions.find(r => r.value === post.my_reaction)?.label ?? (post.reacted_by_me ? "Cảm xúc" : "Thích")}
       reactionSymbol={postReactions.find(r => r.value === post.my_reaction)?.symbol}
@@ -69,11 +76,14 @@ export function PostCard({ post, postId, detail = false, onDeleted }: { post: Po
       </View> : undefined}
       reactionPending={mutation.isPending} />
     <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? socialError(mutation.error) : null} />
-    {kind && live && <SocialSheet title={kind === "menu" ? "Tùy chọn bài viết" : kind === "comments" ? "Bình luận" : "Báo cáo bài viết"} compact={kind === "menu"} onClose={() => setSheet(null)}>
-      {kind === "menu" ? menu.map(action => <Pressable key={action} accessibilityRole="button" accessibilityLabel={action === "edit" ? "Sửa bài viết" : action === "delete" ? "Xóa bài viết" : "Báo cáo bài viết"} accessibilityState={{ disabled: mutation.isPending }} disabled={mutation.isPending} onPress={() => chooseMenu(action)} style={({ pressed }) => ({ minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 10, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
-        <Icon name={action === "edit" ? "edit" : action === "delete" ? "trash" : "warning"} size={20} color={action === "delete" ? c.danger : c.textPrimary} />
-        <Text style={{ flex: 1, fontSize: 15, fontWeight: "500", color: action === "delete" ? c.danger : c.textPrimary }}>{action === "edit" ? "Sửa bài viết" : action === "delete" ? "Xóa bài viết" : "Báo cáo bài viết"}</Text>
-      </Pressable>) : kind === "comments" ? <CommentsPanel key={`${owner}:${postId}`} owner={owner!} postId={postId} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}><ReportForm key={`${owner}:${postId}`} owner={owner!} postId={postId} embedded /></ScrollView>}
+    {kind && live && <SocialSheet title={kind === "menu" ? "Tùy chọn bài viết" : kind === "comments" ? "Bình luận" : kind === "note" ? "Ghi chú giảng viên" : "Báo cáo bài viết"} compact={kind === "menu"} onClose={() => setSheet(null)}>
+      {kind === "menu" ? menu.map(action => <Pressable key={action} accessibilityRole="button" accessibilityLabel={menuLabel(action)} accessibilityState={{ disabled: mutation.isPending }} disabled={mutation.isPending} onPress={() => chooseMenu(action)} style={({ pressed }) => ({ minHeight: 56, flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 10, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
+        <Icon name={action === "edit" || action === "note" ? "edit" : action === "delete" ? "trash" : "warning"} size={20} color={action === "delete" ? c.danger : c.textPrimary} />
+        <Text style={{ flex: 1, fontSize: 15, fontWeight: "500", color: action === "delete" ? c.danger : c.textPrimary }}>{menuLabel(action)}</Text>
+      </Pressable>) : kind === "comments" ? <CommentsPanel key={`${owner}:${postId}`} owner={owner!} postId={postId} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
+        {kind === "note" ? <LecturerNoteForm key={`${owner}:${postId}`} post={post} owner={owner!} postId={postId} onSaved={() => setSheet(null)} /> : <ReportForm key={`${owner}:${postId}`} owner={owner!} postId={postId} embedded />}
+      </ScrollView>}
     </SocialSheet>}
   </View>;
 }
+function menuLabel(action: MenuAction) { return action === "edit" ? "Sửa bài viết" : action === "delete" ? "Xóa bài viết" : action === "note" ? "Ghi chú giảng viên" : "Báo cáo bài viết"; }

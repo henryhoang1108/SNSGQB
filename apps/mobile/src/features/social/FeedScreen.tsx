@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -13,14 +13,14 @@ import { socialError } from "./service";
 import { AuthorLine } from "./components";
 import { PostCard } from "./PostCard";
 import type { FeedItem } from "./model";
-function FeedPost({ id }: { id: number }) {
+function FeedPost({ id, active }: { id: number; active: boolean }) {
   const query = usePost(id);
   if ((query.error as { status?: number } | null)?.status === 404) return null;
-  return <View style={{ gap: 10 }}>{query.isPending ? <LoadingState /> : query.error ? <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /> : query.data ? <PostCard post={query.data} postId={id} /> : null}</View>;
+  return <View style={{ gap: 10 }}>{query.isPending ? <LoadingState /> : query.error ? <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /> : query.data ? <PostCard post={query.data} postId={id} mediaActive={active} /> : null}</View>;
 }
-function Activity({ item }: { item: FeedItem }) {
+function Activity({ item, active }: { item: FeedItem; active: boolean }) {
   const { colors: c } = useAppTheme();
-  if (item.target_type === "POST" && item.target_id != null && item.target_id > 0) return <FeedPost id={item.target_id} />;
+  if (item.target_type === "POST" && item.target_id != null && item.target_id > 0) return <FeedPost id={item.target_id} active={active} />;
   return <AppCard><AuthorLine author={item.actor} date={item.created_at} /><Text style={{ color: c.textMuted }}>Hoạt động: {item.action_type ?? "Chưa xác định"}</Text>
     {item.target_type === "SESSION" && item.target_id != null && <AppButton title="Mở câu hỏi của phiên (server kiểm tra quyền)" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(item.target_id) } })} />}
   </AppCard>;
@@ -28,6 +28,11 @@ function Activity({ item }: { item: FeedItem }) {
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { colors: c, isDark } = useAppTheme(); const query = useSocialFeed();
   const [filter, setFilter] = useState<FeedFilter>("ALL");
+  const [visible, setVisible] = useState<Set<number>>(new Set());
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 20 }).current;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: FeedItem; isViewable: boolean }[] }) => {
+    setVisible(new Set(viewableItems.filter(token => token.isViewable && token.item.feed_id != null).map(token => token.item.feed_id!)));
+  }).current;
   if (DEMO_MODE) return <ScreenContainer fullSafeArea><Feedback tone="info" message="Social Feed không có dữ liệu demo. Đặt EXPO_PUBLIC_DEMO_MODE=false, khởi động lại Metro và sử dụng phiên backend được cấp để dùng API thật." /></ScreenContainer>;
   const seen = new Set<number>();
   const items = (query.data?.pages.flatMap(p => p.items ?? []) ?? []).filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)))
@@ -35,6 +40,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
   return <SafeAreaView edges={embedded ? ["bottom"] : ["top", "bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList data={items}
+    onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
     keyExtractor={(item, i) => `${item.feed_id ?? "missing"}:${i}`} contentContainerStyle={{ padding: 20, paddingBottom: 84, gap: 16, flexGrow: 1 }}
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
     onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }} onEndReachedThreshold={0.4}
@@ -42,7 +48,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={filter === "ALL" ? "Chưa có bài viết" : "Không có kết quả trong các bài đã tải"} />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}
-    renderItem={({ item }) => <MotionView trigger={filter}><Activity item={item} /></MotionView>} />
+    renderItem={({ item }) => <MotionView trigger={filter}><Activity item={item} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>} />
     <Pressable accessibilityRole="button" accessibilityLabel="Tạo bài viết" onPress={() => router.push("/social/compose")} style={({ pressed }) => ({ ...softSurface(c, isDark), position: "absolute", right: 20, bottom: 18, width: 52, height: 52, borderRadius: 18, backgroundColor: c.hero, alignItems: "center", justifyContent: "center", shadowOpacity: 0.16, elevation: 5, opacity: pressed ? 0.8 : 1 })}><Icon name="plus" color={c.onHero} size={26} /></Pressable>
   </SafeAreaView>;
 }

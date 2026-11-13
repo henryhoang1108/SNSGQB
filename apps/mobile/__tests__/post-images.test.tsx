@@ -1,3 +1,4 @@
+jest.mock("../src/features/social/PostVideo", () => ({ PostVideo: "PostVideo" }));
 jest.mock("react", () => {
   const contexts = new Map<string, any[]>(); let cells: any[] = []; let cursor = 0; const pending: (() => void)[] = [];
   function slot(initial: any) { const index = cursor++; if (!(index in cells)) cells[index] = typeof initial === "function" ? initial() : initial; return index; }
@@ -129,5 +130,7 @@ test("full images use contain and failures keep the viewer usable without unsafe
 test("PostMedia groups photos without dropping video/document attachments", () => {
   const source: Media[] = [image(0), { type: "VIDEO", url: "https://example.org/video", name: "Lecture" }, image(1), { type: "DOCUMENT", url: "https://example.org/doc", name: "Notes" }];
   const tree = PostMedia({ media: source }); const gallery = elements(tree).find(node => node.type === PostImageGallery);
-  expect(gallery.props.images).toEqual([source[0], source[2]]); expect(text(tree)).toContain("Lecture"); expect(text(tree)).toContain("Notes");
+  expect(gallery.props.images).toEqual([source[0], source[2]]);
+  expect(elements(tree).find(node => node.type === "PostVideo").props).toMatchObject({ media: source[1], active: true });
+  expect(text(tree)).toContain("Notes");
 });

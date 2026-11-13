@@ -3,7 +3,8 @@ import { api, ApiError, request } from "@/api/client";
 import { DEMO_MODE } from "@/demo";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { commentPageSchema, commentSchema, commentWriteSchema, feedPageSchema, isMine, postSchema, postWriteSchema, reactionResponseSchema, reactionType, type Comment, type PostWrite } from "./model";
+import { canWriteLecturerNote, commentPageSchema, commentSchema, commentWriteSchema, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, postWriteSchema, reactionResponseSchema, reactionType, type Comment, type PostWrite } from "./model";
+import { assertNotBlocked } from "@/features/relationships/service";
 export function assertSocialOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
   if (DEMO_MODE) throw new Error("Social Feed chỉ dùng Live Mode. Tắt Demo và đăng nhập tài khoản backend.");
@@ -18,12 +19,31 @@ export async function getPost(owner: string, id: number, signal?: AbortSignal) {
   assertSocialOwner(owner); validId(id); const raw = await api.get<unknown>(`/posts/${id}`, undefined, { signal }); assertSocialOwner(owner);
   const data = parse(postSchema, raw); if (data.post_id != null && data.post_id !== id) throw new ApiError("INVALID_RESPONSE", "ID bài viết không khớp.", 200); return data;
 }
+export type PostCollection = { kind: "mine" } | { kind: "user"; userId: number } | { kind: "videos"; subjectId?: number };
+export async function getPostCollection(owner: string, collection: PostCollection, after?: number, signal?: AbortSignal) {
+  assertSocialOwner(owner); if (after != null) validId(after);
+  let path: string; let subject: { subject_id?: number } = {};
+  if (collection.kind === "mine") path = "/posts/me";
+  else if (collection.kind === "user") {
+    validId(collection.userId);
+    if (collection.userId !== useAuthStore.getState().user?.userId) { await assertNotBlocked(owner, collection.userId, signal); assertSocialOwner(owner); }
+    path = `/users/${collection.userId}/posts`;
+  } else { path = "/video-posts"; if (collection.subjectId != null) { validId(collection.subjectId); subject = { subject_id: collection.subjectId }; } }
+  const raw = await api.get<unknown>(path, { limit: collection.kind === "videos" ? 2 : 10, ...(after == null ? {} : { after }), ...subject }, { signal });
+  assertSocialOwner(owner); const data = parse(postPageSchema, raw);
+  if (collection.kind !== "videos") {
+    const expected = collection.kind === "mine" ? useAuthStore.getState().user?.userId : collection.userId;
+    if (data.items?.some(post => post.author?.user_id != null && post.author.user_id !== expected)) throw new ApiError("INVALID_RESPONSE", "Danh sách không khớp tác giả được yêu cầu.", 200);
+  }
+  return data;
+}
 export async function getComments(owner: string, postId: number, parentId?: number, after?: number, signal?: AbortSignal) {
   assertSocialOwner(owner); validId(postId); if (parentId != null) validId(parentId);
   const raw = await api.get<unknown>("/comments", { ...(parentId == null ? { target_type: "POST", target_id: postId } : { parent_comment_id: parentId }), sort: "oldest", limit: 20, ...(after == null ? {} : { after }) }, { signal });
   assertSocialOwner(owner); return parse(commentPageSchema, raw);
 }
 export type SocialAction = { kind: "createPost"; body: PostWrite } | { kind: "updatePost"; postId: number; body: PostWrite } | { kind: "deletePost"; postId: number }
+  | { kind: "lecturerNote"; postId: number; content: string }
   | { kind: "comment"; postId: number; content: string; parentId?: number; mediaUrl?: string }
   | { kind: "updateComment"; postId: number; comment: Comment; content: string; mediaUrl?: string }
   | { kind: "deleteComment"; postId: number; comment: Comment }
@@ -43,6 +63,11 @@ export async function writeSocial(owner: string, action: SocialAction) {
       if (!isMine(current.author, useAuthStore.getState().user?.userId)) throw new ApiError("FORBIDDEN", "Chỉ tác giả được sửa/xóa bài viết.", 403);
       path = `/posts/${action.postId}`; method = action.kind === "deletePost" ? "DELETE" : "PUT";
       if (action.kind === "updatePost") body = postWriteSchema.parse(action.body);
+    } else if (action.kind === "lecturerNote") {
+      body = lecturerNoteSchema.parse({ content: action.content });
+      const current = await getPost(owner, action.postId); assertSocialOwner(owner);
+      if (!canWriteLecturerNote(current, useAuthStore.getState().user?.role)) throw new ApiError("FORBIDDEN", "Chỉ giảng viên được backend cho phép trên bài vinh danh này mới có thể ghi chú.", 403);
+      path = `/posts/${action.postId}/lecturer-notes`; method = "PUT";
     } else if (action.kind === "reaction") {
       path = "/react"; body = { target_type: "POST", target_id: action.postId, reaction_type: reactionType.parse(action.reaction) };
     } else if (action.kind === "comment") {

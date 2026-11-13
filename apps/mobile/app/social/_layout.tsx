@@ -14,5 +14,8 @@ export default function SocialLayout() {
     <Stack.Screen name="people" options={{ title: "Tìm kiếm người dùng" }} />
     <Stack.Screen name="relationships" options={{ title: "Các mối quan hệ" }} />
     <Stack.Screen name="user" options={{ title: "Hồ sơ người dùng" }} />
+    <Stack.Screen name="my-posts" options={{ title: "Bài viết của tôi" }} />
+    <Stack.Screen name="user-posts" options={{ title: "Bài viết của người dùng" }} />
+    <Stack.Screen name="videos" options={{ title: "Video bài giảng" }} />
   </Stack></ProtectedLayout>;
 }

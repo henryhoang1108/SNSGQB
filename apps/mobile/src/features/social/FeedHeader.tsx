@@ -11,6 +11,7 @@ export function FeedHeader({ filter, onFilter }: { filter: FeedFilter; onFilter:
   const { colors: c, isDark } = useAppTheme(); const paper = softSurface(c, isDark);
   return <View style={{ gap: 18 }}>
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand /><View style={{ flexDirection: "row", gap: 4 }}><NotificationEntry compact />
+      <AppButton compact iconOnly icon="play" title="Video bài giảng" variant="ghost" onPress={() => router.push("/social/videos")} />
       <AppButton compact iconOnly icon="settings" title="Giao diện và cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="Tìm trong SQB" onPress={() => router.push("/search")} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderWidth: 0.5, borderColor: c.border, backgroundColor: pressed ? c.primarySoft : c.surfaceMuted, flexDirection: "row", alignItems: "center", gap: 10 })}><Icon name="search" size={20} color={c.textMuted} /><Text style={{ color: c.textMuted, fontSize: 14 }}>Tìm trong SQB</Text></Pressable>

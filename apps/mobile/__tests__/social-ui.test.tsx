@@ -17,6 +17,7 @@ import { questionBankScope } from "../src/features/questionbank/selection.store"
 import FeedScreen from "../src/features/social/FeedScreen";
 import PostScreen from "../src/features/social/PostScreen";
 import { PostCard } from "../src/features/social/PostCard";
+import { useAuthStore } from "@/store/auth.store";
 const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 function elements(node: any): any[] {
   if (node == null || typeof node !== "object") return [];
@@ -54,6 +55,16 @@ test.each([7, 99])("ellipsis menu only reveals permitted actions for author %s",
   expect(nodes.some(n => n.props?.accessibilityLabel === "Xóa bài viết")).toBe(userId === 7);
   expect(nodes.some(n => n.props?.accessibilityLabel === "Báo cáo bài viết")).toBe(userId !== 7);
   expect(router.push).not.toHaveBeenCalled();
+});
+test("eligible lecturer opens the note form from ellipsis without a route or mutation", () => {
+  const props = { post: { post_id: 11, post_type: "QUESTION_APPROVED_NOTIFICATION" as const, can_edit_lecturer_note: true, author: { user_id: 99 } }, postId: 11 };
+  jest.mocked(useAuthStore).mockImplementation(((selector: any) => selector({ user: { userId: 7, role: "LECTURER" } })) as any);
+  try {
+    elements(renderPost(props)).find(node => node.type === "PostBody").props.onMenu();
+    elements(renderPost(props)).find(node => node.props?.accessibilityLabel === "Ghi chú giảng viên").props.onPress();
+    expect(elements(renderPost(props)).find(node => node.type === "SocialSheet").props.title).toBe("Ghi chú giảng viên");
+    expect(router.push).not.toHaveBeenCalled(); expect(jest.mocked(useSocialWrite)().mutate).not.toHaveBeenCalled();
+  } finally { jest.mocked(useAuthStore).mockImplementation((() => 7) as any); }
 });
 
 test("reaction tap toggles current server reaction without a route or optimistic data", () => {
