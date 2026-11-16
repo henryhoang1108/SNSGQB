@@ -1,5 +1,2 @@
-import { PlaceholderScreen } from "@/components/PlaceholderScreen";
-
-export default function ExamScreen() {
-  return <PlaceholderScreen title="Đề thi" />;
-}
+import { Redirect } from "expo-router";
+export default function LegacyExamScreen() { return <Redirect href="/question/exams" />; }

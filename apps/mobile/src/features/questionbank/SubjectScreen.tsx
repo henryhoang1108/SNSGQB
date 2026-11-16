@@ -23,7 +23,8 @@ export default function SubjectScreen() {
         {subject.code && <Text style={{ color: c.primaryDark, fontWeight: "700", fontSize: 13 }}>{subject.code}</Text>}
         <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>{subject.name || "Chưa có tên môn học"}</Text>
         <Text style={{ color: c.textMuted, lineHeight: 22 }}>Xem các lớp học phần bạn đang tham gia của môn này để chọn lớp phù hợp.</Text>
-        <AppButton title="Xem lớp học phần của tôi" onPress={() => router.push({ pathname: "/question/classes", params: { subjectId: String(id) } })} />
+        <AppButton icon="people" title="Lớp học phần của tôi" onPress={() => router.push({ pathname: "/question/classes", params: { subjectId: String(subject.subject_id) } })} />
+        <AppButton icon="play" title="Video bài giảng" variant="secondary" onPress={() => router.push({ pathname: "/social/videos", params: { subjectId: String(subject.subject_id) } })} />
       </AppCard>}
     <AppButton title="Về danh mục môn học" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
   </ScreenContainer></>;

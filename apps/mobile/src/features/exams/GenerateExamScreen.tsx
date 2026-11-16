@@ -70,7 +70,7 @@ function GenerateFormScreen({ owner }: { owner: string }) {
       <Feedback tone="error" message={errors.form ?? (mutation.error ? examError(mutation.error) : null)} />
       {mutation.isSuccess && <Feedback tone="success" message="Server xác nhận đã tạo đề. Nếu không có ID trong phản hồi, hãy mở danh sách; không tạo lại ngay." />}
       {DEMO_MODE && <Feedback tone="info" message="Demo cho xem form, không tạo đề hoặc giả lập thành công." />}
-      <AppButton title="Tạo đề thi" loading={mutation.isPending} disabled={DEMO_MODE || disabled || !!subjects.error || !!classes.error || classes.isFetching} onPress={submit} />
+      <AppButton icon="plus" title="Tạo đề thi" loading={mutation.isPending} disabled={DEMO_MODE || disabled || !!subjects.error || !!classes.error || classes.isFetching} onPress={submit} />
       <AppButton title="Đề thi của tôi" variant="secondary" onPress={() => router.replace("/question/exams")} />
     </>}
   </ScreenContainer>;

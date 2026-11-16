@@ -62,7 +62,7 @@ export async function sendPracticeAction(owner: string, questionId: number, acti
 export function practiceError(error: unknown) {
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả chưa xác định do kết nối hoặc phản hồi gián đoạn. Không gửi lại ngay; hãy tải lại để kiểm tra trạng thái.";
-    if (error.status === 401) return "Phiên đăng nhập hết hạn. Yêu cầu không được tự gửi lại; vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên hợp lệ; yêu cầu không được tự gửi lại.";
     if (error.status === 403) return "Backend từ chối quyền truy cập hoặc phiên chưa xét duyệt. Không thể thực hiện thao tác này.";
     if (error.status === 404) return "Không tìm thấy phiên hoặc câu hỏi.";
     if (error.status === 409) return "Bạn đã trả lời câu này. Không được nộp lại; hãy tải lại để xem kết quả server cho phép.";

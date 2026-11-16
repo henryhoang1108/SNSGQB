@@ -4,12 +4,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
-import { Icon } from "@/components/design";
+import { Icon, MotionView } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { DEMO_MODE } from "@/demo";
 import type { CourseClass, Subject } from "./model";
 import { catalogErrorMessage } from "./queries";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
+import { softSurface } from "@/theme/surfaces";
 
 export function DemoNotice() {
   const { colors: c } = useAppTheme();
@@ -17,13 +18,14 @@ export function DemoNotice() {
     <Icon name="sparkle" color={c.primaryDark} size={15} /><Text style={{ flex: 1, fontSize: 12, lineHeight: 19, color: c.textPrimary }}>Dữ liệu mẫu · Chế độ demo không gọi API và không gửi đề xuất.</Text>
   </View> : null;
 }
-export function CatalogList<T>({ query, items, header, renderItem, itemKey, emptyTitle, emptyDescription, fullSafeArea = false }: {
+export function CatalogList<T>({ query, items, header, renderItem, itemKey, emptyTitle, emptyDescription, fullSafeArea = false, transitionKey = "catalog" }: {
   query: UseQueryResult<T[], Error>; items: T[]; header: ReactElement;
   renderItem: (item: T) => ReactElement; itemKey: (item: T, index: number) => string;
-  emptyTitle: string; emptyDescription: string; fullSafeArea?: boolean;
+  emptyTitle: string; emptyDescription: string; fullSafeArea?: boolean; transitionKey?: string;
 }) {
   const { colors: c } = useAppTheme();
   return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
+    <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList data={items} keyExtractor={itemKey} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 12, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} colors={[c.primaryDark]} />}
@@ -31,17 +33,17 @@ export function CatalogList<T>({ query, items, header, renderItem, itemKey, empt
         {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState message="Đang tải danh sách…" /> : query.error ? undefined : <AppCard style={{ padding: 0 }}><EmptyState title={emptyTitle} description={emptyDescription} /></AppCard>}
-      renderItem={({ item }) => renderItem(item)} />
+      renderItem={({ item }) => <MotionView trigger={transitionKey}>{renderItem(item)}</MotionView>} />
   </SafeAreaView>;
 }
 export function SubjectCard({ item }: { item: Subject }) {
-  const { colors: c } = useAppTheme();
+  const { colors: c, isDark } = useAppTheme();
   const disabled = item.subject_id == null;
   return <Pressable accessibilityRole="button" accessibilityLabel={`Xem môn ${item.name ?? item.code ?? "chưa có tên"}`} accessibilityState={{ disabled }} disabled={disabled}
     onPress={() => router.push({ pathname: "/question/subject", params: { subjectId: String(item.subject_id) } })}
-    style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.divider,
+    style={({ pressed }) => ({ ...softSurface(c, isDark), backgroundColor: c.surface, borderRadius: 8,
       padding: 18, flexDirection: "row", gap: 13, alignItems: "center", opacity: pressed ? 0.75 : 1 })}>
-    <View style={{ width: 43, height: 48, borderRadius: 13, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}><Icon name="book" color={c.primaryDark} /></View>
+    <View style={{ width: 38, height: 42, borderRadius: 10, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}><Icon name="book" color={c.primaryDark} size={21} /></View>
     <View style={{ flex: 1, gap: 6 }}>
       {item.code && <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 1, color: c.primaryDark }}>{item.code}</Text>}
       <Text style={{ fontSize: 16, lineHeight: 23, fontWeight: "600", color: c.textPrimary }}>{item.name || "Chưa có tên môn học"}</Text>
@@ -57,7 +59,7 @@ export function SemesterBadge({ item }: { item: CourseClass }) {
   </View>;
 }
 export function CourseClassCard({ item }: { item: CourseClass }) {
-  const { colors: c } = useAppTheme();
+  const { colors: c, isDark } = useAppTheme();
   const scope = questionBankScope();
   const selected = useCourseClassSelection(s => s.owner === scope ? s.selected : null);
   const select = useCourseClassSelection(s => s.select);
@@ -69,8 +71,8 @@ export function CourseClassCard({ item }: { item: CourseClass }) {
       if (!scope || scope !== questionBankScope()) return;
       select(item, scope);
       router.push({ pathname: "/question/selected", params: { courseClassId: String(item.course_class_id) } });
-    }} style={({ pressed }) => ({ backgroundColor: c.surface, borderWidth: 1, borderColor: checked ? c.primaryDark : c.divider,
-      borderRadius: 21, padding: 19, gap: 12, opacity: pressed ? 0.75 : 1 })}>
+    }} style={({ pressed }) => ({ ...softSurface(c, isDark), backgroundColor: c.surface, borderColor: checked ? c.primaryDark : isDark ? c.divider : c.surface,
+      borderRadius: 12, padding: 16, gap: 12, opacity: pressed ? 0.75 : 1 })}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: c.primarySoft, justifyContent: "center", alignItems: "center" }}><Icon name={checked ? "check" : "people"} color={c.primaryDark} size={18} /></View>
       <View style={{ flex: 1, gap: 3 }}><Text style={{ fontSize: 16, lineHeight: 23, color: c.textPrimary, fontWeight: "700" }}>{item.class_code || (item.course_class_id != null ? `Lớp #${item.course_class_id}` : "Lớp chưa có mã")}</Text>

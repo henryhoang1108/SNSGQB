@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
-import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
+import { Icon } from "@/components/design";
+import { LeafSprig } from "@/components/ReferenceArtwork";
+import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { AppButton, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -8,10 +10,14 @@ import { DEMO_MODE } from "@/demo";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { usePost, useSocialOwner, useSocialWrite } from "./queries";
-import { isMine, postWriteSchema, type Media, type Post } from "./model";
+import { isMine, postWriteSchema, type Media, type Post, type PostWrite } from "./model";
 import { socialError } from "./service";
-import { pickAndUploadPostImage } from "./media";
-import { PostMedia } from "./components";
+import { MAX_POST_IMAGES, pickAndUploadPostImages, type ImageSource } from "./media";
+import { PostBody } from "./components";
+import { ComposerAttachments } from "./ComposerAttachments";
+import { PostAudience, postAudiences } from "./PostAudience";
+import { SocialSheet } from "./SocialSheet";
+import { countWords, SOCIAL_WORD_LIMIT } from "./content";
 export default function PostComposer() {
   const params = useLocalSearchParams<{ postId?: string | string[] }>(); const id = routeId(params.postId); const owner = useSocialOwner(); const query = usePost(id);
   const userId = useAuthStore(s => s.user?.userId);
@@ -24,48 +30,101 @@ export default function PostComposer() {
 }
 function Composer({ owner, id, post }: { owner: string; id: number | null; post?: Post }) {
   const { colors: c } = useAppTheme(); const mutation = useSocialWrite();
-  const [content, setContent] = useState(post?.content ?? ""); const [visibility, setVisibility] = useState<"PUBLIC" | "FRIENDS" | "ONLY_ME">(post?.visibility ?? "PUBLIC");
+  const viewer = useAuthStore(s => s.user); const focused = useIsFocused(); const active = useRef(focused); active.current = focused;
+  const [content, setContent] = useState(post?.content ?? ""); const [visibility, setVisibility] = useState<PostWrite["visibility"]>(post?.visibility ?? "PUBLIC");
   const [media, setMedia] = useState<Media[]>(post?.media_urls ?? []); const [uploading, setUploading] = useState(false); const busy = useRef(false);
-  const submitting = useRef(false);
+  const submitting = useRef(false); const choosingSource = useRef(false);
+  const [preview, setPreview] = useState<PostWrite | null>(null);
+  const reviewed = useRef<PostWrite | null>(null);
   const [error, setError] = useState<string | null>(null); const [dirty, setDirty] = useState(false); const [leaving, setLeaving] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => {
-    const unsub = useAuthStore.subscribe(() => { if (owner !== questionBankScope()) controller.current?.abort(); });
-    return () => { unsub(); controller.current?.abort(); };
-  }, [owner]);
+    active.current = focused;
+    const unsub = useAuthStore.subscribe(() => { if (owner !== questionBankScope()) { reviewed.current = null; controller.current?.abort(); } });
+    return () => { active.current = false; reviewed.current = null; unsub(); controller.current?.abort(); };
+  }, [owner, focused]);
   usePreventRemove(dirty && !leaving && !mutation.isSuccess, ({ repeat }) => {
     if (owner !== questionBankScope()) { setLeaving(true); repeat(); return; }
     Alert.alert("Bài viết chưa lưu", "Rời màn hình sẽ bỏ nội dung đang soạn.", [{ text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setLeaving(true); repeat(); } }]);
   });
   const disabled = uploading || mutation.isPending || mutation.isSuccess;
-  const changed = () => { setDirty(true); setError(null); mutation.reset(); };
+  const current = () => active.current && owner === questionBankScope();
+  const closePreview = () => { reviewed.current = null; setPreview(null); };
+  const changed = () => { setDirty(true); closePreview(); setError(null); mutation.reset(); };
+  const imageCount = media.filter(item => item.type === "IMAGE").length;
+  const canAddImage = !disabled && imageCount < MAX_POST_IMAGES;
+  const addImage = (source: ImageSource) => {
+    if (!current() || busy.current || !canAddImage) return;
+    busy.current = true; setUploading(true); closePreview(); setError(null);
+    const abort = new AbortController(); controller.current = abort;
+    void pickAndUploadPostImages(owner, imageCount, abort.signal, source).then(images => {
+      if (images.length && current() && !abort.signal.aborted) { setMedia(values => [...values, ...images]); changed(); }
+    }).catch(e => { if (current() && !abort.signal.aborted) setError(socialError(e)); }).finally(() => {
+      busy.current = false; if (controller.current === abort) controller.current = null;
+      if (current()) setUploading(false);
+    });
+  };
+  const chooseSource = () => {
+    if (!current() || !canAddImage || busy.current || choosingSource.current) return;
+    choosingSource.current = true; Keyboard.dismiss();
+    const choose = (source: ImageSource) => { choosingSource.current = false; addImage(source); };
+    Alert.alert("Thêm ảnh", `Có thể thêm ${MAX_POST_IMAGES - imageCount} ảnh · 4 MB/ảnh`, [
+      { text: "Chọn ảnh từ thư viện", onPress: () => choose("library") },
+      { text: "Chụp ảnh", onPress: () => choose("camera") },
+      { text: "Hủy", style: "cancel", onPress: () => { choosingSource.current = false; } },
+    ], { cancelable: true, onDismiss: () => { choosingSource.current = false; } });
+  };
+  const submit = () => {
+    if (!current() || disabled || busy.current || submitting.current || !preview || reviewed.current !== preview) return;
+    const parsed = postWriteSchema.safeParse(preview);
+    if (!parsed.success) { setError(socialError(parsed.error)); return; }
+    submitting.current = true;
+    mutation.mutate({ owner, action: id == null ? { kind: "createPost", body: parsed.data } : { kind: "updatePost", postId: id, body: parsed.data } }, {
+      onSuccess: result => {
+        if (!current()) return;
+        setDirty(false); setLeaving(true); closePreview();
+        const postId = id ?? (result.kind === "createPost" ? result.data.post_id : undefined);
+        if (postId != null) router.replace({ pathname: "/social/post", params: { postId: String(postId) } });
+      },
+      onSettled: () => { submitting.current = false; },
+    });
+  };
+  const mutationError = mutation.error ? socialError(mutation.error) : null;
+  if (!viewer || !current()) return <LoadingState />;
   return <ScreenContainer>
-    <AppTextInput label="Nội dung bài viết" multiline value={content} editable={!disabled} onChangeText={text => { setContent(text); changed(); }} />
-    <View style={{ gap: 8 }}>{(["PUBLIC", "FRIENDS", "ONLY_ME"] as const).map(value => <AppButton key={value} title={`${visibility === value ? "✓ " : ""}${value}`} variant="secondary" disabled={disabled} onPress={() => { setVisibility(value); changed(); }} />)}</View>
-    <PostMedia media={media} />
-    {media.map((m, i) => <AppButton key={i} title={`Gỡ tệp ${i + 1}${m.name ? `: ${m.name}` : ""}`} variant="ghost" disabled={disabled} onPress={() => { setMedia(values => values.filter((_, j) => j !== i)); changed(); }} />)}
-    <AppButton title="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" variant="secondary" loading={uploading} disabled={disabled || media.filter(m => m.type === "IMAGE").length >= 4} onPress={() => {
-      if (busy.current || disabled) return; busy.current = true; setUploading(true); setError(null); const abort = new AbortController(); controller.current = abort;
-      void pickAndUploadPostImage(owner, media.filter(m => m.type === "IMAGE").length, abort.signal).then(image => { if (image && owner === questionBankScope()) { setMedia(values => [...values, image]); changed(); } })
-        .catch(e => { if (owner === questionBankScope()) setError(socialError(e)); }).finally(() => { busy.current = false; setUploading(false); });
-    }} />
-    <Feedback tone="error" message={error || (mutation.error ? socialError(mutation.error) : null)} />
+    <PostAudience value={visibility} disabled={disabled} onChange={value => { if (current() && !disabled) { setVisibility(value); changed(); } }} />
+    <AppTextInput label="Nội dung bài viết" placeholder="Chia sẻ câu hỏi hoặc bài viết…" style={{ minHeight: 150 }} multiline value={content} editable={!disabled} onChangeText={text => { if (current() && !disabled) { setContent(text); changed(); } }} />
+    <Text accessibilityLiveRegion="polite" style={{ color: countWords(content) > SOCIAL_WORD_LIMIT ? c.danger : c.textMuted, textAlign: "right", fontSize: 12 }}>{countWords(content)}/{SOCIAL_WORD_LIMIT} từ</Text>
+    {!!media.length && <ComposerAttachments media={media} disabled={disabled} onRemove={index => { if (current() && !disabled) { setMedia(values => values.filter((_, i) => i !== index)); changed(); } }} />}
+    <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" accessibilityState={{ disabled: !canAddImage, busy: uploading }} disabled={!canAddImage}
+      style={{ minHeight: imageCount ? 76 : 150, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: c.primary, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", gap: 8, overflow: "hidden", opacity: canAddImage ? 1 : 0.55 }} onPress={chooseSource}>
+      <View pointerEvents="none" style={{ position: "absolute", bottom: -14, left: -16 }}><LeafSprig /></View>
+      <View pointerEvents="none" style={{ position: "absolute", top: 6, right: -18 }}><LeafSprig /></View>
+      {uploading ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={imageCount ? 24 : 32} color={c.primaryDark} />}
+      <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Thêm ảnh"}</Text>
+      {!imageCount && <Text style={{ color: c.textMuted, fontSize: 12 }}>Chọn nhiều ảnh hoặc chụp ảnh · Tối đa 4 ảnh</Text>}
+    </Pressable>
+    <Feedback tone="error" message={error || mutationError} />
     {mutation.isSuccess && <Feedback tone="success" message="Server đã xác nhận lưu bài viết. Mở bảng tin để kiểm tra; không gửi lại." />}
-    <AppButton title={id == null ? "Đăng bài" : "Lưu bài viết"} loading={mutation.isPending} disabled={disabled} onPress={() => {
-      if (disabled || submitting.current || owner !== questionBankScope()) return;
+    <AppButton icon="eye" title="Xem trước bài viết" disabled={disabled} onPress={() => {
+      if (!current() || disabled || busy.current || submitting.current) return;
       const parsed = postWriteSchema.safeParse({ content, visibility, media_urls: media });
       if (!parsed.success) { setError(socialError(parsed.error)); return; }
-      submitting.current = true;
-      mutation.mutate({ owner, action: id == null ? { kind: "createPost", body: { content, visibility, media_urls: media } } : { kind: "updatePost", postId: id, body: { content, visibility, media_urls: media } } }, {
-        onSuccess: result => {
-          if (owner !== questionBankScope()) return; setDirty(false); setLeaving(true);
-          const postId = id ?? (result.kind === "createPost" ? result.data.post_id : undefined);
-          if (postId != null) router.replace({ pathname: "/social/post", params: { postId: String(postId) } });
-        },
-        onSettled: () => { submitting.current = false; },
-      });
+      Keyboard.dismiss(); setError(null); reviewed.current = parsed.data; setPreview(parsed.data);
     }} />
-    <Text style={{ color: c.textMuted, fontSize: 12 }}>Bài mới là SOCIAL_POST. Ảnh phải upload và verify hoàn tất trước khi đăng. Video bài giảng không nằm trong form tạo này.</Text>
     <AppButton title="Về bảng tin" variant="ghost" onPress={() => router.replace("/(tabs)")} />
+    {preview && <SocialSheet title="Xem trước bài viết" busy={mutation.isPending || submitting.current} onClose={() => { if (!submitting.current && !mutation.isPending) closePreview(); }}>
+      <View style={{ flex: 1 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+          <Text style={{ fontSize: 13, color: c.textMuted }}>{postAudiences.find(option => option.value === preview.visibility)?.label}</Text>
+          <PostBody preview collapse={false} post={{ ...post, ...preview, author: post?.author ?? { user_id: viewer.userId, full_name: viewer.fullName, avatar_url: viewer.avatarUrl } }} />
+          <Feedback tone="error" message={error || mutationError} />
+        </ScrollView>
+        <View style={{ padding: 16, gap: 8, borderTopWidth: 0.5, borderTopColor: c.divider }}>
+          <AppButton icon="send" title={id == null ? "Đăng bài" : "Lưu bài viết"} loading={mutation.isPending} disabled={disabled} onPress={submit} />
+          <AppButton icon="edit" title="Tiếp tục chỉnh sửa" variant="ghost" disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
+        </View>
+      </View>
+    </SocialSheet>}
   </ScreenContainer>;
 }

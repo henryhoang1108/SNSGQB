@@ -13,6 +13,7 @@ import { questionBankScope } from "./selection.store";
 import { mayManageSubmission } from "./submissions.model";
 import { useSubmissionEdit } from "./submissions.edit.store";
 import { useManageSubmission, useMySubmission } from "./submissions.queries";
+import { ProposalHeading } from "./ProposalHeading";
 
 export default function SubmissionEditScreen() {
   const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
@@ -25,6 +26,7 @@ export default function SubmissionEditScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [allowLeave, setAllowLeave] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const draft = state.owner === owner && state.id === id ? state.draft : null;
   useEffect(() => {
     if (!owner || owner !== questionBankScope() || id == null || !query.data || !mayManageSubmission(query.data)) return;
@@ -47,7 +49,7 @@ export default function SubmissionEditScreen() {
     setErrors({}); setChecked(true); return true;
   };
   const save = () => {
-    if (!draft || !owner || !id || DEMO_MODE || mutation.isPending || !mayManageSubmission(query.data) || !check()) return;
+    if (!draft || !owner || !id || DEMO_MODE || mutation.isPending || mediaBusy || !mayManageSubmission(query.data) || !check()) return;
     const revision = state.revision;
     mutation.mutate({ owner, id, draft }, { onSuccess: () => {
       if (owner !== questionBankScope()) return;
@@ -57,16 +59,17 @@ export default function SubmissionEditScreen() {
     } });
   };
   return <ScreenContainer><DemoNotice />
+    <ProposalHeading title="Chỉnh sửa phiên" description="Cập nhật thông tin và câu hỏi trước khi được xét duyệt." />
     {id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
       {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
       {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Phiên không còn PENDING; không thể lưu thay đổi. Bản chỉnh sửa được giữ để bạn đối chiếu." />}
       {prefillError && <Feedback tone="error" message={prefillError} />}
       {draft && <>
-        <Feedback tone="info" message="Đang chỉnh sửa phiên đã gửi. ID và ảnh hiện có được giữ nguyên. DTO chi tiết không trả source_url nên cập nhật không gửi trường này." />
-        <ProposalEditor draft={draft} disabled={mutation.isPending} errors={errors} edit={edit} showSource={false} />
-        <AppButton title="Kiểm tra thay đổi" disabled={mutation.isPending} onPress={check} />
+        <Feedback tone="info" message="Chỉ phiên chờ duyệt mới có thể chỉnh sửa. Ảnh hiện có được giữ lại." />
+        <ProposalEditor draft={draft} disabled={mutation.isPending} errors={errors} edit={edit} showSource={false} onMediaBusyChange={value => { setMediaBusy(value); setChecked(false); }} />
+        <AppButton icon="check" title="Kiểm tra thay đổi" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />
         {checked && <Feedback tone="info" message="Dữ liệu hợp lệ. Đọc lại nội dung trước khi lưu." />}
-        <AppButton title="Lưu thay đổi" loading={mutation.isPending} disabled={DEMO_MODE || !state.dirty || !checked || mutation.isPending || query.isFetching || !!query.error || !mayManageSubmission(query.data)} onPress={save} />
+        <AppButton icon="check" title="Lưu thay đổi" loading={mutation.isPending} disabled={DEMO_MODE || !state.dirty || !checked || mutation.isPending || mediaBusy || query.isFetching || !!query.error || !mayManageSubmission(query.data)} onPress={save} />
       </>}
       <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? submissionMutationError(mutation.error) : null} />
       {state.owner === owner && state.draft && <AppButton title="Bỏ bản chỉnh sửa" variant="danger" disabled={mutation.isPending} onPress={() => Alert.alert("Bỏ thay đổi?", "Không ảnh hưởng nháp tạo mới ở Core 02.", [{ text: "Hủy", style: "cancel" }, { text: "Bỏ thay đổi", style: "destructive", onPress: () => { state.clear(); setAllowLeave(true); router.back(); } }])} />}

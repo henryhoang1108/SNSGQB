@@ -20,26 +20,32 @@ export function useProfileImage() {
   const busy = useRef(false);
   useEffect(() => () => { controller.current?.abort(); }, [version]);
   return useMutation({
+    retry: false,
     mutationFn: async (purpose: "AVATAR" | "COVER") => {
       if (busy.current) throw new Error("Một ảnh đang được xử lý. Vui lòng chờ.");
       busy.current = true;
       const abort = new AbortController();
       controller.current = abort;
+      const assertActive = () => {
+        if (abort.signal.aborted || version !== getAuthSessionVersion()) throw new Error("Thao tác đã bị hủy do phiên đăng nhập thay đổi.");
+      };
       try {
+        assertActive();
         assertOnline();
         // System photo picker only. No broad media-library, camera or microphone permission request.
         const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true,
           aspect: purpose === "AVATAR" ? [1, 1] : [16, 7], quality: 0.85, exif: false, base64: false });
+        assertActive();
         if (picked.canceled) return null;
         const asset = picked.assets[0];
         if (!asset) throw new Error("Không đọc được ảnh đã chọn.");
         validatePickedImage(asset);
-        if (abort.signal.aborted || version !== getAuthSessionVersion()) throw new Error("Thao tác đã bị hủy do phiên đăng nhập thay đổi.");
         let blob: Blob;
         try {
           const local = await fetch(asset.uri, { signal: abort.signal });
           blob = await local.blob();
         } catch { throw new Error("Không đọc được ảnh trên thiết bị. Vui lòng chọn lại ảnh."); }
+        assertActive();
         const contentType = (blob.type.startsWith("image/") ? blob.type : asset.mimeType ?? "").toLowerCase();
         const extension = formats[contentType];
         if (!extension) throw new Error("Chọn ảnh JPEG, PNG, WebP, HEIC, HEIF hoặc AVIF hợp lệ.");
@@ -47,8 +53,10 @@ export function useProfileImage() {
         const data = blob.type === contentType ? blob : blob.slice(0, blob.size, contentType);
         const urls = await uploadMedia([{ data, content_type: contentType, file_name: `${purpose.toLowerCase()}.${extension}`, purpose }], { signal: abort.signal, verify: true });
         const url = urls[0];
-        if (!url || version !== getAuthSessionVersion()) throw new Error("Không thể cập nhật ảnh do phiên đăng nhập thay đổi.");
+        assertActive();
+        if (!url) throw new Error("Không nhận được đường dẫn ảnh đã tải lên. Vui lòng thử lại.");
         const profile = await updateMyProfile(purpose === "AVATAR" ? { avatar_url: url } : { cover_url: url }, abort.signal);
+        assertActive();
         acceptProfile(profile, version);
         return profile;
       } catch (error) {

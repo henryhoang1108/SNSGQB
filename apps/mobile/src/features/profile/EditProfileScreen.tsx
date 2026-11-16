@@ -36,8 +36,7 @@ function EditForm({ profile }: { profile: Profile }) {
     finally { saving.current = false; }
   }
   return <>
-    <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>Một chút về bạn</Text>
-    <Text style={{ ...typography.body, color: c.textMuted }}>Cập nhật thông tin để cộng đồng học tập hiểu bạn hơn.</Text>
+    <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>Chỉnh sửa hồ sơ</Text>
     <AppCard>
       <AppTextInput label="Họ và tên" value={values.full_name} editable={!update.isPending} maxLength={100} error={errors.full_name} onChangeText={v => change("full_name", v)} />
       <AppTextInput label="Giới thiệu" value={values.bio} editable={!update.isPending} multiline maxLength={500} error={errors.bio}
@@ -56,7 +55,7 @@ function EditForm({ profile }: { profile: Profile }) {
     </AppCard>
     <Feedback message={update.error ? errorMessage(update.error) : null} tone="error" />
     <Feedback message={saved ? "Đã lưu hồ sơ của bạn." : null} />
-    <AppButton title="Lưu thay đổi" loading={update.isPending} onPress={() => void submit()} />
+    <AppButton icon="check" title="Lưu thay đổi" loading={update.isPending} onPress={() => void submit()} />
     <AppButton title={saved ? "Về hồ sơ" : "Quay lại"} disabled={update.isPending} variant="ghost" onPress={() => router.back()} />
   </>;
 }

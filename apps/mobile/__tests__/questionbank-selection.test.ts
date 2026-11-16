@@ -76,7 +76,7 @@ test("does not retry unauthorized, forbidden, invalid response or offline errors
   expect(retryCatalog(1, new Error("Network failed"))).toBe(false);
 });
 test("permission and session errors have actionable user messages", () => {
-  expect(catalogErrorMessage(new ApiError("401", "Denied", 401))).toContain("đăng nhập lại");
+  expect(catalogErrorMessage(new ApiError("401", "Denied", 401))).toContain("phiên được cấp hợp lệ");
   expect(catalogErrorMessage(new ApiError("403", "Denied", 403))).toContain("không có quyền");
   expect(catalogErrorMessage(new ApiError("TIMEOUT", "Yêu cầu quá thời gian chờ", 0))).toContain("quá thời gian chờ");
 });

@@ -40,7 +40,7 @@ export async function submitProposal(owner: string, input: Proposal, revision: n
 export function proposalError(error: unknown) {
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả gửi chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Bản nháp được giữ; không gửi lại ngay để tránh trùng phiên. Hãy kiểm tra với người quản lý.";
-    if (error.status === 401) return "Phiên hết hạn. Đăng nhập lại trước khi gửi; yêu cầu chưa được tự động gửi lại.";
+    if (error.status === 401) return "Cần phiên backend hợp lệ trước khi gửi; yêu cầu chưa được tự động gửi lại.";
     if (error.status === 409) return `Có xung đột dữ liệu. Không gửi lại ngay. ${error.message}`;
   }
   return error instanceof Error ? error.message : "Không gửi được đề xuất. Bản nháp được giữ lại.";

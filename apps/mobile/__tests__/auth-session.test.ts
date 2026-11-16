@@ -7,6 +7,7 @@ jest.mock("@/api/query-client", () => ({ queryClient: { clear: jest.fn(), setQue
 
 import * as SecureStore from "expo-secure-store";
 import { api } from "@/api/client";
+import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy";
 import { queryClient } from "@/api/query-client";
 import { assertOnline } from "@/store/network.store";
 import { invalidateSession, refreshSession, useAuthStore } from "@/store/auth.store";
@@ -33,6 +34,22 @@ beforeEach(async () => {
   fetchMock = jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected test request"));
 });
 afterEach(() => { fetchMock.mockRestore(); jest.useRealTimers(); });
+test.each(["0000", "1000", "SUCCESS"])("login accepts explicit success envelope %s and still validates the real profile", async code => {
+  const success = (data: unknown) => ({ status: 200, ok: true, text: async () => JSON.stringify({ code, message: "SUCCESS", data }) } as Response);
+  fetchMock.mockResolvedValueOnce(success(tokens)).mockResolvedValueOnce(success(profile));
+  await useAuthStore.getState().login("student@example.org", "test-password");
+  expect(useAuthStore.getState().user?.userId).toBe(profile.user_id);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+test("SUCCESS message cannot override an unknown application error code", async () => {
+  fetchMock.mockResolvedValue({ status: 200, ok: true, text: async () => JSON.stringify({ code: "OTHER_ERROR", message: "SUCCESS", data: tokens }) } as Response);
+  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ code: "OTHER_ERROR", message: expect.stringContaining("OTHER_ERROR") });
+});
+test.each([400, 401, 403, 500])("HTTP %i remains an error even with a success envelope code", async status => {
+  fetchMock.mockResolvedValue({ status, ok: false, text: async () => JSON.stringify({ code: "1000", message: "SUCCESS", data: tokens }) } as Response);
+  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ status });
+  expect(useAuthStore.getState().user).toBeNull();
+});
 async function login() {
   fetchMock.mockResolvedValueOnce(reply(tokens)).mockResolvedValueOnce(reply(profile));
   await useAuthStore.getState().login("student@example.org", "test-password");
@@ -126,6 +143,7 @@ test("an onboarding token never becomes an authenticated app session", async () 
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 test("timeout also covers a response body that never finishes", async () => {
+  useAuthStore.setState({ accessToken: tokens.access_token });
   jest.useFakeTimers();
   fetchMock.mockImplementation(async (_input, init) => ({ status: 200, ok: true,
     text: () => new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true })) } as Response));
@@ -133,4 +151,51 @@ test("timeout also covers a response body that never finishes", async () => {
   const assertion = expect(pending).rejects.toThrow("quá thời gian chờ");
   await jest.advanceTimersByTimeAsync(30_000);
   await assertion;
+});
+
+test.each(["/subjects", "/search", "/users/me", "/activity-feeds", "/notifications", "/conversations"])("guest never sends protected request %s or attempts refresh", async path => {
+  await expect(api.get(path)).rejects.toMatchObject({ code: "AUTH_REQUIRED", status: 401 });
+  expect(fetchMock).not.toHaveBeenCalled(); expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().user).toBeNull();
+});
+test("skipAuth cannot bypass the JWT requirement on a protected operation", async () => {
+  await expect(api.post("/posts", { content: "test only" }, { skipAuth: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+test.each(["/auth/login", "/auth/refresh"])("public operation %s works with no token and no Authorization header", async path => {
+  fetchMock.mockResolvedValue(reply({}));
+  await api.post(path, {});
+  expect(fetchMock).toHaveBeenCalledTimes(1); expect((fetchMock.mock.calls[0]![1]!.headers as Record<string, string>).Authorization).toBeUndefined();
+});
+test("public auth failure does not trigger refresh or destroy a session", async () => {
+  useAuthStore.setState({ accessToken: tokens.access_token }); fetchMock.mockResolvedValue(reply(null, 401));
+  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ status: 401 });
+  expect(fetchMock).toHaveBeenCalledTimes(1); expect(useAuthStore.getState().accessToken).toBe(tokens.access_token);
+  expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+});
+// Synthetic expiry payloads are unit-test fixtures only; never used as backend credentials.
+const expiredFixture = `fixture.${btoa(JSON.stringify({ exp: 1 }))}.fixture`;
+test("known-expired access token is refreshed before any protected GET is sent", async () => {
+  useAuthStore.setState({ accessToken: expiredFixture });
+  fetchMock.mockResolvedValueOnce(reply(renewed)).mockResolvedValueOnce(reply(profile));
+  await api.get("/users/me");
+  expect(String(fetchMock.mock.calls[0]![0])).toContain("/auth/refresh");
+  expect(String(fetchMock.mock.calls[1]![0])).toContain("/users/me");
+  expect((fetchMock.mock.calls[1]![1]!.headers as Record<string, string>).Authorization).toBe(`Bearer ${renewed.access_token}`);
+});
+test("expired mutation is not sent or replayed", async () => {
+  useAuthStore.setState({ accessToken: expiredFixture });
+  await expect(api.post("/posts", {}, { skipRefresh: true })).rejects.toMatchObject({ code: "SESSION_EXPIRED" });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+test("guest startup without stored refresh token makes no API requests and invents no user", async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ user: null, accessToken: null, hydrated: true, restoring: false });
+  expect(fetchMock).not.toHaveBeenCalled(); expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+test("policy follows operation-level public security and expiry never invents roles", () => {
+  expect(isPublicApi("/auth/login", "POST")).toBe(true); expect(isPublicApi("/auth/login", "GET")).toBe(false);
+  expect(isPublicApi("/subjects")).toBe(false); expect(isPublicApi("/search")).toBe(false);
+  expect(isKnownExpiredToken(expiredFixture)).toBe(true); expect(isKnownExpiredToken(null)).toBe(false);
 });

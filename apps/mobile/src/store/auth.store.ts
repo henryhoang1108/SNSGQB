@@ -8,6 +8,7 @@ import { api, ApiError, configureAuth } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { getDeviceMetadata, getFid } from "@/features/auth/device";
 import { DEMO_MODE, demoUser } from "@/demo";
+import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { profileSchema } from "@/features/profile/model";
 import type { Profile } from "@/features/profile/model";
 
@@ -90,11 +91,12 @@ export async function syncDeviceFid(): Promise<void> {
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: DEMO_MODE ? demoUser : null, accessToken: null, hydrated: DEMO_MODE, restoring: false, restoreError: null, signingIn: false,
   hydrate: async () => {
-    if (get().restoring || get().user) return;
+    if (get().restoring || (get().user && get().accessToken && !isKnownExpiredToken(get().accessToken))) return;
     const version = sessionVersion;
     set({ restoring: true, restoreError: null });
     try {
-      const token = get().accessToken ?? await refreshSession();
+      const existing = get().accessToken;
+      const token = existing && !isKnownExpiredToken(existing) ? existing : await refreshSession();
       if (!token || version !== sessionVersion) return;
       const user = await loadProfile();
       if (version === sessionVersion) set({ user });

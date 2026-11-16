@@ -1,1 +1,1 @@
-export { ProtectedLayout as default } from "@/components/Access";
+export { Slot as default } from "expo-router";

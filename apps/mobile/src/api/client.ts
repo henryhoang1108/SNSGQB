@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import { assertOnline } from "@/store/network.store";
 import { DEMO_MODE } from "@/demo";
+import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy";
 
 /**
  * Client HTTP cho toàn bộ API.
@@ -49,7 +50,7 @@ type UnauthorizedHandler = () => void;
 
 let getAccessToken: TokenProvider = () => null;
 let refreshAccessToken: RefreshHandler = async () => null;
-let onUnauthorized: UnauthorizedHandler = () => {};
+let onUnauthorized: UnauthorizedHandler = () => { };
 let getSessionVersion = () => 0;
 
 export function configureAuth(deps: {
@@ -166,14 +167,23 @@ async function parse<T>(response: TransportResponse): Promise<T> {
     // Response lỗi vẫn bọc envelope — ưu tiên message tiếng Việt từ body.
     throw new ApiError(
       envelope?.code ?? String(response.status),
-      envelope?.message ?? `HTTP ${response.status}`,
+      envelope?.message.trim().toUpperCase() === "SUCCESS"
+        ? `Backend từ chối yêu cầu (HTTP ${response.status}), dù thông báo trả về là SUCCESS.`
+        : envelope?.message ?? `HTTP ${response.status}`,
       response.status,
     );
   }
 
   if (!envelope) throw new ApiError("9999", "Phản hồi không hợp lệ", response.status);
-  if (!isSuccessCode(envelope.code)) {
-    throw new ApiError(envelope.code, envelope.message, response.status);
+  // Explicit compatibility aliases across deployments. Never infer success from
+  // message text alone; non-2xx responses above always remain errors. Feature
+  // schemas still validate the unwrapped data, including auth/onboarding fields.
+  if (!["0000", "1000", "SUCCESS"].includes(envelope.code)) {
+    const codeLabel = /^[A-Z0-9_]{1,32}$/i.test(envelope.code) ? envelope.code : "không xác định";
+    const message = envelope.message.trim().toUpperCase() === "SUCCESS"
+      ? `Backend trả mã chưa được hỗ trợ: ${codeLabel} (HTTP ${response.status}).`
+      : envelope.message;
+    throw new ApiError(envelope.code, message, response.status);
   }
   return envelope.data;
 }
@@ -194,10 +204,24 @@ function refreshOnce(): Promise<string | null> {
 
 /** Gọi API và unwrap envelope; tự refresh token một lần khi 401. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const publicApi = isPublicApi(path, options.method ?? "GET");
+  if (publicApi) options = { ...options, skipAuth: true, skipRefresh: true };
+  if (!DEMO_MODE && !publicApi && (!getAccessToken() || options.skipAuth)) {
+    throw new ApiError("AUTH_REQUIRED", "Chức năng này cần JWT hợp lệ từ backend. Bạn vẫn có thể tiếp tục khám phá ứng dụng.", 401);
+  }
   const version = getSessionVersion();
   const originalToken = getAccessToken();
   function assertSession() {
     if (!options.skipAuth && version !== getSessionVersion()) throw new Error("Phiên đăng nhập đã thay đổi.");
+  }
+  if (!publicApi && isKnownExpiredToken(originalToken)) {
+    if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Hãy khôi phục phiên trước khi thực hiện thao tác.", 401);
+    const renewed = await refreshOnce();
+    assertSession();
+    if (!renewed || isKnownExpiredToken(renewed)) {
+      onUnauthorized();
+      throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Cần được cấp lại phiên để dùng chức năng này.", 401);
+    }
   }
   let response = await rawRequest(path, options);
   assertSession();

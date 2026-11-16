@@ -16,15 +16,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.android,
       package: "vn.hust.sqb",
       ...(hasAndroid ? { googleServicesFile: androidFile } : {}),
+      ...(hasAndroid ? { permissions: [...new Set([...(config.android?.permissions ?? []), "android.permission.POST_NOTIFICATIONS"])] } : {}),
     },
     ios: {
       ...config.ios,
       bundleIdentifier: "vn.hust.sqb",
       ...(hasIos ? { googleServicesFile: iosFile } : {}),
+      ...(hasIos ? { entitlements: { ...config.ios?.entitlements, "aps-environment": process.env.APNS_ENVIRONMENT === "production" ? "production" : config.ios?.entitlements?.["aps-environment"] ?? "development" }, infoPlist: { ...config.ios?.infoPlist, UIBackgroundModes: [...new Set([...(config.ios?.infoPlist?.UIBackgroundModes as string[] ?? []), "remote-notification"])] } } : {}),
     },
     plugins: [
       ...(config.plugins ?? []),
-      ...((hasAndroid || hasIos) ? ["@react-native-firebase/app"] : []),
+      ...((hasAndroid || hasIos) ? ["@react-native-firebase/app", "@react-native-firebase/messaging"] : []),
     ],
     extra: {
       ...config.extra,

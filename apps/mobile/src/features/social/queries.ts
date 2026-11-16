@@ -1,13 +1,17 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { DEMO_MODE } from "@/demo";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
-import { getComments, getPost, getSocialFeed, writeSocial, type SocialAction } from "./service";
-import { nextCursor } from "./model";
-export const socialKeys = { feed: (owner: string | null) => ["social", owner, "feed"] as const,
+import { getComments, getPost, getPostCollection, getSocialFeed, writeSocial, type PostCollection, type SocialAction } from "./service";
+import { nextCursor, type PostPage } from "./model";
+import { useNetworkStore } from "@/store/network.store";
+import { useIsFocused } from "expo-router";
+export const socialKeys = { collections: (owner: string | null) => ["social", owner, "collections"] as const,
+  collection: (owner: string | null, collection: PostCollection) => ["social", owner, "collections", collection] as const,
+  feed: (owner: string | null) => ["social", owner, "feed"] as const,
   post: (owner: string | null, id: number | null) => ["social", owner, "post", id] as const,
   comments: (owner: string | null, id: number | null, parent?: number) => ["social", owner, "comments", id, parent ?? null] as const };
 export function useSocialOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
@@ -22,6 +26,12 @@ export function usePost(id: number | null) {
   return useQuery({ queryKey: socialKeys.post(owner, id), enabled: !!owner && id != null && !DEMO_MODE,
     queryFn: ({ signal }) => getPost(owner!, id!, signal), retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
+export function usePostCollection(collection: PostCollection, enabled = true) {
+  const owner = useSocialOwner(); const focused = useIsFocused(); const online = useNetworkStore(state => state.online);
+  return useInfiniteQuery({ queryKey: socialKeys.collection(owner, collection), enabled: !!owner && enabled && focused && online !== false && !DEMO_MODE,
+    initialPageParam: undefined as number | undefined, queryFn: ({ pageParam, signal }) => getPostCollection(owner!, collection, pageParam, signal),
+    getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors), retry: retryCatalog, staleTime: 0, networkMode: "always" });
+}
 export function useComments(postId: number | null, parent?: number) {
   const owner = useSocialOwner();
   return useInfiniteQuery({ queryKey: socialKeys.comments(owner, postId, parent), enabled: !!owner && postId != null && !DEMO_MODE,
@@ -31,7 +41,9 @@ export function useComments(postId: number | null, parent?: number) {
 export async function invalidateSocial(owner: string, postId?: number, deleted = false) {
   if (owner !== questionBankScope()) return;
   if (postId != null && deleted) queryClient.removeQueries({ queryKey: socialKeys.post(owner, postId), exact: true });
-  await Promise.all([queryClient.invalidateQueries({ queryKey: socialKeys.feed(owner) }),
+  if (deleted && postId != null) queryClient.setQueriesData<InfiniteData<PostPage>>(
+    { queryKey: socialKeys.collections(owner) }, data => data ? { ...data, pages: data.pages.map(page => ({ ...page, items: page.items?.filter(post => post.post_id !== postId) })) } : data);
+  await Promise.all([queryClient.invalidateQueries({ queryKey: socialKeys.feed(owner) }), queryClient.invalidateQueries({ queryKey: socialKeys.collections(owner) }),
     ...(postId == null ? [] : [queryClient.invalidateQueries({ queryKey: ["social", owner, "comments", postId] }),
       ...(!deleted ? [queryClient.invalidateQueries({ queryKey: socialKeys.post(owner, postId), exact: true })] : [])])]);
 }

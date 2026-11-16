@@ -1,5 +1,3 @@
-import { PlaceholderScreen } from "@/components/PlaceholderScreen";
-
-export default function GameScreen() {
-  return <PlaceholderScreen title="Minigame và xếp hạng" />;
-}
+import { Redirect } from "expo-router";
+// Retain a safe destination for old links; no unfinished game in navigation.
+export default function LegacyGameScreen() { return <Redirect href="/(tabs)/questions" />; }

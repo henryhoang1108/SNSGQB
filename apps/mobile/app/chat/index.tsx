@@ -1,5 +1,1 @@
-import { PlaceholderScreen } from "@/components/PlaceholderScreen";
-
-export default function ChatScreen() {
-  return <PlaceholderScreen title="Tin nhắn" />;
-}
+export { default } from "@/features/chat/ConversationsScreen";
