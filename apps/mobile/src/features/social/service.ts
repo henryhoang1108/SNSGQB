@@ -1,13 +1,11 @@
 import { z } from "zod";
 import { api, ApiError, request } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { canWriteLecturerNote, commentPageSchema, commentSchema, commentWriteSchema, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, postWriteSchema, reactionResponseSchema, reactionType, type Comment, type PostWrite } from "./model";
+import { canWriteLecturerNote, commentSort, commentTargetType, matchesCommentTarget, isUnavailableComment, type Comment, type CommentSort, type CommentTarget, commentPageSchema, commentSchema, commentWriteSchema, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, postWriteSchema, reactionResponseSchema, reactionRequestSchema, type ReactionTarget, type ReactionType, nextCursor, type PostWrite } from "./model";
 import { assertNotBlocked } from "@/features/relationships/service";
 export function assertSocialOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
-  if (DEMO_MODE) throw new Error("Social Feed chỉ dùng Live Mode. Tắt Demo và đăng nhập tài khoản backend.");
 }
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID không hợp lệ."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi mạng xã hội không hợp lệ.", 200); return result.data; }
@@ -37,26 +35,72 @@ export async function getPostCollection(owner: string, collection: PostCollectio
   }
   return data;
 }
-export async function getComments(owner: string, postId: number, parentId?: number, after?: number, signal?: AbortSignal) {
-  assertSocialOwner(owner); validId(postId); if (parentId != null) validId(parentId);
-  const raw = await api.get<unknown>("/comments", { ...(parentId == null ? { target_type: "POST", target_id: postId } : { parent_comment_id: parentId }), sort: "oldest", limit: 20, ...(after == null ? {} : { after }) }, { signal });
-  assertSocialOwner(owner); return parse(commentPageSchema, raw);
+function assertCommentTarget(target: CommentTarget) {
+  commentTargetType.parse(target.type);
+  validId(target.id);
+}
+export async function getComments(owner: string, target: CommentTarget, parentId?: number, after?: number, signal?: AbortSignal, sort: CommentSort = "newest", verifiedParent?: Comment) {
+  assertSocialOwner(owner); assertCommentTarget(target);
+  if (parentId != null) validId(parentId);
+  if (after != null) validId(after);
+  const raw = await api.get<unknown>("/comments", {
+    ...(parentId == null ? { target_type: target.type, target_id: target.id } : { parent_comment_id: parentId }),
+    sort: commentSort.parse(sort), limit: 20, ...(after == null ? {} : { after }),
+  }, { signal });
+  assertSocialOwner(owner);
+  const page = parse(commentPageSchema, raw);
+  function scopedRows(rows: Comment[], parent?: number, scoped = false): Comment[] {
+    return rows.flatMap(row => {
+      if ((row.target_type != null && row.target_type !== target.type) ||
+          (row.target_id != null && row.target_id !== target.id) ||
+          (row.parent_comment_id != null && row.parent_comment_id !== parent)) return [];
+      if (!scoped && !matchesCommentTarget(row, target)) return [];
+      const available = !isUnavailableComment(row);
+      return [{
+        ...row, target_type: target.type, target_id: target.id,
+        content: available ? row.content : null, media_url: available ? row.media_url : null,
+        replies: row.replies ? scopedRows(row.replies, row.comment_id ?? undefined, true) : row.replies,
+      }];
+    });
+  }
+  const scoped = parentId == null || (verifiedParent?.comment_id === parentId && matchesCommentTarget(verifiedParent, target));
+  return { ...page, items: page.items ? scopedRows(page.items, parentId, scoped) : page.items };
+}
+export async function findCommentParent(owner: string, target: CommentTarget, parentId: number, signal?: AbortSignal) {
+  function find(rows: Comment[]): Comment | undefined {
+    for (const row of rows) {
+      if (row.comment_id === parentId) return row;
+      const nested = row.replies && find(row.replies);
+      if (nested) return nested;
+    }
+  }
+  const cursors: number[] = [];
+  let after: number | undefined;
+  do {
+    const page = await getComments(owner, target, undefined, after, signal);
+    const parent = find(page.items ?? []);
+    if (parent) return parent;
+    after = nextCursor(page, after, cursors);
+    if (after != null) cursors.push(after);
+  } while (after != null);
+  return null;
 }
 export type SocialAction = { kind: "createPost"; body: PostWrite } | { kind: "updatePost"; postId: number; body: PostWrite } | { kind: "deletePost"; postId: number }
   | { kind: "lecturerNote"; postId: number; content: string }
-  | { kind: "comment"; postId: number; content: string; parentId?: number; mediaUrl?: string }
-  | { kind: "updateComment"; postId: number; comment: Comment; content: string; mediaUrl?: string }
-  | { kind: "deleteComment"; postId: number; comment: Comment }
-  | { kind: "reaction"; postId: number; reaction: z.infer<typeof reactionType> };
+  | { kind: "comment"; target: CommentTarget; content: string; parent?: Comment; mediaUrl?: string }
+  | { kind: "updateComment"; target: CommentTarget; comment: Comment; content: string; mediaUrl?: string }
+  | { kind: "deleteComment"; target: CommentTarget; comment: Comment }
+  | { kind: "reaction"; target: ReactionTarget; reaction: ReactionType };
 const locks = new Set<string>();
 export async function writeSocial(owner: string, action: SocialAction) {
   assertSocialOwner(owner);
-  const target = action.kind === "createPost" ? "new" : "comment" in action ? `comment:${action.comment.comment_id}` : `post:${action.postId}`;
+  const target = action.kind === "reaction" ? `reaction:${action.target.type}:${action.target.id}` : action.kind === "createPost" ? "new" : "comment" in action ? `comment:${action.comment.comment_id}` : "target" in action ? `comment:${action.target.type}:${action.target.id}` : `post:${action.postId}`;
   const key = `${owner}:${target}`; if (locks.has(key)) throw new Error("Thao tác đang được gửi. Vui lòng chờ."); locks.add(key);
   let sent = false;
   try {
     let path: string; let body: unknown; let method: "POST" | "PUT" | "DELETE" = "POST";
-    if (action.kind !== "createPost") validId(action.postId);
+    if ("target" in action && action.kind !== "reaction") assertCommentTarget(action.target);
+    if ("postId" in action) validId(action.postId);
     if (action.kind === "createPost") { path = "/posts"; body = { ...postWriteSchema.parse(action.body), post_type: "SOCIAL_POST" }; }
     else if (action.kind === "updatePost" || action.kind === "deletePost") {
       const current = await getPost(owner, action.postId); assertSocialOwner(owner);
@@ -69,16 +113,25 @@ export async function writeSocial(owner: string, action: SocialAction) {
       if (!canWriteLecturerNote(current, useAuthStore.getState().user?.role)) throw new ApiError("FORBIDDEN", "Chỉ giảng viên được backend cho phép trên bài vinh danh này mới có thể ghi chú.", 403);
       path = `/posts/${action.postId}/lecturer-notes`; method = "PUT";
     } else if (action.kind === "reaction") {
-      path = "/react"; body = { target_type: "POST", target_id: action.postId, reaction_type: reactionType.parse(action.reaction) };
+      path = "/react"; body = reactionRequestSchema.parse({ target_type: action.target.type, target_id: action.target.id, reaction_type: action.reaction });
     } else if (action.kind === "comment") {
-      if (action.parentId != null) validId(action.parentId);
-      path = "/comments"; body = { ...commentWriteSchema.parse({ content: action.content, media_url: action.mediaUrl }), target_type: "POST", target_id: action.postId, ...(action.parentId == null ? {} : { parent_comment_id: action.parentId }) };
+      const parent = action.parent;
+      if (parent && (!matchesCommentTarget(parent, action.target) || isUnavailableComment(parent) || parent.comment_id == null)) {
+        throw new ApiError("FORBIDDEN", "Không thể trả lời bình luận này trên đối tượng đang mở.", 403);
+      }
+      if (parent?.comment_id != null) validId(parent.comment_id);
+      path = "/comments";
+      body = { ...commentWriteSchema.parse({ content: action.content, media_url: action.mediaUrl }),
+        target_type: action.target.type, target_id: action.target.id, ...(parent?.comment_id == null ? {} : { parent_comment_id: parent.comment_id }) };
     } else {
       const comment = commentSchema.parse(action.comment); if (comment.comment_id == null) throw new Error("Bình luận thiếu ID."); validId(comment.comment_id);
-      if ((comment.target_id != null && comment.target_id !== action.postId) || (comment.target_type != null && comment.target_type !== "POST")) throw new ApiError("FORBIDDEN", "Bình luận không thuộc bài viết đang mở.", 403);
-      if (!isMine(comment.author, useAuthStore.getState().user?.userId) || comment.deleted) throw new ApiError("FORBIDDEN", "Chỉ tác giả được sửa/xóa bình luận còn tồn tại.", 403);
+      if (!matchesCommentTarget(comment, action.target)) throw new ApiError("FORBIDDEN", "Bình luận không thuộc đối tượng đang mở.", 403);
+      if (!isMine(comment.author, useAuthStore.getState().user?.userId) || isUnavailableComment(comment)) throw new ApiError("FORBIDDEN", "Chỉ tác giả được sửa/xóa bình luận còn tồn tại.", 403);
       path = `/comments/${comment.comment_id}`; method = action.kind === "deleteComment" ? "DELETE" : "PUT";
-      if (action.kind === "updateComment") body = commentWriteSchema.parse({ content: action.content, media_url: action.mediaUrl });
+      if (action.kind === "updateComment") {
+        const parsed = commentWriteSchema.parse({ content: action.content, media_url: action.mediaUrl ?? comment.media_url ?? undefined });
+        body = { content: parsed.content, ...(action.mediaUrl === undefined ? {} : { media_url: action.mediaUrl }) };
+      }
     }
     assertSocialOwner(owner); sent = true;
     const raw = await request<unknown>(path, { method, body, skipRefresh: true }); assertSocialOwner(owner);

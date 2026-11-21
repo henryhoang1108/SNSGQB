@@ -1,3 +1,5 @@
+import { isVideoUrl, PostVideo } from "@/features/social/PostVideo";
+import { Image as PrivateImage } from "expo-image";
 import { useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { AppButton, AppCard, Avatar, Feedback } from "@/components/ui";
@@ -17,7 +19,7 @@ export function ConnectionStatus({ owner, compact = false, onReconnect, disabled
     {onReconnect && <AppButton compact iconOnly icon="refresh" title="Kết nối lại tin nhắn" variant="ghost" disabled={disabled || state === "connecting"} onPress={onReconnect} />}
   </View>;
 }
-export function MessageBubble({ message, viewerId, showSender = false, onMenu }: { message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void }) {
+export function MessageBubble({ message, viewerId, showSender = false, onMenu, privateAccess, mediaActive = true }: { message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void; privateAccess?: () => boolean; mediaActive?: boolean }) {
   const { colors: c } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
   const date = formatDateTime(message.created_at);
   return <View style={{ alignItems: own ? "flex-end" : "flex-start", paddingVertical: 3 }}><Pressable disabled={!onMenu} onLongPress={onMenu} delayLongPress={350} accessibilityRole={onMenu ? "button" : undefined}
@@ -30,7 +32,18 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu }:
         <Text numberOfLines={2} style={{ color: c.textMuted, fontSize: 12 }}>{message.reply_to_message.unavailable ? "Tin gốc không còn khả dụng" : `Trả lời ${message.reply_to_message.sender_name ?? ""}: ${message.reply_to_message.content_preview || "Tệp đính kèm"}`}</Text>
       </View>}
       {message.content != null && <Text selectable={!onMenu} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 22 }}>{message.content}</Text>}
-      {message.media_urls?.map((uri, i) => message.message_type === "IMAGE" || message.message_type === "GIF" ? <SocialImage key={i} uri={uri} /> : <MessageFile key={i} uri={uri} />)}
+      {message.media_urls?.map((uri, i) => {
+        if (privateAccess && !privateAccess()) return null;
+        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ width: 220, maxWidth: "100%" }}>
+          <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" />
+        </View> : null;
+        if (message.message_type === "GIF" || (message.message_type === "IMAGE" && privateAccess)) {
+          return isVideoUrl(uri) ? <PrivateImage key={i} source={{ uri }} cachePolicy={privateAccess ? "none" : "memory"}
+            autoplay={message.message_type === "GIF" && mediaActive} contentFit="contain"
+            style={{ minHeight: 140, width: 180, borderRadius: 12 }} accessibilityLabel={message.message_type === "GIF" ? "GIF đính kèm" : "Ảnh đính kèm"} /> : null;
+        }
+        return message.message_type === "IMAGE" ? <SocialImage key={i} uri={uri} /> : <MessageFile key={i} uri={uri} canOpen={privateAccess} />;
+      })}
     </>}
     <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
       {date && <Text accessibilityLabel={date} style={{ color: c.textMuted, fontSize: 10 }}>{date.split(" · ").at(-1)}{message.edited ? " · Đã sửa" : ""}</Text>}
@@ -39,11 +52,12 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu }:
     </View>
   </AppCard></Pressable></View>;
 }
-function MessageFile({ uri }: { uri: string }) {
+function MessageFile({ uri, canOpen }: { uri: string; canOpen?: () => boolean }) {
   const [error, setError] = useState<string | null>(null);
   let name = "Tệp đính kèm"; let valid = false;
   try { const url = new URL(uri); valid = url.protocol === "https:" && !url.username && !url.password; name = decodeURIComponent(url.pathname.split("/").pop() || name); } catch { /* invalid media is never opened */ }
   return <View><AppButton icon="download" title={name} variant="secondary" disabled={!valid} onPress={() => {
+    if (!valid || (canOpen && !canOpen())) return;
     setError(null); void Linking.openURL(uri).catch(() => setError("Không mở được tệp. Vui lòng thử lại."));
   }} /><Feedback tone="error" message={error} /></View>;
 }

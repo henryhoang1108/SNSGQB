@@ -1,9 +1,7 @@
 import { api, ApiError, request } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { z } from "zod";
 import { questionBankScope } from "./selection.store";
 import { mapSubmissionUpdate, mayManageSubmission, submissionDetail, submissionsPage, type EditProposal } from "./submissions.model";
-import { demoSubmissionDetails } from "./submissions.demo";
 
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw);
@@ -15,18 +13,12 @@ export function assertSubmissionScope(owner: string | null) {
 }
 export async function getMySubmissions(owner: string, after?: number, signal?: AbortSignal) {
   assertSubmissionScope(owner);
-  if (DEMO_MODE) return parse(submissionsPage, { contents: after ? [] : demoSubmissionDetails().map(({ questions, ...row }) => ({ ...row, question_counts: questions?.length })), pagination: { has_next: false } });
   const raw = await api.get<unknown>("/sessions/my-submissions", { limit: 10, ...(after == null ? {} : { after }) }, { signal });
   assertSubmissionScope(owner); return parse(submissionsPage, raw);
 }
 export async function getMySubmission(owner: string, id: number, signal?: AbortSignal) {
   assertSubmissionScope(owner);
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Mã phiên không hợp lệ.");
-  if (DEMO_MODE) {
-    const row = demoSubmissionDetails().find(v => v.session_id === id);
-    if (!row) throw new ApiError("404", "Không tìm thấy phiên demo.", 404);
-    return parse(submissionDetail, row);
-  }
   const raw = await api.get<unknown>(`/sessions/my-submissions/${id}`, undefined, { signal });
   assertSubmissionScope(owner);
   const detail = parse(submissionDetail, raw);
@@ -46,7 +38,6 @@ export function submissionMutationError(error: unknown) {
 }
 export async function mutateSubmission(owner: string, id: number, draft?: EditProposal) {
   assertSubmissionScope(owner);
-  if (DEMO_MODE) throw new Error("Demo không chỉnh sửa/xóa trên server. Cần Live Mode.");
   const key = `${owner}:${id}`;
   if (locks.has(key)) throw new Error("Phiên đang được xử lý. Vui lòng chờ.");
   const payload = draft ? mapSubmissionUpdate(draft) : undefined;

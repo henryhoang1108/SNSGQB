@@ -1,19 +1,20 @@
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn() }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
-jest.mock("@/features/auth/device", () => ({ getDeviceMetadata: jest.fn(async () => ({ device_id: "test-device", platform: "IOS" })), getFid: jest.fn() }));
+jest.mock("@/features/auth/device", () => ({ getDeviceMetadata: jest.fn(async () => ({ device_id: "test-device", platform: "IOS" })), getFid: jest.fn(), getDeviceId: jest.fn(async () => "test-device"), isDeviceFidEnabled: jest.fn(async () => true), setDeviceFidEnabled: jest.fn() }));
 jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn() }));
 jest.mock("@/api/query-client", () => ({ queryClient: { clear: jest.fn(), setQueryData: jest.fn() } }));
 
 import * as SecureStore from "expo-secure-store";
-import { api } from "@/api/client";
+import { api, captureHiddenVaultLock } from "@/api/client";
 import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy";
 import { queryClient } from "@/api/query-client";
 import { assertOnline } from "@/store/network.store";
-import { invalidateSession, refreshSession, useAuthStore } from "@/store/auth.store";
+import { changeDevice, getDevices } from "@/features/auth/device-management";
+import { getFid, isDeviceFidEnabled, setDeviceFidEnabled } from "@/features/auth/device";
+import { enableDeviceFid, finishOnboarding, invalidateSession, refreshSession, syncDeviceFid, unregisterDeviceFid, useAuthStore } from "@/store/auth.store";
 
 // Deliberately non-JWT fixtures; no credentials are used against a server.
-const tokens = { access_token: "test-access-a", refresh_token: "test-refresh-a", role: "STUDENT" };
+const tokens = { access_token: "test-access-a", refresh_token: "test-refresh-a", role: "STUDENT", user_id: 12, username: "an", token_type: "ACCESS", account_state: "ACTIVE" };
 const renewed = { access_token: "test-access-b", refresh_token: "test-refresh-b" };
 const profile = { user_id: 12, role: "STUDENT", full_name: "An", email: "student@example.org" };
 function reply(data: unknown, status = 200) {
@@ -43,11 +44,11 @@ test.each(["0000", "1000", "SUCCESS"])("login accepts explicit success envelope 
 });
 test("SUCCESS message cannot override an unknown application error code", async () => {
   fetchMock.mockResolvedValue({ status: 200, ok: true, text: async () => JSON.stringify({ code: "OTHER_ERROR", message: "SUCCESS", data: tokens }) } as Response);
-  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ code: "OTHER_ERROR", message: expect.stringContaining("OTHER_ERROR") });
+  await expect(api.post("/auth/native/login", {})).rejects.toMatchObject({ code: "OTHER_ERROR", message: expect.stringContaining("OTHER_ERROR") });
 });
 test.each([400, 401, 403, 500])("HTTP %i remains an error even with a success envelope code", async status => {
   fetchMock.mockResolvedValue({ status, ok: false, text: async () => JSON.stringify({ code: "1000", message: "SUCCESS", data: tokens }) } as Response);
-  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ status });
+  await expect(api.post("/auth/native/login", {})).rejects.toMatchObject({ status });
   expect(useAuthStore.getState().user).toBeNull();
 });
 async function login() {
@@ -59,7 +60,7 @@ test("login persists only the refresh token and reads the real profile and role"
   expect(useAuthStore.getState().user?.role).toBe("STUDENT");
   expect(useAuthStore.getState().user?.userId).toBe(12);
   expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
-  expect(SecureStore.setItemAsync).toHaveBeenCalledWith("sqb.refresh_token", tokens.refresh_token);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith("sqb.native_refresh_token", tokens.refresh_token);
   expect(useAuthStore.getState().signingIn).toBe(false);
 });
 test("blocks rapid duplicate login requests", async () => {
@@ -83,7 +84,7 @@ test("simultaneous 401 responses share one refresh and retry with the new token"
   let finish!: (r: Response) => void;
   let refreshCount = 0;
   fetchMock.mockImplementation(async (input, init) => {
-    if (String(input).endsWith("/auth/refresh")) {
+    if (String(input).endsWith("/auth/native/refresh")) {
       refreshCount++;
       return new Promise(resolve => { finish = resolve; });
     }
@@ -101,14 +102,14 @@ test("offline logout clears tokens and private query data without a server respo
   await useAuthStore.getState().logout();
   expect(useAuthStore.getState().user).toBeNull();
   expect(useAuthStore.getState().accessToken).toBeNull();
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("sqb.refresh_token");
+  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("sqb.native_refresh_token");
   expect(queryClient.clear).toHaveBeenCalledTimes(1);
   expect(fetchMock).not.toHaveBeenCalled();
 });
 test("a refresh finishing after logout cannot resurrect the session", async () => {
   await login(); fetchMock.mockReset(); jest.mocked(SecureStore.setItemAsync).mockClear();
   let finish!: (r: Response) => void;
-  fetchMock.mockImplementation(async input => String(input).endsWith("/auth/refresh")
+  fetchMock.mockImplementation(async input => String(input).endsWith("/auth/native/refresh")
     ? new Promise(resolve => { finish = resolve; }) : reply(null));
   const refreshing = refreshSession(); await tick();
   await useAuthStore.getState().logout();
@@ -138,7 +139,11 @@ test("malformed refresh data invalidates the unusable session", async () => {
 });
 test("an onboarding token never becomes an authenticated app session", async () => {
   fetchMock.mockResolvedValue(reply({ ...tokens, token_type: "ONBOARDING", account_state: "EMAIL_VERIFICATION_REQUIRED" }));
-  await expect(useAuthStore.getState().login("student@example.org", "test-password")).rejects.toThrow("xác minh email");
+  await useAuthStore.getState().login("student@example.org", "test-password");
+  expect(useAuthStore.getState().onboarding?.state).toBe("EMAIL_VERIFICATION_REQUIRED");
+  expect(useAuthStore.getState().accessToken).toBeNull();
+  await expect(api.get("/users/me")).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(useAuthStore.getState().user).toBeNull();
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
@@ -162,14 +167,14 @@ test("skipAuth cannot bypass the JWT requirement on a protected operation", asyn
   await expect(api.post("/posts", { content: "test only" }, { skipAuth: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
   expect(fetchMock).not.toHaveBeenCalled();
 });
-test.each(["/auth/login", "/auth/refresh"])("public operation %s works with no token and no Authorization header", async path => {
+test.each(["/auth/native/login", "/auth/native/refresh"])("public operation %s works with no token and no Authorization header", async path => {
   fetchMock.mockResolvedValue(reply({}));
   await api.post(path, {});
   expect(fetchMock).toHaveBeenCalledTimes(1); expect((fetchMock.mock.calls[0]![1]!.headers as Record<string, string>).Authorization).toBeUndefined();
 });
 test("public auth failure does not trigger refresh or destroy a session", async () => {
   useAuthStore.setState({ accessToken: tokens.access_token }); fetchMock.mockResolvedValue(reply(null, 401));
-  await expect(api.post("/auth/login", {})).rejects.toMatchObject({ status: 401 });
+  await expect(api.post("/auth/native/login", {})).rejects.toMatchObject({ status: 401 });
   expect(fetchMock).toHaveBeenCalledTimes(1); expect(useAuthStore.getState().accessToken).toBe(tokens.access_token);
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 });
@@ -179,7 +184,7 @@ test("known-expired access token is refreshed before any protected GET is sent",
   useAuthStore.setState({ accessToken: expiredFixture });
   fetchMock.mockResolvedValueOnce(reply(renewed)).mockResolvedValueOnce(reply(profile));
   await api.get("/users/me");
-  expect(String(fetchMock.mock.calls[0]![0])).toContain("/auth/refresh");
+  expect(String(fetchMock.mock.calls[0]![0])).toContain("/auth/native/refresh");
   expect(String(fetchMock.mock.calls[1]![0])).toContain("/users/me");
   expect((fetchMock.mock.calls[1]![1]!.headers as Record<string, string>).Authorization).toBe(`Bearer ${renewed.access_token}`);
 });
@@ -195,7 +200,99 @@ test("guest startup without stored refresh token makes no API requests and inven
   expect(fetchMock).not.toHaveBeenCalled(); expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 test("policy follows operation-level public security and expiry never invents roles", () => {
-  expect(isPublicApi("/auth/login", "POST")).toBe(true); expect(isPublicApi("/auth/login", "GET")).toBe(false);
+  expect(isPublicApi("/auth/native/login", "POST")).toBe(true); expect(isPublicApi("/auth/native/login", "GET")).toBe(false);
   expect(isPublicApi("/subjects")).toBe(false); expect(isPublicApi("/search")).toBe(false);
   expect(isKnownExpiredToken(expiredFixture)).toBe(true); expect(isKnownExpiredToken(null)).toBe(false);
+});
+
+test("native login sends platform and string device ID, while logout uses bearer without a body", async () => {
+  await login();
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(String(url)).toMatch(/\/auth\/native\/login$/);
+  expect(JSON.parse(String(init?.body))).toEqual({
+    email: "student@example.org", password: "test-password", device_id: "test-device", platform: "IOS",
+  });
+  fetchMock.mockResolvedValueOnce(reply(null));
+  await useAuthStore.getState().logout();
+  const [logoutUrl, logoutInit] = fetchMock.mock.calls[2]!;
+  expect(String(logoutUrl)).toMatch(/\/auth\/native\/logout$/);
+  expect(logoutInit).toMatchObject({ method: "POST", headers: { Authorization: "Bearer test-access-a" } });
+  expect(logoutInit?.body).toBeUndefined();
+});
+
+test("onboarding uses a scoped bearer and clears it before re-login", async () => {
+  fetchMock.mockResolvedValueOnce(reply({
+    ...tokens, refresh_token: null, token_type: "ONBOARDING", account_state: "EMAIL_VERIFICATION_REQUIRED",
+  }));
+  await useAuthStore.getState().login("student@example.org", "test-password");
+  await expect(api.post("/posts", {}, { onboarding: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+  fetchMock.mockResolvedValueOnce(reply(null, 409)).mockResolvedValueOnce(reply(null, 400)).mockResolvedValueOnce(reply(null));
+  const options = { onboarding: true };
+  await expect(api.post("/auth/email-verification/request", undefined, options)).rejects.toMatchObject({ status: 409 });
+  expect(fetchMock.mock.calls[1]![1]?.body).toBeUndefined();
+  expect(fetchMock.mock.calls[1]![1]?.headers).toMatchObject({ Authorization: "Bearer test-access-a" });
+  await expect(api.post("/auth/email-verification/confirm", { verify_code: "bad" }, options)).rejects.toMatchObject({ status: 400 });
+  await api.post("/auth/email-verification/confirm", { verify_code: "123456" }, options);
+  await finishOnboarding("Đã xác minh");
+  expect(fetchMock.mock.calls[3]![1]?.body).toBe('{"verify_code":"123456"}');
+  expect(useAuthStore.getState()).toMatchObject({ user: null, accessToken: null, onboarding: null, loginNotice: "Đã xác minh" });
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test("password-change onboarding does not accept an ONBOARDING token as ACTIVE", async () => {
+  fetchMock.mockResolvedValueOnce(reply({ ...tokens, token_type: "ONBOARDING" }));
+  await expect(useAuthStore.getState().login("student@example.org", "test-password")).rejects.toThrow();
+  expect(useAuthStore.getState()).toMatchObject({ user: null, accessToken: null, onboarding: null });
+  fetchMock.mockResolvedValueOnce(reply({ ...tokens, token_type: "ONBOARDING", account_state: "PASSWORD_CHANGE_REQUIRED" }))
+    .mockResolvedValueOnce(reply(null));
+  await useAuthStore.getState().login("student@example.org", "test-password");
+  await api.post("/auth/change-password", { old_password: "previous", new_password: "replacement" }, { onboarding: true });
+  expect(fetchMock.mock.calls[2]![1]?.body).toBe('{"old_password":"previous","new_password":"replacement"}');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test("device mutations use the string ID and protect the current device", async () => {
+  await login();
+  const device = { user_device_id: 99, device_id: "browser id", platform: "WEB", is_current_device: false, is_active: true } as const;
+  fetchMock.mockResolvedValueOnce(reply({ devices: [device] })).mockResolvedValueOnce(reply(null)).mockResolvedValueOnce(reply(null));
+  await expect(getDevices()).resolves.toEqual([device]);
+  await expect(changeDevice({ ...device, is_current_device: true }, "delete")).rejects.toMatchObject({ status: 403 });
+  await expect(changeDevice({ ...device, device_id: "test-device" }, "logout")).rejects.toMatchObject({ status: 403 });
+  await changeDevice(device, "logout");
+  await changeDevice(device, "delete");
+  expect(fetchMock.mock.calls.slice(2).map(([url, init]) => [new URL(String(url)).pathname, init?.method, init?.body])).toEqual([
+    ["/api/v1/devices", "GET", undefined],
+    ["/api/v1/devices/browser%20id/logout", "POST", undefined],
+    ["/api/v1/devices/browser%20id", "DELETE", undefined],
+  ]);
+});
+
+test("FID conflicts are handled and unlinking keeps the session while blocking automatic re-registration", async () => {
+  await login();
+  jest.mocked(getFid).mockResolvedValue("installation-fixture");
+  fetchMock.mockResolvedValueOnce(reply(null, 409)).mockResolvedValueOnce(reply(null));
+  await expect(enableDeviceFid()).rejects.toMatchObject({ status: 409, message: "FID đã liên kết với một thiết bị khác." });
+  await expect(unregisterDeviceFid()).resolves.toBe(true);
+  expect(fetchMock.mock.calls.slice(2).map(([url, init]) => [new URL(String(url)).pathname, init?.body])).toEqual([
+    ["/api/v1/devices/fid", '{"fid":"installation-fixture"}'],
+    ["/api/v1/devices/fid/unregister", '{"fid":"installation-fixture"}'],
+  ]);
+  expect(setDeviceFidEnabled).toHaveBeenCalledWith(false);
+  expect(useAuthStore.getState().user?.userId).toBe(12);
+  jest.mocked(isDeviceFidEnabled).mockResolvedValueOnce(false);
+  await expect(syncDeviceFid()).resolves.toBe(false);
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});
+
+test("hidden-vault lock is an empty POST bound to the captured access token", async () => {
+  useAuthStore.setState({ accessToken: "first-vault-token" });
+  const revoke = captureHiddenVaultLock();
+  useAuthStore.setState({ accessToken: "second-vault-token" });
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => "" } as Response)
+    .mockResolvedValueOnce(reply(null, 401));
+  await expect(revoke!()).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/conversations/hidden/lock"),
+    expect.objectContaining({ method: "POST", body: undefined, headers: { Accept: "application/json", Authorization: "Bearer first-vault-token" } }));
+  await expect(revoke!()).rejects.toMatchObject({ status: 401 });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

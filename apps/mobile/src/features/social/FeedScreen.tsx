@@ -1,3 +1,4 @@
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,7 +8,6 @@ import { Icon, MotionView } from "@/components/design";
 import { FeedHeader, type FeedFilter } from "./FeedHeader";
 import { softSurface } from "@/theme/surfaces";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import { usePost, useSocialFeed } from "./queries";
 import { socialError } from "./service";
 import { AuthorLine } from "./components";
@@ -16,7 +16,10 @@ import type { FeedItem } from "./model";
 function FeedPost({ id, active }: { id: number; active: boolean }) {
   const query = usePost(id);
   if ((query.error as { status?: number } | null)?.status === 404) return null;
-  return <View style={{ gap: 10 }}>{query.isPending ? <LoadingState /> : query.error ? <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /> : query.data ? <PostCard post={query.data} postId={id} mediaActive={active} /> : null}</View>;
+  return <View style={{ gap: 10 }}>
+    {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} />}
+    {query.isPending ? <LoadingState /> : query.data && canDisplayCachedRead(query.error) ? <PostCard post={query.data} postId={id} mediaActive={active} /> : null}
+  </View>;
 }
 function Activity({ item, active }: { item: FeedItem; active: boolean }) {
   const { colors: c } = useAppTheme();
@@ -33,7 +36,6 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: FeedItem; isViewable: boolean }[] }) => {
     setVisible(new Set(viewableItems.filter(token => token.isViewable && token.item.feed_id != null).map(token => token.item.feed_id!)));
   }).current;
-  if (DEMO_MODE) return <ScreenContainer fullSafeArea><Feedback tone="info" message="Social Feed không có dữ liệu demo. Đặt EXPO_PUBLIC_DEMO_MODE=false, khởi động lại Metro và sử dụng phiên backend được cấp để dùng API thật." /></ScreenContainer>;
   const seen = new Set<number>();
   const items = (query.data?.pages.flatMap(p => p.items ?? []) ?? []).filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)))
     .filter(item => filter === "ALL" || (filter === "POST" ? item.target_type === "POST" : item.target_type === "QUESTION" || item.target_type === "SESSION"));

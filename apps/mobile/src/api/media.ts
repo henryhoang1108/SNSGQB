@@ -11,8 +11,10 @@ const responseSchema = z.object({ presigned_urls: z.array(z.object({
   expires_in_seconds: z.number().positive(),
 })) });
 
+export type UploadMediaProgress = { step: "presign" | "upload" | "verify"; completed: number; total: number };
+
 /** Validate the entire batch before presigning. Returns URLs only after every PUT succeeds. */
-export async function uploadMedia(files: UploadFile[], options: { signal?: AbortSignal; existingPostImages?: number; verify?: boolean } = {}): Promise<string[]> {
+export async function uploadMedia(files: UploadFile[], options: { signal?: AbortSignal; existingPostImages?: number; verify?: boolean; onProgress?: (progress: UploadMediaProgress) => void } = {}): Promise<string[]> {
   const body = presignSchema.parse({ files: files.map(({ data, ...metadata }) => ({ ...metadata, file_size: data.size })) });
   const existing = z.number().int().min(0).max(4).parse(options.existingPostImages ?? 0);
   if (existing + body.files.filter(f => f.purpose === "POST").length > 4) throw new Error("Mỗi bài viết chỉ được đính kèm tối đa 4 ảnh.");
@@ -20,10 +22,12 @@ export async function uploadMedia(files: UploadFile[], options: { signal?: Abort
     if (file.data.type && file.data.type.toLowerCase() !== file.content_type.toLowerCase()) throw new Error("Loại tệp không khớp với nội dung tải lên.");
   });
   assertOnline();
+  options.onProgress?.({ step: "presign", completed: 0, total: files.length });
   const response = responseSchema.parse(await api.post<components["schemas"]["PresignMediaResponse"]>("/medias/presign", body, { signal: options.signal }));
   if (response.presigned_urls.length !== files.length) throw new Error("Số URL tải lên không khớp số tệp.");
   const requestedAt = Date.now();
   for (const [index, file] of files.entries()) {
+    options.onProgress?.({ step: "upload", completed: index, total: files.length });
     const signed = response.presigned_urls[index]!;
     assertOnline();
     if (Date.now() >= requestedAt + signed.expires_in_seconds * 1000) throw new Error("URL tải lên đã hết hạn. Vui lòng thử lại.");
@@ -41,6 +45,7 @@ export async function uploadMedia(files: UploadFile[], options: { signal?: Abort
   }
   const urls = response.presigned_urls.map(item => item.public_url);
   if (options.verify) {
+    options.onProgress?.({ step: "verify", completed: files.length, total: files.length });
     const verified = z.object({ missing_urls: z.array(z.string()) }).parse(
       await api.post<components["schemas"]["MediaVerifyResponse"]>("/medias/verify", { urls }, { signal: options.signal }));
     if (verified.missing_urls.length) throw new Error("Máy chủ chưa tìm thấy ảnh vừa tải lên. Vui lòng thử lại.");

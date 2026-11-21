@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number;
     constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
@@ -22,17 +21,17 @@ import { pickAndUploadPostImage, pickAndUploadPostImages, validateSocialImage } 
 import { uploadMedia } from "@/api/media";
 import * as ImagePicker from "expo-image-picker";
 import expoConfig from "../app.config";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const user = { userId: 7, fullName: "Test", username: "test", role: "STUDENT" as const };
 const post = () => ({ post_id: 11, content: "Text", author: { user_id: 7, full_name: "Test" }, visibility: "PUBLIC" as const, react_count: 2 });
+const commentTarget = { type: "POST", id: 11 } as const;
 const comment = () => ({ comment_id: 22, target_type: "POST", target_id: 11, author: { user_id: 7 }, content: "Comment", media_url: "https://example.org/old.png" });
 const body = () => ({ content: "Text", visibility: "PUBLIC" as const, media_urls: [] });
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(post()); jest.mocked(request).mockResolvedValue(post()); });
+beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(post()); jest.mocked(request).mockResolvedValue(post()); });
 afterAll(() => queryClient.clear());
-test("Live Mode is default; explicit legacy demo opt-in still works", () => {
+test("Expo ignores the retired demo environment flag", () => {
   const previous = process.env.EXPO_PUBLIC_DEMO_MODE;
-  try { delete process.env.EXPO_PUBLIC_DEMO_MODE; expect(expoConfig({ config: { name: "SQB", slug: "sqb" } } as any).extra?.demoMode).toBe(false);
-    process.env.EXPO_PUBLIC_DEMO_MODE = "true"; expect(expoConfig({ config: { name: "SQB", slug: "sqb" } } as any).extra?.demoMode).toBe(true);
+  try { delete process.env.EXPO_PUBLIC_DEMO_MODE; expect(expoConfig({ config: { name: "SQB", slug: "sqb" } } as any).extra?.demoMode).toBeUndefined();
+    process.env.EXPO_PUBLIC_DEMO_MODE = "true"; expect(expoConfig({ config: { name: "SQB", slug: "sqb" } } as any).extra?.demoMode).toBeUndefined();
   } finally { if (previous === undefined) delete process.env.EXPO_PUBLIC_DEMO_MODE; else process.env.EXPO_PUBLIC_DEMO_MODE = previous; }
 });
 test("feed content remains unstructured and no fabricated post fields are mapped", () => {
@@ -81,36 +80,36 @@ test.each(["updatePost", "deletePost"])("non-author cannot %s", async kind => {
 });
 test("comment root/replies GET use documented target or parent cursor", async () => {
   jest.mocked(api.get).mockResolvedValue({ items: [comment()], pagination: { has_next: false } });
-  await getComments(questionBankScope()!, 11); expect(api.get).toHaveBeenLastCalledWith("/comments", { target_type: "POST", target_id: 11, sort: "oldest", limit: 20 }, { signal: undefined });
-  await getComments(questionBankScope()!, 11, 22, 23); expect(api.get).toHaveBeenLastCalledWith("/comments", { parent_comment_id: 22, after: 23, sort: "oldest", limit: 20 }, { signal: undefined });
+  await getComments(questionBankScope()!, commentTarget); expect(api.get).toHaveBeenLastCalledWith("/comments", { target_type: "POST", target_id: 11, sort: "newest", limit: 20 }, { signal: undefined });
+  await getComments(questionBankScope()!, commentTarget, 22, 23, undefined, "oldest"); expect(api.get).toHaveBeenLastCalledWith("/comments", { parent_comment_id: 22, after: 23, sort: "oldest", limit: 20 }, { signal: undefined });
   expect(commentSchema.parse({ ...comment(), replies: [{ content: null, deleted: true }] }).replies?.[0]?.deleted).toBe(true);
 });
 test("create/reply comment maps parent only when supplied; update can remove old image", async () => {
   jest.mocked(request).mockResolvedValue(comment()); const owner = questionBankScope()!;
-  await writeSocial(owner, { kind: "comment", postId: 11, parentId: 22, content: "Reply" });
+  await writeSocial(owner, { kind: "comment", target: commentTarget, parent: comment(), content: "Reply" });
   expect(request).toHaveBeenLastCalledWith("/comments", { method: "POST", body: { target_type: "POST", target_id: 11, parent_comment_id: 22, content: "Reply" }, skipRefresh: true });
-  await writeSocial(owner, { kind: "updateComment", postId: 11, comment: comment(), content: "Edited", mediaUrl: "" });
+  await writeSocial(owner, { kind: "updateComment", target: commentTarget, comment: comment(), content: "Edited", mediaUrl: "" });
   expect(request).toHaveBeenLastCalledWith("/comments/22", { method: "PUT", body: { content: "Edited", media_url: "" }, skipRefresh: true });
-  await writeSocial(owner, { kind: "deleteComment", postId: 11, comment: comment() });
+  await writeSocial(owner, { kind: "deleteComment", target: commentTarget, comment: comment() });
   expect(request).toHaveBeenLastCalledWith("/comments/22", { method: "DELETE", body: undefined, skipRefresh: true });
 });
 test("comment without text/media is blocked before request", async () => {
-  await expect(writeSocial(questionBankScope()!, { kind: "comment", postId: 11, content: " " })).rejects.toThrow(); expect(request).not.toHaveBeenCalled();
+  await expect(writeSocial(questionBankScope()!, { kind: "comment", target: commentTarget, content: " " })).rejects.toThrow(); expect(request).not.toHaveBeenCalled();
 });
 test("comment ownership, deletion and parent context cannot be bypassed in client actions", async () => {
   for (const c of [{ ...comment(), author: { user_id: 99 } }, { ...comment(), deleted: true }, { ...comment(), target_id: 999 }]) {
-    await expect(writeSocial(questionBankScope()!, { kind: "deleteComment", postId: 11, comment: c })).rejects.toMatchObject({ status: 403 });
+    await expect(writeSocial(questionBankScope()!, { kind: "deleteComment", target: commentTarget, comment: c })).rejects.toMatchObject({ status: 403 });
   }
   expect(request).not.toHaveBeenCalled(); expect(isMine(null, 7)).toBe(false);
 });
 test.each(["LIKE", "LOVE", "WOW"] as const)("reaction %s uses POST /react toggle, not invented DELETE", async reaction => {
   jest.mocked(request).mockResolvedValue({ my_reaction: reaction, total_count: 3, reaction_counts: { [reaction]: 3 } });
-  await writeSocial(questionBankScope()!, { kind: "reaction", postId: 11, reaction });
+  await writeSocial(questionBankScope()!, { kind: "reaction", target: commentTarget, reaction });
   expect(request).toHaveBeenCalledWith("/react", { method: "POST", body: { target_type: "POST", target_id: 11, reaction_type: reaction }, skipRefresh: true });
 });
 test("server reaction ack updates exact counts and removal, not optimistic guesses", () => {
   const owner = questionBankScope()!; queryClient.setQueryData(socialKeys.post(owner, 11), { ...post(), my_reaction: "LIKE", reacted_by_me: true });
-  recordSocialSuccess({ kind: "reaction", data: { my_reaction: null, total_count: 0 } }, { owner, action: { kind: "reaction", postId: 11, reaction: "LIKE" } });
+  recordSocialSuccess({ kind: "reaction", data: { my_reaction: null, total_count: 0 } }, { owner, action: { kind: "reaction", target: commentTarget, reaction: "LIKE" } });
   expect(queryClient.getQueryData(socialKeys.post(owner, 11))).toMatchObject({ my_reaction: null, react_count: 0, reacted_by_me: false });
 });
 test.each([400, 401, 403, 404, 409, 500])("backend write error %s does not fabricate success or retry", async status => {
@@ -132,7 +131,7 @@ test("duplicate post submissions are blocked synchronously", async () => {
   await expect(writeSocial(owner, action)).rejects.toThrow("đang được gửi"); finish(post()); await pending; expect(request).toHaveBeenCalledTimes(1);
 });
 test("invalidation covers all comment parents, feed and detail only for owner", async () => {
-  const owner = questionBankScope()!; const keys = [socialKeys.feed(owner), socialKeys.post(owner, 11), socialKeys.comments(owner, 11), socialKeys.comments(owner, 11, 22)];
+  const owner = questionBankScope()!; const keys = [socialKeys.feed(owner), socialKeys.post(owner, 11), socialKeys.comments(owner, commentTarget), socialKeys.comments(owner, commentTarget, 22)];
   keys.forEach(key => queryClient.setQueryData(key, {})); queryClient.setQueryData(socialKeys.feed("other"), {});
   await invalidateSocial(owner, 11); keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
   expect(queryClient.getQueryState(socialKeys.feed("other"))?.isInvalidated).toBe(false);
@@ -153,9 +152,9 @@ test.each(["read", "write"])("late %s after logout is discarded", async kind => 
 test("same account new session cannot reuse feed key", () => {
   const before = socialKeys.feed(questionBankScope()); jest.mocked(getAuthSessionVersion).mockReturnValue(2); expect(socialKeys.feed(questionBankScope())).not.toEqual(before);
 });
-test("legacy demo explicitly refuses social data and API calls", async () => {
-  mode.DEMO_MODE = true; const owner = questionBankScope()!;
-  await expect(getSocialFeed(owner)).rejects.toThrow("Live Mode"); await expect(writeSocial(owner, { kind: "createPost", body: body() })).rejects.toThrow("Live Mode");
+test("a stale owner cannot issue feed reads or post writes", async () => {
+  const owner = questionBankScope()!; useAuthStore.setState({ user: null });
+  await expect(getSocialFeed(owner)).rejects.toMatchObject({ code: "SESSION_CHANGED" }); await expect(writeSocial(owner, { kind: "createPost", body: body() })).rejects.toMatchObject({ code: "SESSION_CHANGED" });
   expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
 });
 test("media validates GIF, >4MB and total images before presign", async () => {
@@ -266,4 +265,94 @@ test("camera choice remains single-photo and never opens the library multi-selec
     expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled(); expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
     expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(expect.not.objectContaining({ allowsMultipleSelection: true }));
   } finally { fetchMock.mockRestore(); }
+});
+
+test.each(["POST", "SESSION", "QUESTION", "BADGE_AWARD"] as const)("uses the %s target in read and mutations", async type => {
+  const owner = questionBankScope()!;
+  const target = { type, id: 56 };
+  const parent = { ...comment(), target_type: type, target_id: 56 };
+  const mediaUrl = "https://example.org/new.png";
+  jest.mocked(api.get).mockResolvedValue({ items: [parent] });
+  jest.mocked(request).mockResolvedValue(parent);
+  await expect(getComments(owner, target)).resolves.toMatchObject({ items: [parent] });
+  expect(api.get).toHaveBeenCalledWith("/comments", { target_type: type, target_id: 56, sort: "newest", limit: 20 }, { signal: undefined });
+  await writeSocial(owner, { kind: "comment", target, parent, content: "", mediaUrl });
+  expect(request).toHaveBeenLastCalledWith("/comments", { method: "POST", body: { target_type: type, target_id: 56, parent_comment_id: 22, content: "", media_url: mediaUrl }, skipRefresh: true });
+  await writeSocial(owner, { kind: "updateComment", target, comment: parent, content: "Edited", mediaUrl });
+  expect(request).toHaveBeenLastCalledWith("/comments/22", { method: "PUT", body: { content: "Edited", media_url: mediaUrl }, skipRefresh: true });
+  await writeSocial(owner, { kind: "deleteComment", target, comment: parent });
+  expect(request).toHaveBeenLastCalledWith("/comments/22", { method: "DELETE", body: undefined, skipRefresh: true });
+});
+
+test("rejects replies to unavailable parents or another target before POST", async () => {
+  for (const parent of [{ ...comment(), target_type: "SESSION" }, { ...comment(), target_id: 99 }, { ...comment(), hidden: true }, { ...comment(), deleted: true }]) {
+    await expect(writeSocial(questionBankScope()!, { kind: "comment", target: commentTarget, parent, content: "Reply" })).rejects.toMatchObject({ status: 403 });
+  }
+  expect(request).not.toHaveBeenCalled();
+});
+
+test("redacts hidden/deleted rows and retains nested replies while excluding other targets", async () => {
+  const nested = { comment_id: 23, parent_comment_id: 22, content: "Visible reply" };
+  jest.mocked(api.get).mockResolvedValue({ items: [
+    { ...comment(), hidden: true, replies: [nested, { ...nested, target_type: "QUESTION" }] },
+    { ...comment(), comment_id: 24, deleted: true },
+  ] });
+  const result = await getComments(questionBankScope()!, commentTarget);
+  expect(result.items).toMatchObject([
+    { hidden: true, content: null, media_url: null, replies: [nested] },
+    { deleted: true, content: null, media_url: null },
+  ]);
+  expect(result.items?.[0]?.deleted).toBeUndefined();
+});
+
+test("updating text preserves the existing attachment by omitting media_url", async () => {
+  const saved = comment();
+  jest.mocked(request).mockResolvedValue(saved);
+  await writeSocial(questionBankScope()!, { kind: "updateComment", target: commentTarget, comment: saved, content: "" });
+  expect(request).toHaveBeenLastCalledWith("/comments/22", { method: "PUT", body: { content: "" }, skipRefresh: true });
+});
+
+test.each(["SESSION", "QUESTION", "BADGE_AWARD"] as const)("reaction toggle sends the exact %s contract", async type => {
+  const owner = questionBankScope()!;
+  jest.mocked(request).mockResolvedValue({ my_reaction: "LOVE", reaction_counts: { LOVE: 2, WOW: 1 }, total_count: 3 });
+  await expect(writeSocial(owner, { kind: "reaction", target: { type, id: 93 }, reaction: "LOVE" })).resolves.toMatchObject({ data: { total_count: 3 } });
+  expect(request).toHaveBeenCalledWith("/react", { method: "POST", body: { target_type: type, target_id: 93, reaction_type: "LOVE" }, skipRefresh: true });
+});
+
+test("reaction response caches track add, switch, missing fields and removal per target", () => {
+  const owner = questionBankScope()!;
+  const session = { type: "SESSION", id: 11 } as const, question = { type: "QUESTION", id: 11 } as const;
+  function ack(target: typeof session | typeof question, reaction: "LIKE" | "WOW" | "LOVE", data: import("../src/features/social/model").ReactionResponse) {
+    recordSocialSuccess({ kind: "reaction", data }, { owner, action: { kind: "reaction", target, reaction } });
+  }
+  ack(session, "LIKE", { my_reaction: "LIKE", total_count: 7, reaction_counts: { LIKE: 5, WOW: 2 } });
+  ack(question, "LOVE", { my_reaction: "LOVE", total_count: 1, reaction_counts: { LOVE: 1 } });
+  ack(session, "WOW", { my_reaction: "WOW", total_count: 7, reaction_counts: { LIKE: 4, WOW: 3 } });
+  const sessionKey = socialKeys.reactions(owner, session);
+  expect(queryClient.getQueryData(sessionKey)).toEqual({ my_reaction: "WOW", total_count: 7, reaction_counts: { LIKE: 4, WOW: 3 } });
+  ack(session, "WOW", { total_count: 6 });
+  expect(queryClient.getQueryData(sessionKey)).toMatchObject({ my_reaction: "WOW", total_count: 6 });
+  ack(session, "WOW", { my_reaction: null, total_count: 6, reaction_counts: { LIKE: 4, WOW: 2 } });
+  expect(queryClient.getQueryData(sessionKey)).toEqual({ my_reaction: null, total_count: 6, reaction_counts: { LIKE: 4, WOW: 2 } });
+  expect(queryClient.getQueryData(socialKeys.reactions(owner, question))).toEqual({ my_reaction: "LOVE", total_count: 1, reaction_counts: { LOVE: 1 } });
+});
+
+test("reaction toggles in flight for one target block duplicates while other types can proceed independently", async () => {
+  const owner = questionBankScope()!;
+  const session = { kind: "reaction", target: { type: "SESSION", id: 1 }, reaction: "LIKE" } as const;
+  let finish!: (value: unknown) => void;
+  jest.mocked(request).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  jest.mocked(request).mockResolvedValueOnce({ my_reaction: "WOW", total_count: 1 });
+  const first = writeSocial(owner, session);
+  await expect(writeSocial(owner, { ...session, reaction: "LOVE" })).rejects.toThrow();
+  await writeSocial(owner, { ...session, target: { type: "QUESTION", id: 1 }, reaction: "WOW" });
+  finish({ my_reaction: "LIKE", total_count: 1 });
+  await first;
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test.each([400, 401, 404])("reaction propagates HTTP %s and submits only once", async status => {
+  jest.mocked(request).mockRejectedValueOnce(new ApiError(String(status), "Backend error", status));
+  await expect(writeSocial(questionBankScope()!, { kind: "reaction", target: { type: "QUESTION", id: 55 }, reaction: "WOW" })).rejects.toMatchObject({ status });
+  expect(request).toHaveBeenCalledTimes(1);
 });

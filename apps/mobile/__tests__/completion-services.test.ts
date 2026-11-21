@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number; constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
   return { ApiError, api: { get: jest.fn(), post: jest.fn() }, request: jest.fn() };
@@ -16,27 +15,27 @@ import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { countWords } from "../src/features/social/content";
 import { postWriteSchema, commentWriteSchema } from "../src/features/social/model";
-import { writeSocial } from "../src/features/social/service";
+import { getPostCollection, writeSocial } from "../src/features/social/service";
 import { reportPost } from "../src/features/social/report";
 import { getReviewable, getReview, writeReview } from "../src/features/review/service";
 import { invalidateReview } from "../src/features/review/queries";
 import { queryClient } from "@/api/query-client";
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { assertNotBlocked, mutateRelationship } from "../src/features/relationships/service";
 import { recordBlock, reconcileBlockList, useBlockState } from "../src/features/relationships/block-state";
 import { sendText, confirmTextAttempt, UnconfirmedMessageError } from "../src/features/chat/send";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 import { getMessages, writeChat } from "../src/features/chat/service";
-import { pickAndUploadPostImage, pickAndUploadQuestionImage } from "../src/features/social/media";
+import { pickAndUploadCommentImage, pickAndUploadPostImage, pickAndUploadQuestionImage } from "../src/features/social/media";
 import { uploadMedia } from "@/api/media";
 import * as Picker from "expo-image-picker";
 const user = { userId: 1, role: "STUDENT" as const, fullName: "Test", username: "test" };
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const review = () => ({ session_status: "REVIEWING", items: [{ question_id: 21, content: "Question", status: "PENDING" }], duplicate_warnings: [] });
 const scope = () => questionBankScope()!;
 const message = { message_id: 11, sender_id: 1, message_type: "TEXT", content: "Hello", revoked: false };
 const page = (messages: unknown[] = []) => ({ conversation_id: 4, conversation_type: "GROUP", messages, pagination: { has_next: false } });
 beforeEach(() => {
-  jest.resetAllMocks(); mode.DEMO_MODE = false; useAuthStore.setState({ user }); useBlockState.setState({ owner: null, blocked: {} });
+  jest.resetAllMocks(); useAuthStore.setState({ user }); useBlockState.setState({ owner: null, blocked: {} });
   queryClient.clear();
   jest.mocked(api.get).mockImplementation(async path => path === "/blocks" ? { items: [], pagination: { has_next: false } } : path === "/posts/3" ? { post_id: 3, author: { user_id: 2 } } : path.startsWith("/lecturer/sessions/") ? review() : path.endsWith("/members") ? [{ user_id: 1 }, { user_id: 2 }] : page());
   jest.mocked(api.post).mockResolvedValue(null); jest.mocked(request).mockResolvedValue({});
@@ -62,7 +61,7 @@ test("500 words counts whitespace and Unicode words, with the 500/501 boundary f
 test("overlong create/edit post/comment is rejected before any write", async () => {
   const content = Array(501).fill("word").join(" "); const owner = scope();
   jest.mocked(api.get).mockResolvedValue({ post_id: 3, author: { user_id: 1 } });
-  for (const action of [{ kind: "createPost", body: { content, visibility: "PUBLIC" } }, { kind: "updatePost", postId: 3, body: { content, visibility: "PUBLIC" } }, { kind: "comment", postId: 3, content }, { kind: "updateComment", postId: 3, content, comment: { comment_id: 2, author: { user_id: 1 } } }] as const) await expect(writeSocial(owner, action)).rejects.toThrow("500 từ");
+  for (const action of [{ kind: "createPost", body: { content, visibility: "PUBLIC" } }, { kind: "updatePost", postId: 3, body: { content, visibility: "PUBLIC" } }, { kind: "comment", target: { type: "POST", id: 3 }, content }, { kind: "updateComment", target: { type: "POST", id: 3 }, content, comment: { comment_id: 2, target_type: "POST", target_id: 3, author: { user_id: 1 } } }] as const) await expect(writeSocial(owner, action)).rejects.toThrow("500 từ");
   expect(request).not.toHaveBeenCalled();
 });
 test("report sends only the real Swagger enum/target and never retries POST", async () => {
@@ -77,11 +76,13 @@ test("report rejects self, unsupported enums and wrong target responses", async 
   await expect(reportPost(scope(), { ...body, violation_type: "HATE_SPEECH" as any })).rejects.toThrow(); expect(api.post).not.toHaveBeenCalled();
   jest.mocked(api.post).mockResolvedValue({ target_id: 4 }); await expect(reportPost(scope(), body)).rejects.toMatchObject({ code: "UNCERTAIN" });
 });
-test("review denies student and Demo before any API call", async () => {
-  await expect(getReviewable(scope())).rejects.toMatchObject({ status: 403 });
-  await expect(writeReview(scope(), 10, { kind: "complete" })).rejects.toMatchObject({ status: 403 });
-  useAuthStore.setState({ user: { ...user, role: "LECTURER" } }); mode.DEMO_MODE = true;
-  await expect(getReview(scope(), 10)).rejects.toMatchObject({ status: 403 }); expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
+test("review denies students and invalidates a lecturer's old session before any API call", async () => {
+  const owner = scope();
+  await expect(getReviewable(owner)).rejects.toMatchObject({ status: 403 });
+  await expect(writeReview(owner, 10, { kind: "complete" })).rejects.toMatchObject({ status: 403 });
+  useAuthStore.setState({ user: null });
+  await expect(getReview(owner, 10)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
 });
 test("review list maps cursor and preserves warnings and read-only RESOLVED state", async () => {
   useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
@@ -200,4 +201,56 @@ test("camera denial/cancel never uploads and question images use QUESTION with v
   jest.mocked(Picker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///test.png", mimeType: "image/png", fileSize: 3, width: 5, height: 5 }] });
   const original = global.fetch; global.fetch = jest.fn().mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) }); jest.mocked(uploadMedia).mockResolvedValue(["https://example.invalid/image.png"]);
   try { await expect(pickAndUploadQuestionImage(scope())).resolves.toMatchObject({ url: "https://example.invalid/image.png" }); expect(uploadMedia).toHaveBeenCalledWith([expect.objectContaining({ purpose: "QUESTION" })], { verify: true, signal: undefined, existingPostImages: 0 }); } finally { global.fetch = original; }
+});
+
+test("comment image uses the shared verified upload with COMMENT purpose", async () => {
+  jest.mocked(Picker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///comment.png", mimeType: "image/png", width: 10, height: 10 }] });
+  jest.mocked(uploadMedia).mockResolvedValue(["https://example.invalid/comment.png"]);
+  const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
+  try {
+    const signal = new AbortController().signal;
+    await expect(pickAndUploadCommentImage(scope(), signal)).resolves.toMatchObject({ url: "https://example.invalid/comment.png" });
+    expect(uploadMedia).toHaveBeenCalledWith([expect.objectContaining({ purpose: "COMMENT", content_type: "image/png" })], { verify: true, signal, existingPostImages: 0 });
+    jest.mocked(uploadMedia).mockRejectedValueOnce(new Error("Ảnh tải lên thất bại"));
+    await expect(pickAndUploadCommentImage(scope(), signal)).rejects.toThrow("Ảnh tải lên thất bại");
+  } finally { fetch.mockRestore(); }
+});
+
+test("block verification walks an opaque cursor unchanged and stops on explicit null", async () => {
+  const cursor = "2026-11-19T00:00:00Z|42";
+  recordBlock(scope(), 2, true);
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [], next_cursor: cursor })
+    .mockResolvedValueOnce({ items: [{ user_id: 3 }], next_cursor: null, pagination: { has_next: true, after: 4 } });
+  await expect(assertNotBlocked(scope(), 2)).resolves.toBeUndefined();
+  expect(api.get).toHaveBeenNthCalledWith(1, "/blocks", { limit: 20 }, { signal: undefined });
+  expect(api.get).toHaveBeenNthCalledWith(2, "/blocks", { limit: 20, cursor }, { signal: undefined });
+  expect(useBlockState.getState().blocked[2]).toBeUndefined();
+});
+
+test.each([{ pagination: { has_next: true } }, { pagination: { has_next: true, after: 2 } }, { next_cursor: "opaque|2" }])(
+  "incomplete block metadata %j never clears a known block or allows a protected read",
+  async page => {
+    recordBlock(scope(), 2, true);
+    jest.mocked(api.get).mockResolvedValue({ items: [], ...page });
+    await expect(getPostCollection(scope(), { kind: "user", userId: 2 })).rejects.toMatchObject({ code: "BLOCK_UNKNOWN" });
+    await expect(writeChat(scope(), { kind: "direct", targetUserId: 2 })).rejects.toMatchObject({ code: "BLOCK_UNKNOWN" });
+    expect(jest.mocked(api.get).mock.calls.every(([path]) => path === "/blocks")).toBe(true);
+    expect(useBlockState.getState().blocked[2]).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+test("block-list failure hides cached protected data without turning a generic 403 into a block", async () => {
+  jest.mocked(api.get).mockRejectedValueOnce(new ApiError("ACCESS_DENIED", "Forbidden", 403));
+  await expect(getPostCollection(scope(), { kind: "user", userId: 2 })).rejects.toMatchObject({
+    code: "ACCESS_DENIED", status: 403, blockVerificationFailed: true,
+  });
+  expect(useBlockState.getState().blocked[2]).toBeUndefined();
+
+  jest.mocked(api.get).mockResolvedValueOnce({ ...page([message]), conversation_type: "DIRECT" })
+    .mockResolvedValueOnce([{ user_id: 1 }, { user_id: 2 }])
+    .mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0));
+  const error = await getMessages(scope(), 4).catch(reason => reason);
+  expect(error).toMatchObject({ code: "NETWORK", blockVerificationFailed: true });
+  expect(canDisplayCachedRead(error)).toBe(false);
 });

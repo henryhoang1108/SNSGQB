@@ -8,11 +8,11 @@ import { StatusBar } from "expo-status-bar";
 import { useAuthStore, syncDeviceFid } from "@/store/auth.store";
 import { observeNetwork, useNetworkStore } from "@/store/network.store";
 import { queryClient } from "@/api/query-client";
+import { useHiddenVaultLifecycle } from "@/features/chat/hidden-vault.lifecycle";
 import { useChatLifecycle } from "@/features/chat/lifecycle";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useThemeStore } from "@/theme/theme.store";
 import { LoadingState } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { useNativePush } from "@/features/push/lifecycle";
 import { useStackMotionOptions } from "@/navigation/motion";
 
@@ -26,11 +26,12 @@ export default function RootLayout() {
   const userId = useAuthStore(s => s.user?.userId);
   const online = useNetworkStore(s => s.online);
   useChatLifecycle();
+  useHiddenVaultLifecycle();
   useNativePush();
   useEffect(() => observeNetwork(), []);
   useEffect(() => { void hydrate(); }, [hydrate]);
   useEffect(() => {
-    if (DEMO_MODE || !userId || online === false) return;
+    if (!userId || online === false) return;
     void syncDeviceFid().catch(() => {});
     const listener = AppState.addEventListener("change", state => {
       if (state === "active") { void syncDeviceFid().catch(() => {}); }

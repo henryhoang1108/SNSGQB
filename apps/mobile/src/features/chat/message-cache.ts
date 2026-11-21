@@ -17,3 +17,27 @@ export function applyMessageDeletion(data: MessagePages | undefined, messageId: 
     return message;
   }) })) };
 }
+
+export function keepMessageRevocations(previous: unknown, incoming: MessagePages): MessagePages {
+  const old = previous as MessagePages | undefined;
+  const revoked = new Set<number>();
+  for (const page of [...(old?.pages ?? []), ...incoming.pages]) {
+    for (const message of page.messages ?? []) {
+      if (message.revoked && message.message_id != null) revoked.add(message.message_id);
+    }
+  }
+  if (!revoked.size) return incoming;
+  return { ...incoming, pages: incoming.pages.map(page => ({
+    ...page,
+    messages: page.messages?.map(message => {
+      if (message.message_id != null && revoked.has(message.message_id)) {
+        return { ...message, revoked: true, content: null, media_urls: [], reply_to_message: null };
+      }
+      const quote = message.reply_to_message;
+      if (quote?.message_id != null && revoked.has(quote.message_id)) {
+        return { ...message, reply_to_message: { ...quote, unavailable: true, content_preview: null } };
+      }
+      return message;
+    }),
+  })) };
+}

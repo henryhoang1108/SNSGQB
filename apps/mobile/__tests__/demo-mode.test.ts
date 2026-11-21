@@ -14,21 +14,22 @@ import { api } from "@/api/client";
 import { useAuthStore, refreshSession, syncDeviceFid } from "@/store/auth.store";
 import { getFid } from "@/features/auth/device";
 
-test("demo opens authenticated UI without reading credentials or calling the server", async () => {
+test("legacy configuration cannot invent a user, bypass token restoration, or send authenticated calls", async () => {
   const fetchSpy = jest.spyOn(globalThis, "fetch");
   try {
-    expect(useAuthStore.getState().hydrated).toBe(true);
-    expect(useAuthStore.getState().user?.fullName).toBe("Sinh viên Demo");
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    expect(useAuthStore.getState().hydrated).toBe(false);
+    expect(useAuthStore.getState().user).toBeNull();
     expect(useAuthStore.getState().accessToken).toBeNull();
     await useAuthStore.getState().hydrate();
-    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().hydrated).toBe(true);
     await expect(refreshSession()).resolves.toBeNull();
     await syncDeviceFid();
-    await expect(api.get("/activity-feeds")).rejects.toThrow("Chế độ demo");
-    expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+    await expect(api.get("/activity-feeds")).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    expect(SecureStore.getItemAsync).toHaveBeenCalledWith("sqb.native_refresh_token");
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
     expect(getFid).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(useAuthStore.getState().user).not.toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
   } finally { fetchSpy.mockRestore(); }
 });

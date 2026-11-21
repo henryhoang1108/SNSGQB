@@ -1,3 +1,4 @@
+import { reactionFields, reactionType } from "@/features/social/model";
 import { z } from "zod";
 const str = z.string().nullish();
 const num = z.number().int().safe().nullish();
@@ -6,12 +7,12 @@ export const practiceQuestionSchema = z.object({
   options: z.array(z.object({ key: str, text: str, is_correct: z.boolean().nullish(), media_url: str, media_id: num })).nullish(),
   source: z.enum(["LLM", "HOMO_SAPIENS"]).nullish(), created_at: str, updated_at: z.string().datetime({ offset: true }).nullish(),
   my_interaction: z.object({ answered: z.boolean().nullish(), rated: z.boolean().nullish(), reported: z.boolean().nullish(),
-    my_rating: z.number().nullish(), rating_comment: str, my_reaction: z.enum(["LIKE", "LOVE", "WOW"]).nullish() }).nullish(),
+    my_rating: z.number().nullish(), rating_comment: str, my_reaction: reactionType.nullish() }).nullish(),
   hidden_fields: z.object({ correct_answer: str, explanation: str, was_correct: z.boolean().nullish(),
     question_updated_since_answer: z.boolean().nullish(), selected_options: z.array(z.object({ key: str, text: str })).nullish() }).nullish(),
-  react_count: num, comment_count: num, rating_count: num,
+  ...reactionFields, comment_count: num, rating_count: num,
 });
-export const sessionQuestionsSchema = z.object({ session_id: num, session_code: str, title: str, content: str,
+export const sessionQuestionsSchema = z.object({ ...reactionFields, session_id: num, session_code: str, title: str, content: str,
   subject_id: num, subject_name: str, subject_code: str, created_at: str, total_questions: num,
   questions: z.array(practiceQuestionSchema).nullish() });
 export const answerRequestSchema = z.object({ selected_options: z.array(z.string().min(1)).min(1, "Chọn ít nhất một phương án"),

@@ -3,7 +3,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { AppButton, AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DemoNotice } from "./components";
 import { useMySubmissions } from "./submissions.queries";
 import { SubmissionInfo } from "./submissions.components";
 import { catalogErrorMessage } from "./queries";
@@ -20,7 +19,7 @@ export default function SubmissionsScreen() {
     <FlatList data={items} keyExtractor={(item, i) => String(item.session_id ?? `missing-${i}`)}
       contentContainerStyle={{ padding: 20, gap: 16, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
-      ListHeaderComponent={<View style={{ gap: 20 }}><DemoNotice /><ProposalHeading title="Phiên đề xuất" description="Theo dõi câu hỏi đã gửi và phản hồi xét duyệt." />
+      ListHeaderComponent={<View style={{ gap: 20 }}><ProposalHeading title="Phiên đề xuất" description="Theo dõi câu hỏi đã gửi và phản hồi xét duyệt." />
         <AppButton icon="plus" title="Tạo phiên đề xuất" onPress={() => router.push("/question/classes")} />
         {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có phiên đề xuất" description="Các phiên đã gửi của bạn sẽ xuất hiện tại đây." />}

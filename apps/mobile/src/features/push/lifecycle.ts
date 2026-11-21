@@ -4,11 +4,10 @@ import { useAuthStore } from "@/store/auth.store";
 import { queryClient } from "@/api/query-client";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { listenToNativePush } from "./native";
-import { DEMO_MODE } from "@/demo";
 export function useNativePush() {
   useAuthStore(s => s.user); const owner = questionBankScope();
   useEffect(() => {
-    if (!owner || DEMO_MODE) return;
+    if (!owner) return;
     let active = true; let stop: (() => void) | undefined;
     const current = () => active && owner === questionBankScope();
     const auth = useAuthStore.subscribe(() => { if (!current()) { active = false; stop?.(); } });

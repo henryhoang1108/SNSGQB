@@ -7,7 +7,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SocialSheet } from "@/features/social/SocialSheet";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import { useRelationList, useRelationOwner } from "./queries";
 import { listLabels, type RelationList } from "./model";
 import { relationRows } from "./list.model";
@@ -30,7 +29,6 @@ export default function RelationshipListsScreen() {
   const [menu, setMenu] = useState<string | null>(null);
   const scope = owner ? `${owner}:${kind}` : null;
   useEffect(() => { setMenu(null); }, [owner, kind, focused]);
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Quan hệ người dùng chỉ có trong Live Mode, không có dữ liệu mẫu." /></ScreenContainer>;
   const unavailable = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
   const rows = owner && !unavailable ? relationRows(query.data?.pages ?? []) : [];
   const showingMenu = focused && !!scope && menu === scope;
@@ -53,6 +51,7 @@ export default function RelationshipListsScreen() {
             <Icon name={listIcons[kind]} size={21} color={c.primaryDark} /><Icon name="chevronDown" size={13} color={c.primaryDark} />
           </Pressable>
         </View>
+        {query.blockListIncomplete && !query.error && <ErrorState message="Danh sách chặn chưa đầy đủ. Vui lòng tải lại." onRetry={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} />}
         {query.error && <ErrorState message={relationshipError(query.error)} onRetry={() => { if (currentSession() && !query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={emptyTitles[kind]} illustration={<View style={{ width: 76, height: 76, borderRadius: 24, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 8 }}><Icon name={listIcons[kind]} size={32} color={c.primaryDark} /></View>} />}

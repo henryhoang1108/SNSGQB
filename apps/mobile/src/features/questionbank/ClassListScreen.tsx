@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { AppButton, AppTextInput, EmptyState, ScreenContainer } from "@/components/ui";
 import { Eyebrow } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { CatalogList, CourseClassCard, DemoNotice, SelectedSummary } from "./components";
+import { CatalogList, CourseClassCard, SelectedSummary } from "./components";
 import { filterCourseClasses, routeId } from "./model";
 import { useEnrolledCourseClasses } from "./queries";
 
@@ -26,7 +26,7 @@ export default function ClassListScreen() {
       <Eyebrow>LỚP HỌC PHẦN ĐANG THAM GIA</Eyebrow>
       <Text accessibilityRole="header" style={{ ...typography.heading, color: c.textPrimary }}>{subjectName ?? (subjectId != null ? "Lớp học phần của môn" : "Lớp học phần của tôi")}</Text>
       <Text style={{ ...typography.body, color: c.textMuted }}>Chọn một lớp để xem thông tin. Danh sách gồm cả học kỳ hiện tại và lịch sử.</Text>
-      <DemoNotice /><SelectedSummary />
+      <SelectedSummary />
       <AppTextInput label="Tìm lớp" placeholder="Mã lớp, môn học hoặc học kỳ…" value={search} onChangeText={setSearch} autoCapitalize="none" autoCorrect={false} />
     </View>}
       renderItem={item => <CourseClassCard item={item} />} itemKey={(item, index) => `${item.course_class_id ?? "class"}:${index}`}

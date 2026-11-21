@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error {
     code: string; status: number;
@@ -17,17 +16,16 @@ import { queryClient } from "@/api/query-client";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { getMySubmission, getMySubmissions, mutateSubmission, submissionMutationError } from "../src/features/questionbank/submissions.service";
 import { mapSubmissionUpdate, mayManageSubmission, nextSubmissionCursor, prefillSubmission, submissionDetail, submissionsPage } from "../src/features/questionbank/submissions.model";
-import { demoSubmissionDetails } from "../src/features/questionbank/submissions.demo";
+import { demoSubmissionDetails } from "./fixtures/submissions";
 import { useSubmissionEdit } from "../src/features/questionbank/submissions.edit.store";
 import { useProposalDraft } from "../src/features/questionbank/proposal.store";
 import { newQuestion } from "../src/features/questionbank/proposal.model";
 import { invalidateSubmissions, submissionKeys } from "../src/features/questionbank/submissions.queries";
 
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
 function detail() { return submissionDetail.parse(demoSubmissionDetails()[0]); }
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1);
+  jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1);
   useAuthStore.setState({ user }); useSubmissionEdit.getState().clear(); useProposalDraft.getState().clear(); queryClient.clear();
   jest.mocked(api.get).mockResolvedValue(detail()); jest.mocked(request).mockResolvedValue(null);
 });
@@ -182,11 +180,11 @@ test.each(["list", "detail", "mutation"])("late %s response cannot return old da
   finish(operation === "list" ? { contents: [] } : detail());
   await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
 });
-test("demo list/detail never use API; mutations explicitly refuse", async () => {
-  mode.DEMO_MODE = true; const owner = questionBankScope()!;
-  const page = await getMySubmissions(owner); expect(page.contents).toHaveLength(3);
-  const row = await getMySubmission(owner, 8101); expect(row.title).toContain("Demo");
-  await expect(mutateSubmission(owner, 8101)).rejects.toThrow("Demo");
-  await expect(mutateSubmission(owner, 8101, prefillSubmission(row))).rejects.toThrow("Demo");
-  expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+test("empty submissions stay empty and missing details reject instead of fabricating a submission", async () => {
+  const owner = questionBankScope()!;
+  jest.mocked(api.get).mockResolvedValueOnce({ contents: [] }).mockRejectedValue(new ApiError("404", "Not found", 404));
+  await expect(getMySubmissions(owner)).resolves.toMatchObject({ contents: [] });
+  await expect(getMySubmission(owner, 8101)).rejects.toMatchObject({ status: 404 });
+  await expect(mutateSubmission(owner, 8101)).rejects.toMatchObject({ status: 404 });
+  expect(request).not.toHaveBeenCalled();
 });

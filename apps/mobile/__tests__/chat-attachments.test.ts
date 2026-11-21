@@ -45,27 +45,27 @@ test("image byte limit is checked using metadata and the actual blob", async () 
   fetchMock.mockResolvedValueOnce({ blob: async () => new Blob([new Uint8Array(4 * 1024 * 1024 + 1)], { type: "image/jpeg" }) });
   await expect(pickChatAttachments("owner", 4, "IMAGE", 1)).rejects.toThrow(); expect(uploadMedia).not.toHaveBeenCalled();
 });
-test("native FILE is copied to owned cache, uploaded as CHAT, and only the cache copy is deleted", async () => {
-  const selected = { name: "notes.pdf", size: 5, type: "application/pdf", copy: jest.fn(async () => {}), delete: jest.fn() };
+test("native GIF is copied to owned cache, uploaded as CHAT, and only the cache copy is deleted", async () => {
+  const selected = { name: "original.gif", size: 5, type: "image/gif", copy: jest.fn(async () => {}), delete: jest.fn() };
   jest.mocked(File.pickFileAsync).mockResolvedValue({ canceled: false, result: selected } as any);
-  fetchMock.mockResolvedValue({ blob: async () => new Blob(["notes"], { type: "application/pdf" }) });
-  const result = await pickChatAttachments("owner", 4, "FILE", 1);
-  expect(result[0]).toMatchObject({ kind: "FILE", name: "notes.pdf", url: "https://example.invalid/0" });
+  fetchMock.mockResolvedValue({ blob: async () => new Blob(["GIF89a"], { type: "image/gif" }) });
+  const result = await pickChatAttachments("owner", 4, "GIF", 1);
+  expect(result[0]).toMatchObject({ kind: "GIF", name: "original.gif", url: "https://example.invalid/0" });
   expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/chat-/), expect.anything());
   expect(selected.copy).toHaveBeenCalledWith(native.testCopies[0]); expect(native.testCopies[0].delete).toHaveBeenCalledTimes(1); expect(selected.delete).not.toHaveBeenCalled();
 });
-test("FILE cancel and >15MB are rejected before upload or copy", async () => {
+test("GIF cancel and >4 MiB are rejected before upload or copy", async () => {
   jest.mocked(File.pickFileAsync).mockResolvedValueOnce({ canceled: true, result: null } as any);
-  expect(await pickChatAttachments("owner", 4, "FILE", 1)).toEqual([]);
-  jest.mocked(File.pickFileAsync).mockResolvedValueOnce({ canceled: false, result: { name: "big.pdf", size: 15 * 1024 * 1024 + 1, type: "application/pdf" } } as any);
-  await expect(pickChatAttachments("owner", 4, "FILE", 1)).rejects.toThrow(); expect(native.testCopies).toHaveLength(0); expect(uploadMedia).not.toHaveBeenCalled();
+  expect(await pickChatAttachments("owner", 4, "GIF", 1)).toEqual([]);
+  jest.mocked(File.pickFileAsync).mockResolvedValueOnce({ canceled: false, result: { name: "big.gif", size: 4 * 1024 * 1024 + 1, type: "image/gif" } } as any);
+  await expect(pickChatAttachments("owner", 4, "GIF", 1)).rejects.toThrow(); expect(native.testCopies).toHaveLength(0); expect(uploadMedia).not.toHaveBeenCalled();
 });
-test("failed verify preserves failure; owned FILE cache is still cleaned", async () => {
-  const selected = { name: "notes.pdf", size: 5, type: "application/pdf", copy: jest.fn(async () => {}) };
+test("failed verify preserves failure; owned GIF cache is still cleaned", async () => {
+  const selected = { name: "original.gif", size: 5, type: "image/gif", copy: jest.fn(async () => {}) };
   jest.mocked(File.pickFileAsync).mockResolvedValue({ canceled: false, result: selected } as any);
-  fetchMock.mockResolvedValue({ blob: async () => new Blob(["notes"], { type: "application/pdf" }) });
+  fetchMock.mockResolvedValue({ blob: async () => new Blob(["GIF89a"], { type: "image/gif" }) });
   jest.mocked(uploadMedia).mockRejectedValueOnce(new Error("Verify failed"));
-  await expect(pickChatAttachments("owner", 4, "FILE", 1)).rejects.toThrow("Verify failed"); expect(native.testCopies[0].delete).toHaveBeenCalled();
+  await expect(pickChatAttachments("owner", 4, "GIF", 1)).rejects.toThrow("Verify failed"); expect(native.testCopies[0].delete).toHaveBeenCalled();
 });
 test("401/403 preflight, abort and changed session cannot upload", async () => {
   jest.mocked(getMessages).mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { status: 403 }));
@@ -74,4 +74,44 @@ test("401/403 preflight, abort and changed session cannot upload", async () => {
   await expect(pickChatAttachments("owner", 4, "IMAGE", 1, controller.signal)).rejects.toThrow();
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockImplementationOnce(async () => { jest.mocked(assertChatOwner).mockImplementation(() => { throw new Error("Session changed"); }); return { canceled: false, assets: [asset] } as any; });
   await expect(pickChatAttachments("owner", 4, "IMAGE", 1)).rejects.toThrow("Session changed"); expect(uploadMedia).not.toHaveBeenCalled();
+});
+
+test("video selection validates MIME and size, then uploads unchanged with progress", async () => {
+  const video = { ...asset, fileName: "sample.mp4", mimeType: "video/mp4" };
+  const blob = new Blob(["video"], { type: "video/mp4" });
+  const limit = 15 * 1024 * 1024;
+  const selectVideo = (fileSize: number) => jest.mocked(ImagePicker.launchImageLibraryAsync)
+    .mockResolvedValueOnce({ canceled: false, assets: [{ ...video, fileSize }] } as any);
+  selectVideo(limit + 1);
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 1)).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+  selectVideo(100);
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 1)).rejects.toThrow();
+  selectVideo(100);
+  fetchMock.mockResolvedValueOnce({ blob: async () => new Blob([new Uint8Array(limit + 1)], { type: "video/mp4" }) });
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 1)).rejects.toThrow();
+  expect(uploadMedia).not.toHaveBeenCalled();
+
+  selectVideo(100);
+  fetchMock.mockResolvedValueOnce({ blob: async () => blob });
+  const onProgress = jest.fn();
+  jest.mocked(uploadMedia).mockImplementationOnce(async (files, options) => {
+    expect(files[0]).toEqual({ data: blob, content_type: "video/mp4", file_name: "sample.mp4", purpose: "CHAT" });
+    options?.onProgress?.({ step: "verify", completed: 1, total: 1 });
+    return ["https://example.invalid/sample.mp4"];
+  });
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 1, undefined, { onProgress }))
+    .resolves.toEqual([{ name: "sample.mp4", size: blob.size, kind: "VIDEO", url: "https://example.invalid/sample.mp4" }]);
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenLastCalledWith(expect.objectContaining({ mediaTypes: ["videos"], allowsEditing: false }));
+  expect(onProgress).toHaveBeenCalledWith({ step: "verify", completed: 1, total: 1 });
+});
+test("revoked hidden access while choosing video prevents upload", async () => {
+  let allowed = true;
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockImplementationOnce(async () => {
+    allowed = false;
+    return { canceled: false, assets: [asset] } as any;
+  });
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 1, undefined, { canAccess: () => allowed })).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(uploadMedia).not.toHaveBeenCalled();
 });

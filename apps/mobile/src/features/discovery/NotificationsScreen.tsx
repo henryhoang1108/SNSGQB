@@ -4,7 +4,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { Icon } from "@/components/design";
-import { DEMO_MODE } from "@/demo";
 import { useNetworkStore } from "@/store/network.store";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
@@ -35,7 +34,6 @@ export default function NotificationsScreen() {
 }
 function NotificationList({ owner }: { owner: string }) {
   const query = useNotifications(); const mutation = useReadNotifications(); const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online);
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Thông báo cần Live Mode và tài khoản backend. Không có thông báo mẫu." /></ScreenContainer>;
   const items = uniqueNotifications(query.data?.pages ?? []);
   const open = (item: Notification) => {
     const navigate = () => {

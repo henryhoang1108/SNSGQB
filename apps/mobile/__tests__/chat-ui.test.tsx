@@ -5,18 +5,22 @@ jest.mock("react", () => {
     useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; }, useRef: (initial: any) => cells[cell({ current: initial })] };
 });
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
+jest.mock("expo-image", () => ({ Image: "PrivateImage" }));
+jest.mock("../src/features/chat/hidden-vault", () => ({ useHiddenVault: () => mockVault, isHiddenVaultOpen: () => false, leaveHiddenRoom: jest.fn() }));
+const mockRoute: { conversationId: string; vault?: string } = { conversationId: "4" };
+const mockVault = { owner: null as string | null, knownHidden: {} as Record<number, true> };
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => ({ conversationId: "4" }), useIsFocused: () => true }));
+jest.mock("expo-router", () => ({ Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => mockRoute, useIsFocused: () => true }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: () => 1 }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
-jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
+jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useGroupInvitations: jest.fn(), useVisibleConversation: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
 jest.mock("../src/features/chat/service", () => ({ chatError: (error: Error) => error.message }));
+jest.mock("@/features/social/media", () => ({ pickAndUploadGroupAvatar: jest.fn() }));
 jest.mock("../src/features/chat/UserPicker", () => ({ UserPicker: "UserPicker" }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
 jest.mock("../src/features/chat/attachments", () => ({ MAX_CHAT_ATTACHMENTS: 10, pickChatAttachments: jest.fn() }));
@@ -25,12 +29,14 @@ const mockConnection = { owner: "scope", state: "connected" };
 jest.mock("../src/features/chat/connection.store", () => ({ useChatConnection: (selector?: any) => selector ? selector(mockConnection) : mockConnection }));
 jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { reconnect: jest.fn() } }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
+import { PostVideo } from "@/features/social/PostVideo";
 import { Alert } from "react-native";
 import { useEffect } from "react";
 import { router } from "expo-router";
-import { useChatMutation, useConversations, useMembers, useMessages } from "../src/features/chat/queries";
+import { useChatMutation, useConversations, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
 import ConversationsScreen from "../src/features/chat/ConversationsScreen";
 import RoomScreen from "../src/features/chat/RoomScreen";
+import GroupInvitationsScreen from "../src/features/chat/GroupInvitationsScreen";
 import GroupScreen from "../src/features/chat/GroupScreen";
 import { ConnectionStatus, MessageBubble } from "../src/features/chat/components";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
@@ -39,11 +45,10 @@ import { DirectChatButton } from "../src/features/chat/DirectChatButton";
 import { ComposerBar } from "../src/features/chat/ComposerBar";
 import { MessageMenu, messageActions } from "../src/features/chat/MessageMenu";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children), ...(node.type === ComposerBar ? elements(ComposerBar(node.props)) : [])]; }
-function expand(node: any) { hooks.begin(); return typeof node.type === "function" ? node.type(node.props) : node; }
+function expand(node: any) { hooks.begin(); const result = typeof node.type === "function" ? node.type(node.props) : node; if (typeof result.type === "function" && result.type.name === "Room") { hooks.begin(); return result.type(result.props); } return result; }
 function text(node: any): string { if (node == null || typeof node === "boolean") return ""; if (typeof node !== "object") return String(node); if (Array.isArray(node)) return node.map(text).join(""); return text(node.props?.children); }
-beforeEach(() => { hooks.reset(); jest.clearAllMocks(); mode.DEMO_MODE = false; mockConnection.state = "connected"; mockConnection.owner = "scope"; jest.mocked(router.canGoBack).mockReturnValue(true); jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn() } as any); });
+beforeEach(() => { hooks.reset(); jest.clearAllMocks(); delete mockRoute.vault; mockVault.owner = null; mockVault.knownHidden = {}; jest.mocked(useVisibleConversation).mockReturnValue({ data: true, isFetchedAfterMount: true } as any); mockConnection.state = "connected"; mockConnection.owner = "scope"; jest.mocked(router.canGoBack).mockReturnValue(true); jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn() } as any); });
 
 test("compact direct chat reports errors to its parent instead of squeezing feedback into the button column", () => {
   const onFeedback = jest.fn();
@@ -174,7 +179,8 @@ test("composer uses one attachment picker and icon-only send, without the backen
     const nodes = elements(expand(RoomScreen())); const picker = nodes.find(node => node.props?.title === "Đính kèm ảnh hoặc tệp"); expect(picker.props.iconOnly).toBe(true); picker.props.onPress();
     const choices = jest.mocked(Alert.alert).mock.calls[0]![2]!;
     choices.find(choice => choice.text === "Ảnh từ thư viện")!.onPress!(); expect(attach).toHaveBeenCalledWith("IMAGE");
-    choices.find(choice => choice.text === "Chọn tệp")!.onPress!(); expect(attach).toHaveBeenCalledWith("FILE");
+    choices.find(choice => choice.text === "Chọn video")!.onPress!(); expect(attach).toHaveBeenCalledWith("VIDEO");
+    choices.find(choice => choice.text === "Chọn GIF")!.onPress!(); expect(attach).toHaveBeenCalledWith("GIF");
     expect(nodes.find(node => node.props?.title === "Gửi tin nhắn").props.iconOnly).toBe(true);
     expect(nodes.some(node => node.props?.message === "Đã xác nhận tin nhắn trong lịch sử backend.")).toBe(false);
   } finally { spy.mockRestore(); }
@@ -196,7 +202,78 @@ test("conversation preview respects a revoked last message even if server still 
   const list = elements(ConversationsScreen()).find(n => n.type === "FlatList"); const row = list.props.renderItem({ item: list.props.data[0] });
   expect(text(row)).toContain("Tin nhắn đã được thu hồi"); expect(text(row)).not.toContain("Private old text");
 });
-test("Demo list never renders fabricated conversations", () => {
-  mode.DEMO_MODE = true; jest.mocked(useConversations).mockReturnValue({} as any); expect(elements(ConversationsScreen()).some(n => n.type === "FlatList")).toBe(false);
+test("an empty conversation response shows the empty state without sample rows", () => {
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items: [] }] } } as any);
+  const list = elements(ConversationsScreen()).find(n => n.type === "FlatList");
+  expect(list.props.data).toEqual([]);
+  expect(list.props.ListEmptyComponent.props.title).toBe("Chưa có hội thoại");
 });
 jest.mock("../src/features/chat/send", () => ({ sendChatMessage: jest.fn(), confirmMessageAttempt: jest.fn(), storedMessageAttempt: () => null, UnconfirmedMessageError: class extends Error {} }));
+
+test("invitation screen excludes expired rows and opens the conversation ID only after acceptance", () => {
+  const mutate = jest.fn();
+  jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
+  jest.mocked(useGroupInvitations).mockReturnValue({ data: [
+    { invitation_id: 17, group_name: "Current group", expires_at: new Date(Date.now() + 60_000).toISOString() },
+    { invitation_id: 19, group_name: "Expired group", expires_at: new Date(Date.now() - 60_000).toISOString() },
+  ] } as any);
+  const tree = expand(GroupInvitationsScreen());
+  expect(text(tree)).toContain("Current group"); expect(text(tree)).not.toContain("Expired group");
+  elements(tree).find(node => node.props?.title === "Chấp nhận").props.onPress();
+  expect(mutate.mock.calls[0]![0]).toEqual({ owner: "scope", action: { kind: "acceptInvitation", invitationId: 17 } });
+  expect(router.replace).not.toHaveBeenCalled();
+  mutate.mock.calls[0]![1].onSuccess({ kind: "acceptInvitation", data: { conversation_id: 42 } });
+  expect(router.replace).toHaveBeenCalledWith({ pathname: "/chat/room", params: { conversationId: "42" } });
+});
+
+test("chief can choose a successor by user ID and members display Vietnamese roles", () => {
+  const mutate = jest.fn();
+  jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
+  jest.mocked(useMembers).mockReturnValue({ data: [
+    { user_id: 1, role: "CHIEF", full_name: "An" }, { user_id: 7, role: "VILLAGE_ELDER", full_name: "Bình" },
+  ] } as any);
+  const group = () => expand(GroupScreen());
+  expect(text(group())).toContain("Tù trưởng"); expect(text(group())).toContain("Già làng");
+  elements(group()).find(node => node.props?.title === "Chọn người kế nhiệm").props.onPress();
+  elements(group()).find(node => node.props?.title === "Bình").props.onPress();
+  elements(group()).find(node => node.props?.title === "Rời nhóm").props.onPress();
+  jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find(button => button.text === "Rời nhóm")!.onPress!();
+  expect(mutate.mock.calls[0]![0]).toEqual({ owner: "scope", action: { kind: "leave", conversationId: 4, newChiefId: 7 } });
+});
+
+test("vault-tagged deep links cannot mount history without a current verified handoff", () => {
+  mockRoute.vault = "1";
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 99, content: "Sensitive" }] }] } } as any);
+  const tree = expand(RoomScreen());
+  expect(elements(tree).find(node => node.type === "ErrorState").props.message).toContain("Kho hội thoại ẩn đã khóa");
+  expect(useMessages).not.toHaveBeenCalled();
+  expect(text(tree)).not.toContain("Sensitive");
+});
+
+test("normal deep links wait for fresh authorization and hide cached hidden conversations", () => {
+  jest.mocked(useVisibleConversation).mockReturnValue({ data: true, isFetchedAfterMount: false } as any);
+  expect(elements(expand(RoomScreen())).some(node => node.type === "LoadingState")).toBe(true);
+  expect(useMessages).not.toHaveBeenCalled();
+
+  mockVault.owner = "scope";
+  mockVault.knownHidden = { 4: true };
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items: [
+    { conversation_id: 4, display_name: "Sensitive", last_message: { content: "Private" } }, { conversation_id: 5, display_name: "Public" },
+  ] }] } } as any);
+  const list = elements(ConversationsScreen()).find(node => node.type === "FlatList");
+  expect(list.props.data.map((row: { conversation_id: number }) => row.conversation_id)).toEqual([5]);
+});
+
+test("video uses the native player path and a private GIF animates without disk cache", () => {
+  const uri = "https://example.invalid/chat-media";
+  const video = { message_id: 1, message_type: "VIDEO" as const, media_urls: [uri] };
+  const gif = { ...video, message_type: "GIF" as const };
+  const allowed = () => true;
+  expect(elements(MessageBubble({ message: video, privateAccess: allowed })).find(node => node.type === PostVideo)?.props)
+    .toMatchObject({ media: { url: uri }, canAccess: allowed });
+  expect(elements(MessageBubble({ message: gif, privateAccess: allowed })).find(node => node.type === "PrivateImage")?.props)
+    .toMatchObject({ source: { uri }, autoplay: true, cachePolicy: "none" });
+  for (const message of [video, gif]) {
+    expect(elements(MessageBubble({ message, privateAccess: () => false })).some(node => node.type === PostVideo || node.type === "PrivateImage")).toBe(false);
+  }
+});

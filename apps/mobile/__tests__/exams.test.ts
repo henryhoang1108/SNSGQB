@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error {
     code: string; status: number;
@@ -20,12 +19,11 @@ import { api, ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
-import { demoExam, demoExamClasses } from "../src/features/exams/demo";
+import { demoExam, demoExamClasses } from "./fixtures/exams";
 import { difficultySchema, examDetailSchema, examListSchema, generateExamSchema, mapGenerateForm, type GenerateForm } from "../src/features/exams/model";
 import { generateExam, loadExam, loadExamClasses, loadMyExams, requestExamExport } from "../src/features/exams/service";
 import { examKeys, recordGeneratedExam } from "../src/features/exams/queries";
 import { exportAndShareExam, exportFileMetadata } from "../src/features/exams/export";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const lecturer = { userId: 1, fullName: "Lecturer", username: "test", role: "LECTURER" as const };
 const body = () => ({ subject_id: 101, class_ids: [9501], question_count: 10 });
 const form = (): GenerateForm => ({ subjectId: 101, classIds: [9501], title: "", count: "", useDifficulty: false, easy: "0.3", medium: "0.5", hard: "0.2", unclassified: "0", topics: [], shuffle: false, answerKey: false });
@@ -33,7 +31,7 @@ const options = { format: "pdf" as const, include_answer_key: false, paper_size:
 const url = "https://storage.example.org/exam.pdf?signature=TEST_ONLY";
 let download: jest.Mock; let cancel: jest.Mock;
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false; useAuthStore.setState({ user: lecturer }); queryClient.clear();
+  jest.clearAllMocks(); useAuthStore.setState({ user: lecturer }); queryClient.clear();
   jest.mocked(api.get).mockResolvedValue(demoExamClasses()); jest.mocked(api.post).mockResolvedValue(demoExam());
   jest.mocked(Sharing.isAvailableAsync).mockResolvedValue(true); jest.mocked(Sharing.shareAsync).mockResolvedValue(undefined);
   jest.mocked(FS.getInfoAsync).mockResolvedValue({ exists: true, uri: "file:///cache/temp", size: 12, isDirectory: false, modificationTime: 0 });
@@ -192,9 +190,12 @@ test.each(["list", "detail", "generate"])("late %s response after logout cannot 
   useAuthStore.setState({ user: null }); finish(kind === "list" ? { items: [] } : demoExam());
   await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" }); recordGeneratedExam(owner, demoExam()); expect(queryClient.getQueryData(examKeys.detail(owner, 8501))).toBeUndefined();
 });
-test("demo shows exam/classes without API but refuses generate and export/download", async () => {
-  mode.DEMO_MODE = true; const owner = questionBankScope()!;
-  await expect(loadMyExams(owner)).resolves.toMatchObject({ items: [{ exam_id: 8501 }] }); await expect(loadExam(owner, 8501)).resolves.toEqual(demoExam()); await expect(loadExamClasses(owner)).resolves.toEqual(demoExamClasses());
-  await expect(generateExam(owner, body())).rejects.toThrow("Demo"); await expect(exportAndShareExam(owner, 8501, options)).rejects.toThrow("Demo");
+test("students cannot access exam reads, generation, or export through a local bypass", async () => {
+  useAuthStore.setState({ user: { ...lecturer, role: "STUDENT" } }); const owner = questionBankScope()!;
+  await expect(loadMyExams(owner)).rejects.toMatchObject({ status: 403 });
+  await expect(loadExam(owner, 8501)).rejects.toMatchObject({ status: 403 });
+  await expect(loadExamClasses(owner)).rejects.toMatchObject({ status: 403 });
+  await expect(generateExam(owner, body())).rejects.toMatchObject({ status: 403 });
+  await expect(exportAndShareExam(owner, 8501, options)).rejects.toMatchObject({ status: 403 });
   expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled(); expect(FS.createDownloadResumable).not.toHaveBeenCalled(); expect(Sharing.shareAsync).not.toHaveBeenCalled();
 });

@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { api, ApiError } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { reviewDetail, reviewPage, rejectSchema, type ReviewAction } from "./model";
 export function assertReviewer(owner: string) {
   if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
-  if (DEMO_MODE || useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Xét duyệt chỉ dành cho giảng viên trong Live Mode.", 403);
+  if (useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Xét duyệt chỉ dành cho giảng viên.", 403);
 }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi xét duyệt không hợp lệ.", 200); return result.data; }
 function id(value: number) { return z.number().int().positive().safe().parse(value); }

@@ -1,11 +1,9 @@
 import { z } from "zod";
 import { api, request, ApiError } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { useNetworkStore, OfflineError } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { id, searchType, searchPageSchema, notificationPageSchema, readAck, type SearchType } from "./model";
 export function assertDiscoveryOwner(owner: string) {
-  if (DEMO_MODE) throw new Error("Chức năng này cần Live Mode, không có dữ liệu mẫu.");
   if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
   if (useNetworkStore.getState().online === false) throw new OfflineError();
 }

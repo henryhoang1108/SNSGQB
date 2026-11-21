@@ -10,7 +10,6 @@ jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), useLocalSea
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppTextInput: "AppTextInput", Feedback: "Feedback", LoadingState: "LoadingState", EmptyState: "EmptyState", ErrorState: "ErrorState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector({ user: { userId: 7, role: "LECTURER" } }) }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
@@ -29,11 +28,10 @@ import { MyPostsScreen, UserPostsScreen, VideoPostsScreen, PostList } from "../s
 import { LecturerNoteForm } from "../src/features/social/LecturerNoteForm";
 import { PostVideo, isVideoUrl } from "../src/features/social/PostVideo";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 function nodes(node: any): any[] { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(nodes); return [node, ...nodes(node.props?.children)]; }
 const approved = { post_id: 11, post_type: "QUESTION_APPROVED_NOTIFICATION" as const, can_edit_lecturer_note: true, lecturer_note: "Old note" };
 beforeEach(() => {
-  hooks.reset(); jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(useIsFocused).mockReturnValue(true); jest.mocked(useLocalSearchParams).mockReturnValue({}); jest.mocked(questionBankScope).mockReturnValue("scope");
+  hooks.reset(); jest.clearAllMocks(); jest.mocked(useIsFocused).mockReturnValue(true); jest.mocked(useLocalSearchParams).mockReturnValue({}); jest.mocked(questionBankScope).mockReturnValue("scope");
   jest.mocked(usePostCollection).mockReturnValue({ data: { pages: [{ items: [] }] } } as any);
   jest.mocked(useSocialWrite).mockReturnValue({ mutate: jest.fn() } as any);
   jest.mocked(useSubjects).mockReturnValue({ data: [{ subject_id: 3, code: "IT4788", name: "Ứng dụng đa nền tảng" }] } as any);
@@ -89,9 +87,10 @@ test("video subject dropdown selects only backend IDs and can clear the filter",
   nodes(library.props.header).find(node => node.props?.icon === "filter").props.onPress(); library = renderLibrary();
   nodes(library.props.header).find(node => node.props?.title === "Tất cả môn học" && !node.props.icon).props.onPress(); expect(renderLibrary().props.collection).toEqual({ kind: "videos" });
 });
-test("Demo does not render fabricated posts; write entry navigates to the existing composer", () => {
-  mode.DEMO_MODE = true; hooks.begin(); expect(nodes(PostList({ collection: { kind: "mine" }, title: "Mine" })).some(node => node.type === "FlatList")).toBe(false);
-  mode.DEMO_MODE = false; nodes(list().props.ListHeaderComponent).find(node => node.props?.title === "Viết bài mới").props.onPress(); expect(router.push).toHaveBeenCalledWith("/social/compose");
+test("empty own-post results stay empty and the write entry opens the composer", () => {
+  const props = list().props;
+  expect(props.data).toEqual([]);
+  nodes(props.ListHeaderComponent).find(node => node.props?.title === "Viết bài mới").props.onPress(); expect(router.push).toHaveBeenCalledWith("/social/compose");
 });
 test("note prefills server content, submits once, and closes only after successful response", () => {
   const mutate = jest.fn(); const saved = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate } as any);

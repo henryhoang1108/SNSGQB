@@ -3,7 +3,6 @@ jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn() }));
 jest.mock("../src/features/questionbank/components", () => ({ DemoNotice: "DemoNotice" }));
 jest.mock("../src/features/practice/components", () => ({ PracticeImage: "PracticeImage" }));
@@ -25,9 +24,8 @@ function text(node: any): string {
   if (Array.isArray(node)) return node.map(text).join("");
   return text(node.props?.children);
 }
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false;
+  jest.clearAllMocks();
   jest.mocked(useAuthStore).mockReturnValue("LECTURER");
 });
 test("exam list differentiates loading, empty, error with retry and refresh", () => {
@@ -49,10 +47,11 @@ test("pagination and detail navigation use real response ID", () => {
   const row = list.props.renderItem({ item: { exam_id: 9 } });
   elements(row).find(n => n.type === "AppButton").props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/question/exam-detail", params: { examId: "9" } });
 });
-test("live student sees explanation while demo student may preview", () => {
+test("only lecturers reach the real exam list", () => {
   jest.mocked(useAuthStore).mockReturnValue("STUDENT"); jest.mocked(useMyExams).mockReturnValue({ data: { pages: [] } } as any);
   expect(elements(ExamsScreen({})).some(n => n.type === "FlatList")).toBe(false);
-  mode.DEMO_MODE = true; expect(elements(ExamsScreen({})).some(n => n.type === "FlatList")).toBe(true);
+  jest.mocked(useAuthStore).mockReturnValue("LECTURER");
+  expect(elements(ExamsScreen({})).some(n => n.type === "FlatList")).toBe(true);
 });
 test("exam questions reveal correctness only when backend supplies true; no inferred explanation", () => {
   const hidden = ExamQuestions({ exam: { questions: [{ content: "Question", options: [{ key: "A", text: "Option" }] }] } });

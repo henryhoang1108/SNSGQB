@@ -2,12 +2,12 @@ import { chatRealtimeAdapter } from "./realtime.adapter";
 import { assertChatOwner } from "./service";
 
 /** Only documented outbound payloads. No incoming typing/read JSON is guessed. */
-export function createChatActivity(owner: string, conversationId: number, canPublish: () => boolean) {
+export function createChatActivity(owner: string, conversationId: number, canPublish: () => boolean, canStop = canPublish) {
   let disposed = false; let typing = false; let timer: ReturnType<typeof setTimeout> | undefined; let lastTypingAt = 0; let lastRead = 0;
-  const allowed = () => { if (disposed || !canPublish()) return false; try { assertChatOwner(owner); return true; } catch { return false; } };
+  const allowed = (permission = canPublish) => { if (disposed || !permission()) return false; try { assertChatOwner(owner); return true; } catch { return false; } };
   const stop = () => {
     if (timer) clearTimeout(timer); timer = undefined;
-    if (typing && allowed()) { try { chatRealtimeAdapter.sendTyping({ conversation_id: conversationId, typing: false }); } catch { /* best effort, never queue presence */ } }
+    if (typing && allowed(canStop)) { try { chatRealtimeAdapter.sendTyping({ conversation_id: conversationId, typing: false }); } catch { /* best effort, never queue presence */ } }
     typing = false; lastTypingAt = 0;
   };
   return {
@@ -23,7 +23,7 @@ export function createChatActivity(owner: string, conversationId: number, canPub
       if (!allowed() || !Number.isSafeInteger(messageId) || messageId <= lastRead) return;
       try { chatRealtimeAdapter.sendRead({ conversation_id: conversationId, message_id: messageId }); lastRead = messageId; } catch { /* next successful connection/view retries */ }
     },
-    resetConnection: () => { stop(); lastRead = 0; },
+    resetConnection: stop,
     stop,
     dispose: () => { stop(); disposed = true; },
   };

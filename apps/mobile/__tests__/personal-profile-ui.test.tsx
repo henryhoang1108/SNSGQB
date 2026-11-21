@@ -10,7 +10,6 @@ jest.mock("@/components/ui", () => ({ AppButton: "AppButton", Avatar: "Avatar", 
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/components/ExitApp", () => ({ ExitApp: "ExitApp" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector(mockAuth) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: jest.fn(() => "scope") }));
@@ -18,6 +17,8 @@ jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "Po
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn() }));
 jest.mock("../src/features/profile/image", () => ({ useProfileImage: jest.fn() }));
+jest.mock("../src/features/relationships/queries", () => ({ useMyRelationshipStats: jest.fn() }));
+import { useMyRelationshipStats } from "../src/features/relationships/queries";
 import { router, useIsFocused } from "expo-router";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { useSocialOwner } from "../src/features/social/queries";
@@ -27,10 +28,9 @@ import ProfileScreen from "../src/features/profile/ProfileScreen";
 import { ProfileDetails } from "../src/features/profile/ProfileDetails";
 import type { Profile } from "../src/features/profile/model";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const profile: Profile = { user_id: 7, full_name: "Test User", role: "STUDENT", email: "test@example.invalid", student_lecturer_code: "20230000", timezone: "Asia/Ho_Chi_Minh", date_of_birth: "2000-01-02", bio: "User biography", verified: true };
 let mockAuth: any; let currentKey: unknown;
-const mutateAsync = jest.fn(), refetch = jest.fn(), logout = jest.fn();
+const mutateAsync = jest.fn(), refetch = jest.fn(), refetchStats = jest.fn(), logout = jest.fn();
 function render() {
   const outer = ProfileScreen();
   if (outer.key !== currentKey) { hooks.reset(); currentKey = outer.key; }
@@ -42,9 +42,10 @@ function button(title: string) { return nodes(render()).find(node => node.props?
 function openMenu() { button("Tùy chọn hồ sơ cá nhân").props.onPress(); }
 function dismissMenu() { nodes(render()).find(node => node.type === "SocialSheet").props.onClose(); }
 beforeEach(() => {
-  hooks.reset(); currentKey = undefined; jest.clearAllMocks(); mode.DEMO_MODE = false;
+  hooks.reset(); currentKey = undefined; jest.clearAllMocks();
   mockAuth = { user: { userId: 7, fullName: "Test User", role: "STUDENT" }, logout };
   jest.mocked(questionBankScope).mockReturnValue("scope"); jest.mocked(useSocialOwner).mockReturnValue("scope"); jest.mocked(useIsFocused).mockReturnValue(true);
+  jest.mocked(useMyRelationshipStats).mockReturnValue({ refetch: refetchStats } as any);
   jest.mocked(useMyProfile).mockReturnValue({ data: profile, refetch } as any); jest.mocked(useProfileImage).mockReturnValue({ mutateAsync } as any); mutateAsync.mockResolvedValue(profile);
   logout.mockImplementation(async () => { jest.mocked(questionBankScope).mockReturnValue(null); mockAuth.user = null; });
 });
@@ -114,7 +115,28 @@ test.each(["account", "blur"])("a queued image action is discarded on %s before 
   else { jest.mocked(useIsFocused).mockReturnValue(false); render(); }
   close(); await settle(); expect(mutateAsync).not.toHaveBeenCalled();
 });
-test("Demo remains optional and never renders a live own-post query", () => {
-  mode.DEMO_MODE = true; const tree = render(); expect(tree.type).toBe("ScreenContainer"); expect(nodes(tree).some(node => node.type === "PostList")).toBe(false);
-  openMenu(); expect(button("Đổi ảnh đại diện")).toBeUndefined(); expect(button("Đăng xuất")).toBeUndefined(); expect(button("Giao diện")).toBeDefined();
+test("missing profile data does not create a person or enable image changes", () => {
+  jest.mocked(useMyProfile).mockReturnValue({ isPending: true } as any);
+  const tree = render();
+  expect(nodes(tree).some(node => node.type === "LoadingState" || node.props?.refreshing !== undefined)).toBe(true);
+  openMenu(); expect(button("Đổi ảnh đại diện")?.props.disabled).toBe(true); expect(button("Giao diện")).toBeDefined();
+});
+
+test("personal stats show backend totals including zero and open the matching relationship lists", () => {
+  jest.mocked(useMyRelationshipStats).mockReturnValue({ data: { friends_count: 0, followers_count: 3, following_count: 8 }, refetch: refetchStats } as any);
+  const tree = render();
+  for (const [label, kind] of [["Bạn bè 0", "friends"], ["Người theo dõi 3", "followers"], ["Đang theo dõi 8", "following"]]) {
+    nodes(tree).find(node => node.props?.accessibilityLabel === label).props.onPress();
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: "/social/relationships", params: { kind } });
+  }
+  tree.props.onRefresh();
+  expect(refetchStats).toHaveBeenCalledTimes(1);
+});
+
+test("missing stats do not create zero counts", () => {
+  jest.mocked(useMyRelationshipStats).mockReturnValue({ data: { followers_count: 2 }, refetch: refetchStats } as any);
+  const labels = nodes(render()).map(node => node.props?.accessibilityLabel);
+  expect(labels).toContain("Người theo dõi 2");
+  expect(labels).not.toContain("Bạn bè 0");
+  expect(labels).not.toContain("Đang theo dõi 0");
 });

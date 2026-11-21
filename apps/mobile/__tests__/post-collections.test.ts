@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number; constructor(value: string, message: string, httpStatus: number) { super(message); this.code = value; this.status = httpStatus; } }
   return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
@@ -21,11 +20,10 @@ import { assertNotBlocked } from "../src/features/relationships/service";
 import { getPostCollection, writeSocial, type PostCollection } from "../src/features/social/service";
 import { canWriteLecturerNote, lecturerNoteSchema, mergePostPages, nextCursor } from "../src/features/social/model";
 import { socialKeys, invalidateSocial, recordSocialSuccess } from "../src/features/social/queries";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const student = { userId: 7, role: "STUDENT" as const, fullName: "Student", username: "student" };
 const approved = { post_id: 11, post_type: "QUESTION_APPROVED_NOTIFICATION" as const, can_edit_lecturer_note: true, lecturer_note: "Old", author: { user_id: 99 } };
 const scope = () => questionBankScope()!;
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; useAuthStore.setState({ user: student }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue({ items: [], pagination: { has_next: false } }); jest.mocked(request).mockResolvedValue(null); });
+beforeEach(() => { jest.clearAllMocks(); useAuthStore.setState({ user: student }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue({ items: [], pagination: { has_next: false } }); jest.mocked(request).mockResolvedValue(null); });
 afterEach(() => queryClient.clear());
 test.each([
   { collection: { kind: "mine" }, path: "/posts/me", limit: 10 },
@@ -56,7 +54,8 @@ test("invalid IDs and network errors are explicit; Demo never calls the backend"
   for (const collection of [{ kind: "user", userId: 0 }, { kind: "videos", subjectId: -1 }] as PostCollection[]) await expect(getPostCollection(scope(), collection)).rejects.toThrow();
   expect(api.get).not.toHaveBeenCalled(); jest.mocked(api.get).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0));
   await expect(getPostCollection(scope(), { kind: "mine" })).rejects.toMatchObject({ code: "NETWORK" });
-  jest.clearAllMocks(); mode.DEMO_MODE = true; await expect(getPostCollection(scope(), { kind: "videos" })).rejects.toThrow("Live Mode"); expect(api.get).not.toHaveBeenCalled();
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [] });
+  await expect(getPostCollection(scope(), { kind: "videos" })).resolves.toMatchObject({ items: [] });
 });
 test("pagination dedupes IDs, preserves first server row and stops looping cursors", () => {
   expect(mergePostPages([{ items: [{ post_id: 3, content: "New" }, { post_id: 2 }] }, { items: [{ post_id: 3, content: "Old" }, { post_id: 0 }, {}] }])).toEqual([{ post_id: 3, content: "New" }, { post_id: 2 }]);

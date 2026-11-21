@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number;
     constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
@@ -9,6 +8,7 @@ jest.mock("@/store/auth.store", () => {
   return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
 });
 jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {}, useNetworkStore: Object.assign(jest.fn(() => true), { getState: () => ({ online: true }) }) }));
+import { QueryObserver } from "@tanstack/react-query";
 import { api, ApiError, request } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
@@ -16,13 +16,12 @@ import { questionBankScope } from "../src/features/questionbank/selection.store"
 import { publicUserSchema, searchPage, friendsPage, sentPage, receivedPage, followingPage, followersPage, blockedPage, profileActions, type RelationAction, type RelationList } from "../src/features/relationships/model";
 import { relationRows } from "../src/features/relationships/list.model";
 import { getPublicUser, getRelationList, listPaths, mapRelationAction, mutateRelationship, searchUsers, relationshipError } from "../src/features/relationships/service";
-import { invalidateRelationships, relationKeys } from "../src/features/relationships/queries";
+import { invalidateRelationships, relationKeys, nextRelationPage } from "../src/features/relationships/queries";
 import { nextCursor } from "../src/features/social/model";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const viewer = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
 const person = () => ({ user_id: 2, full_name: "Person", avatar_url: null });
 const profile = () => ({ ...person(), role: "STUDENT" as const, relationships: { is_friend: false, is_followed: false, is_following: true, friend_request_status: "NONE" as const } });
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(profile()); jest.mocked(request).mockResolvedValue({}); });
+beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(profile()); jest.mocked(request).mockResolvedValue({}); });
 afterAll(() => queryClient.clear());
 test("search whitelists public user fields and discards email/private extras", async () => {
   jest.mocked(api.get).mockResolvedValue({ items: [{ type: "USER", user: { ...person(), email: "private@example.invalid", date_of_birth: "2000-01-01", major: "CS" } }], pagination: { after: 10, has_next: true }, total_hits: 20 });
@@ -147,10 +146,81 @@ test.each(["search", "profile", "list", "write"])("late %s response cannot retur
   else { jest.mocked(api.get).mockImplementation(() => new Promise(resolve => { finish = resolve; })); pending = kind === "search" ? searchUsers(owner, "Test") : kind === "profile" ? getPublicUser(owner, 2) : getRelationList(owner, "friends"); }
   useAuthStore.setState({ user: { ...viewer, userId: 3 } }); finish(kind === "profile" ? profile() : kind === "write" ? { following: true } : { items: [] }); await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
 });
-test("Live errors do not fallback to mock; old Demo explicitly refuses relationships", async () => {
+test("transport failures and invalidated sessions do not fabricate relationships", async () => {
+  const owner = questionBankScope()!;
   jest.mocked(api.get).mockRejectedValue(new ApiError("NETWORK", "Offline", 0));
-  await expect(searchUsers(questionBankScope()!, "Test")).rejects.toMatchObject({ code: "NETWORK" });
-  jest.clearAllMocks(); mode.DEMO_MODE = true; const owner = questionBankScope()!;
-  await expect(searchUsers(owner, "Test")).rejects.toThrow("Live Mode"); await expect(getRelationList(owner, "friends")).rejects.toThrow("Live Mode"); await expect(mutateRelationship(owner, 2, "follow")).rejects.toThrow("Live Mode");
+  await expect(searchUsers(owner, "Test")).rejects.toMatchObject({ code: "NETWORK" });
+  jest.clearAllMocks(); useAuthStore.setState({ user: null });
+  await expect(searchUsers(owner, "Test")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  await expect(getRelationList(owner, "friends")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  await expect(mutateRelationship(owner, 2, "follow")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
   expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+});
+
+test.each(["friends", "sent", "received"] as const)("%s prefers the opaque cursor and sends only cursor for its next page", async kind => {
+  const owner = questionBankScope()!;
+  const cursor = "2026-11-19T00:00:00Z|42";
+  const legacy = { after: 1728200000000, has_next: true };
+  jest.mocked(api.get)
+    .mockResolvedValueOnce({ items: [], next_cursor: cursor, pagination: legacy })
+    .mockResolvedValueOnce({ items: [], next_cursor: null, pagination: legacy });
+  const first = await getRelationList(owner, kind);
+  expect(api.get).toHaveBeenNthCalledWith(1, listPaths[kind], { limit: 20 }, { signal: undefined });
+  const next = nextRelationPage(first);
+  expect(next).toBe(cursor);
+  const second = await getRelationList(owner, kind, next);
+  expect(api.get).toHaveBeenNthCalledWith(2, listPaths[kind], { limit: 20, cursor }, { signal: undefined });
+  expect(nextRelationPage(second, cursor, [undefined, cursor])).toBeUndefined();
+});
+
+test("legacy fallback occurs only when the cursor field is absent and repeated page tokens stop pagination", () => {
+  const opaque = "2026-11-19T00:00:00Z|42";
+  const numeric = 1728200000000;
+  const pagination = { after: numeric, has_next: true };
+  const legacy = { kind: "friends", data: friendsPage.parse({ pagination }) } as const;
+  const modern = { kind: "friends", data: friendsPage.parse({ next_cursor: opaque, pagination }) } as const;
+  expect(nextRelationPage(legacy, opaque, [undefined, opaque])).toBe(numeric);
+  expect(nextRelationPage(legacy, opaque, [undefined, numeric, opaque])).toBeUndefined();
+  expect(nextRelationPage(modern, opaque)).toBeUndefined();
+  expect(nextRelationPage(modern, numeric, [undefined, opaque, numeric])).toBeUndefined();
+});
+
+test("overlapping friendship pages keep one row per backend user ID", () => {
+  const first = { kind: "friends", data: friendsPage.parse({ items: [{ user_id: 42, full_name: "First" }] }) } as const;
+  const second = { kind: "friends", data: friendsPage.parse({ items: [{ user_id: 42 }, { user_id: 43 }] }) } as const;
+  expect(relationRows([first, second]).map(row => row.person)).toEqual([{ user_id: 42, full_name: "First" }, { user_id: 43 }]);
+});
+
+test.each(["following", "followers"] as const)("%s preserves opaque cursors, stops on null or repetition, and supports legacy after", async kind => {
+  const owner = questionBankScope()!;
+  const cursor = "2026-11-19T00:00:00Z|42";
+  const pagination = { after: 1728200000000, has_next: true };
+  jest.mocked(api.get)
+    .mockResolvedValueOnce({ items: [{ user_id: 42 }], next_cursor: cursor, pagination })
+    .mockResolvedValueOnce({ items: [{ user_id: 42 }, { user_id: 43 }], next_cursor: null, pagination })
+    .mockResolvedValueOnce({ items: [], pagination });
+  const first = await getRelationList(owner, kind);
+  const next = nextRelationPage(first);
+  expect(next).toBe(cursor);
+  expect(nextRelationPage(first, undefined, [cursor])).toBeUndefined();
+  const second = await getRelationList(owner, kind, next);
+  expect(api.get).toHaveBeenLastCalledWith(listPaths[kind], { limit: 20, cursor }, { signal: undefined });
+  expect(nextRelationPage(second)).toBeUndefined();
+  expect(relationRows([first, second]).map(row => row.person.user_id)).toEqual([42, 43]);
+  const legacy = await getRelationList(owner, kind);
+  expect(nextRelationPage(legacy)).toBe(pagination.after);
+});
+
+test("relationship invalidation refreshes active self stats through the public-profile API", async () => {
+  const owner = questionBankScope()!;
+  const key = relationKeys.myStats(owner, viewer.userId);
+  queryClient.setQueryData(key, { user_id: viewer.userId, friends_count: 0, followers_count: 1, following_count: 2 });
+  jest.mocked(api.get).mockResolvedValue({ user_id: viewer.userId, friends_count: 1, followers_count: 2, following_count: 3 });
+  const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: ({ signal }) => getPublicUser(owner, viewer.userId, signal), staleTime: Infinity });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    await invalidateRelationships(owner);
+    expect(api.get).toHaveBeenCalledWith("/users/1", undefined, { signal: expect.anything() });
+    expect(observer.getCurrentResult().data).toMatchObject({ friends_count: 1, followers_count: 2, following_count: 3 });
+  } finally { unsubscribe(); }
 });

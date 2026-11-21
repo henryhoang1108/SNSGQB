@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error {
     code: string; status: number;
@@ -9,8 +8,7 @@ jest.mock("@/api/client", () => {
 import { api, ApiError } from "@/api/client";
 import { getEnrolledCourseClasses, getSubjects } from "../src/features/questionbank/service";
 
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
-beforeEach(() => { jest.resetAllMocks(); mode.DEMO_MODE = false; });
+beforeEach(() => { jest.resetAllMocks(); });
 test("live subjects GET uses no invented query params and validates the unwrapped array", async () => {
   const signal = new AbortController().signal;
   const list = [{ subject_id: 10, name: "Lập trình", code: "IT01" }];
@@ -41,13 +39,9 @@ test.each([401, 403, 0, 500])("propagates transport/auth errors (%i), without a 
   await expect(getSubjects()).rejects.toBe(error);
   await expect(getEnrolledCourseClasses()).rejects.toBe(error);
 });
-test("demo validates sample arrays without calling the API or fetch", async () => {
-  mode.DEMO_MODE = true;
-  const fetchMock = jest.spyOn(globalThis, "fetch");
-  try {
-    expect((await getSubjects()).every(item => item.code?.startsWith("DEMO-"))).toBe(true);
-    expect((await getEnrolledCourseClasses()).some(item => item.can_propose === false)).toBe(true);
-    expect(api.get).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  } finally { fetchMock.mockRestore(); }
+test("the subject and class services pass through empty API responses with no fallback", async () => {
+  jest.mocked(api.get).mockResolvedValue([]);
+  await expect(getSubjects()).resolves.toEqual([]);
+  await expect(getEnrolledCourseClasses()).resolves.toEqual([]);
+  expect(api.get).toHaveBeenCalledTimes(2);
 });

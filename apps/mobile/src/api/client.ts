@@ -1,7 +1,6 @@
 import Constants from "expo-constants";
 import { assertOnline } from "@/store/network.store";
-import { DEMO_MODE } from "@/demo";
-import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy";
+import { isKnownExpiredToken, isOnboardingApi, isPublicApi } from "@/features/auth/access-policy";
 
 /**
  * Client HTTP cho toàn bộ API.
@@ -10,7 +9,7 @@ import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy"
  * - envelope: { code, message, data }; thành công là code === "0000"
  * - base path: /api/v1
  * - auth: Authorization: Bearer <access_token>
- * - 401 -> gọi /auth/refresh một lần, thất bại thì logout
+ * - 401 -> gọi /auth/native/refresh một lần, thất bại thì logout
  */
 
 export interface ApiEnvelope<T> {
@@ -48,6 +47,7 @@ type TokenProvider = () => string | null;
 type RefreshHandler = () => Promise<string | null>;
 type UnauthorizedHandler = () => void;
 
+let getOnboardingToken: TokenProvider = () => null;
 let getAccessToken: TokenProvider = () => null;
 let refreshAccessToken: RefreshHandler = async () => null;
 let onUnauthorized: UnauthorizedHandler = () => { };
@@ -55,11 +55,13 @@ let getSessionVersion = () => 0;
 
 export function configureAuth(deps: {
   getAccessToken: TokenProvider;
+  getOnboardingToken?: TokenProvider;
   refreshAccessToken: RefreshHandler;
   onUnauthorized: UnauthorizedHandler;
   getSessionVersion?: () => number;
 }): void {
   getAccessToken = deps.getAccessToken;
+  getOnboardingToken = deps.getOnboardingToken ?? (() => null);
   refreshAccessToken = deps.refreshAccessToken;
   onUnauthorized = deps.onUnauthorized;
   getSessionVersion = deps.getSessionVersion ?? (() => 0);
@@ -71,6 +73,7 @@ interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined>;
   formData?: FormData;
   skipAuth?: boolean;
+  onboarding?: boolean;
   skipRefresh?: boolean;
   signal?: AbortSignal;
 }
@@ -87,18 +90,28 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   return qs ? `${base}?${qs}` : base;
 }
 
-async function rawRequest(path: string, options: RequestOptions = {}): Promise<TransportResponse> {
-  if (DEMO_MODE) throw new Error("Chế độ demo đang dùng dữ liệu mẫu. Bật chế độ API thật để thực hiện thao tác này.");
+function isEncodedDevicePath(path: string, method: RequestOptions["method"]) {
+  const match = /^\/devices\/([\w.~!'()*%-]+)(\/logout)?$/.exec(path);
+  if (!match || method !== (match[2] ? "POST" : "DELETE")) return false;
+  try {
+    const id = decodeURIComponent(match[1]!);
+    return id !== "." && id !== ".." && !/[\/%\\\x00-\x1f\x7f]/.test(id);
+  } catch {
+    return false;
+  }
+}
+
+async function rawRequest(path: string, options: RequestOptions = {}, scopedToken?: string): Promise<TransportResponse> {
   assertOnline();
   // Runtime protection also covers dynamic paths; never send to admin endpoints.
   if (!path.startsWith("/") || /[?#\\]/.test(path) || path.split("/").some(p => p === ".." || p === ".")
-    || /%/.test(path) || /^\/(auth\/)?admin(\/|$)/.test(path)) {
+    || (/%/.test(path) && !isEncodedDevicePath(path, options.method)) || /^\/(auth\/)?admin(\/|$)/.test(path)) {
     throw new Error("Đường dẫn API không được phép.");
   }
   const headers: Record<string, string> = { Accept: "application/json" };
 
   if (!options.skipAuth) {
-    const token = getAccessToken();
+    const token = scopedToken ?? (options.onboarding ? getOnboardingToken() : getAccessToken());
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
@@ -178,7 +191,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
   // Explicit compatibility aliases across deployments. Never infer success from
   // message text alone; non-2xx responses above always remain errors. Feature
   // schemas still validate the unwrapped data, including auth/onboarding fields.
-  if (!["0000", "1000", "SUCCESS"].includes(envelope.code)) {
+  if (!isSuccessCode(envelope.code)) {
     const codeLabel = /^[A-Z0-9_]{1,32}$/i.test(envelope.code) ? envelope.code : "không xác định";
     const message = envelope.message.trim().toUpperCase() === "SUCCESS"
       ? `Backend trả mã chưa được hỗ trợ: ${codeLabel} (HTTP ${response.status}).`
@@ -188,7 +201,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
   return envelope.data;
 }
 
-// Gộp các lần refresh đồng thời: nhiều request cùng nhận 401 chỉ gọi /auth/refresh một lần.
+// Gộp các lần refresh đồng thời: nhiều request cùng nhận 401 chỉ gọi /auth/native/refresh một lần.
 let refreshInFlight: { version: number; promise: Promise<string | null> } | null = null;
 
 function refreshOnce(): Promise<string | null> {
@@ -205,16 +218,20 @@ function refreshOnce(): Promise<string | null> {
 /** Gọi API và unwrap envelope; tự refresh token một lần khi 401. */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const publicApi = isPublicApi(path, options.method ?? "GET");
+  const onboarding = options.onboarding === true && isOnboardingApi(path, options.method ?? "GET");
+  if (options.onboarding && !onboarding) throw new ApiError("AUTH_REQUIRED", "Thao tác không thuộc thiết lập tài khoản.", 401);
+  if (onboarding) options = { ...options, skipRefresh: true };
+  const currentAccessToken = onboarding ? getOnboardingToken : getAccessToken;
   if (publicApi) options = { ...options, skipAuth: true, skipRefresh: true };
-  if (!DEMO_MODE && !publicApi && (!getAccessToken() || options.skipAuth)) {
+  if (!publicApi && (!currentAccessToken() || options.skipAuth)) {
     throw new ApiError("AUTH_REQUIRED", "Chức năng này cần JWT hợp lệ từ backend. Bạn vẫn có thể tiếp tục khám phá ứng dụng.", 401);
   }
   const version = getSessionVersion();
-  const originalToken = getAccessToken();
+  let sentToken = currentAccessToken();
   function assertSession() {
     if (!options.skipAuth && version !== getSessionVersion()) throw new Error("Phiên đăng nhập đã thay đổi.");
   }
-  if (!publicApi && isKnownExpiredToken(originalToken)) {
+  if (!publicApi && isKnownExpiredToken(sentToken)) {
     if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Hãy khôi phục phiên trước khi thực hiện thao tác.", 401);
     const renewed = await refreshOnce();
     assertSession();
@@ -223,12 +240,13 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Cần được cấp lại phiên để dùng chức năng này.", 401);
     }
   }
+  sentToken = currentAccessToken();
   let response = await rawRequest(path, options);
   assertSession();
 
   if (response.status === 401 && !options.skipAuth && !options.skipRefresh) {
     const currentToken = getAccessToken();
-    const newToken = currentToken && currentToken !== originalToken ? currentToken : await refreshOnce();
+    const newToken = currentToken && currentToken !== sentToken ? currentToken : await refreshOnce();
     assertSession();
     if (!newToken) {
       onUnauthorized();
@@ -242,7 +260,18 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return parse<T>(response);
 }
 
-type CallOptions = Pick<RequestOptions, "skipAuth" | "skipRefresh" | "signal">;
+/** Revocation is bound to the JWT that opened the vault, even if auth changes before it runs. */
+export function captureHiddenVaultLock() {
+  const token = getAccessToken();
+  if (!token) return null;
+  return async () => {
+    const response = await rawRequest("/conversations/hidden/lock", { method: "POST" }, token);
+    if (response.status === 200 && !response.text.trim()) return;
+    await parse<void>(response);
+  };
+}
+
+type CallOptions = Pick<RequestOptions, "skipAuth" | "skipRefresh" | "signal" | "onboarding">;
 
 export const api = {
   get: <T>(path: string, query?: RequestOptions["query"], opts?: CallOptions) => request<T>(path, { query, ...opts }),

@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { AppButton, AppTextInput, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useChatMutation, useChatOwner } from "./queries";
 import { UserPicker } from "./UserPicker";
@@ -13,11 +12,10 @@ export default function CreateGroupScreen() {
 function CreateGroup({ owner }: { owner: string }) {
   const [name, setName] = useState(""); const [ids, setIds] = useState<number[]>([]); const [error, setError] = useState<string | null>(null); const mutation = useChatMutation();
   const sending = useRef(false);
-  const disabled = mutation.isPending || mutation.isSuccess || DEMO_MODE;
+  const disabled = mutation.isPending || mutation.isSuccess;
   return <ScreenContainer><AppTextInput label="Tên nhóm (tối đa 100 ký tự)" value={name} editable={!disabled} onChangeText={setName} />
     <UserPicker selected={ids} onChange={setIds} disabled={disabled} maximum={99} />
-    <Feedback tone="info" message="Chọn 2–99 người khác theo giới hạn request DTO. Backend kiểm tra tài khoản tồn tại và quan hệ chặn." />
-    {DEMO_MODE && <Feedback tone="info" message="Tạo nhóm cần Live Mode. Không tạo nhóm mẫu." />}
+    <Feedback tone="info" message="Chọn 2–99 người khác theo giới hạn request DTO. Bạn bè được thêm trực tiếp. Người theo dõi hoặc bạn đang theo dõi sẽ nhận lời mời." />
     <Feedback tone="error" message={error || (mutation.error ? chatError(mutation.error) : null)} />
     {mutation.isSuccess && <Feedback tone="success" message="Backend đã trả nhóm. Nếu thiếu ID, hãy kiểm tra danh sách trước khi tạo lại." />}
     <AppButton title="Tạo nhóm" loading={mutation.isPending} disabled={disabled} onPress={() => {

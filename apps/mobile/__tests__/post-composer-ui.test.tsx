@@ -12,7 +12,6 @@ jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/ReferenceArtwork", () => ({ LeafSprig: "LeafSprig" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: Object.assign((selector: any) => selector({ user: { userId: 7, fullName: "Backend User", avatarUrl: "https://example.org/avatar.png" } }), { subscribe: jest.fn(() => jest.fn()) }) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: () => "scope", usePost: jest.fn(), useSocialWrite: jest.fn() }));

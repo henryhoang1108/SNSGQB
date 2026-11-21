@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { api, ApiError } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { demoExam, demoExamClasses } from "./demo";
 import { examDetailSchema, examListSchema, exportOptionsSchema, exportResponseSchema, generateExamSchema, lecturerClassSchema, type GenerateExam, type ExportOptions } from "./model";
 export function assertExamOwner(owner: string | null, lecturer = false) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
@@ -14,19 +12,17 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 function checkId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID đề không hợp lệ."); }
 export async function loadExamClasses(owner: string, signal?: AbortSignal) {
-  assertExamOwner(owner); if (DEMO_MODE) return demoExamClasses(); assertExamOwner(owner, true);
+  assertExamOwner(owner, true);
   const raw = await api.get<unknown>("/lecturer/course-classes/my-classes", undefined, { signal });
   assertExamOwner(owner, true); return parse(z.array(lecturerClassSchema), raw);
 }
 export async function loadMyExams(owner: string, after?: number, signal?: AbortSignal) {
-  assertExamOwner(owner); if (DEMO_MODE) return examListSchema.parse({ items: after ? [] : [demoExam()], pagination: { has_next: false } });
   assertExamOwner(owner, true);
   const raw = await api.get<unknown>("/exams/my-exams", { limit: 10, ...(after == null ? {} : { after }) }, { signal });
   assertExamOwner(owner, true); return parse(examListSchema, raw);
 }
 export async function loadExam(owner: string, id: number, signal?: AbortSignal) {
   assertExamOwner(owner); checkId(id);
-  if (DEMO_MODE) { if (id !== 8501) throw new ApiError("404", "Không có đề demo này.", 404); return demoExam(); }
   assertExamOwner(owner, true);
   const raw = await api.get<unknown>(`/exams/${id}`, undefined, { signal }); assertExamOwner(owner, true);
   const result = parse(examDetailSchema, raw);
@@ -35,7 +31,7 @@ export async function loadExam(owner: string, id: number, signal?: AbortSignal) 
 }
 const generating = new Set<string>();
 export async function generateExam(owner: string, input: GenerateExam) {
-  assertExamOwner(owner); if (DEMO_MODE) throw new Error("Demo không tạo đề trên server."); assertExamOwner(owner, true);
+  assertExamOwner(owner, true);
   if (generating.has(owner)) throw new Error("Đang tạo đề. Vui lòng chờ.");
   const body = generateExamSchema.parse(input); generating.add(owner); let submitted = false;
   try {
@@ -50,7 +46,7 @@ export async function generateExam(owner: string, input: GenerateExam) {
   } finally { generating.delete(owner); }
 }
 export async function requestExamExport(owner: string, id: number, options: ExportOptions, signal?: AbortSignal) {
-  assertExamOwner(owner); checkId(id); if (DEMO_MODE) throw new Error("Demo không xuất hoặc tải file giả.");
+  assertExamOwner(owner); checkId(id);
   assertExamOwner(owner, true);
   const query = exportOptionsSchema.parse(options);
   const raw = await api.get<unknown>(`/exams/${id}/export`, query, { signal, skipRefresh: true }); assertExamOwner(owner, true);

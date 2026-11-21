@@ -1,3 +1,5 @@
+import { canDisplayCachedRead } from "@/api/cache-access";
+import { useNetworkStore } from "@/store/network.store";
 import { useRef, useState, type ReactNode } from "react";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,7 +8,6 @@ import { AppButton, AppTextInput, EmptyState, ErrorState, Feedback, LoadingState
 import { AnimatedPopover } from "@/components/AnimatedPopover";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
-import { DEMO_MODE } from "@/demo";
 import { filterSubjects, routeId } from "@/features/questionbank/model";
 import { useSubjects } from "@/features/questionbank/queries";
 import { mergePostPages, type Post } from "./model";
@@ -27,7 +28,7 @@ export function VideoPostsScreen() {
 }
 function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: boolean }) {
   const [subjectId, setSubjectId] = useState(initialId); const [open, setOpen] = useState(false); const [term, setTerm] = useState("");
-  const subjects = useSubjects(!DEMO_MODE); const { colors: c } = useAppTheme();
+  const subjects = useSubjects(); const { colors: c } = useAppTheme();
   const selected = subjects.data?.find(item => item.subject_id === subjectId);
   const header = <View style={{ gap: 8 }}><AppButton icon="filter" title={subjectId == null ? "Tất cả môn học" : selected?.name ?? `Môn học #${subjectId}`} variant="secondary" selected={subjectId != null} onPress={() => setOpen(value => !value)} />
     {open && <AnimatedPopover><View style={{ gap: 8, padding: 12, backgroundColor: c.surface, borderRadius: 12 }}>
@@ -46,14 +47,13 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
   collection: PostCollection; title: string; header?: ReactNode; valid?: boolean; enabled?: boolean; profileHeader?: ReactNode;
   onRefresh?: () => void; refreshing?: boolean; fullSafeArea?: boolean; children?: ReactNode;
 }) {
-  const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const { colors: c } = useAppTheme();
+  const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme();
   const [visible, setVisible] = useState<Set<number>>(new Set());
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 20 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: Post; isViewable: boolean }[] }) => {
     setVisible(new Set(viewableItems.filter(token => token.isViewable && token.item.post_id != null).map(token => token.item.post_id!)));
   }).current;
-  const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0) || ["BLOCKED", "BLOCK_UNKNOWN"].includes((query.error as { code?: string } | null)?.code ?? "");
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Danh sách bài viết cần Live Mode và phiên backend hợp lệ." /></ScreenContainer>;
+  const denied = !canDisplayCachedRead(query.error);
   if (!valid) return <ScreenContainer><EmptyState title="ID người dùng hoặc môn học không hợp lệ" /></ScreenContainer>;
   const refresh = () => { onRefresh?.(); if (enabled) void query.refetch(); };
   return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}><FlatList key={`${owner}:${JSON.stringify(collection)}`} data={!enabled || denied ? [] : mergePostPages(query.data?.pages ?? [])}
@@ -65,7 +65,7 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
       {collection.kind === "mine" && <AppButton icon="edit" title="Viết bài mới" variant="secondary" onPress={() => router.push("/social/compose")} />}
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
     </View>}</View>}
-    ListEmptyComponent={!enabled ? undefined : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
+    ListEmptyComponent={!enabled ? undefined : online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải bài viết" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
     ListFooterComponent={enabled && query.hasNextPage && !denied ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}
     renderItem={({ item }) => collection.kind === "videos" ? <VideoPostRow post={item} active={visible.has(item.post_id!)} />
       : <PostCard key={`${owner}:${item.post_id}`} post={item} postId={item.post_id!} mediaActive={visible.has(item.post_id!)} />} />
@@ -78,6 +78,7 @@ function VideoPostRow({ post, active }: { post: Post; active: boolean }) {
   if ((query.error as { status?: number } | null)?.status === 404) return null;
   return <View style={{ gap: 8 }}>
     {(post.subject_name || post.subject_code) && <Text style={{ color: c.textMuted, fontSize: 12 }}>{[post.subject_code, post.subject_name].filter(Boolean).join(" · ")}</Text>}
-    {query.error ? <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /> : query.isPending ? <LoadingState /> : query.data ? <PostCard post={query.data} postId={post.post_id!} mediaActive={active} /> : null}
+    {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} />}
+    {query.isPending ? <LoadingState /> : query.data && canDisplayCachedRead(query.error) ? <PostCard post={query.data} postId={post.post_id!} mediaActive={active} /> : null}
   </View>;
 }

@@ -29,14 +29,14 @@ test("media upload locks send, appends verified batch, preserves draft/reply and
   let finish!: (value: any) => void; jest.mocked(pickChatAttachments).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const picking = render().attach("IMAGE"); expect(render().uploading).toBe(true); await render().send(); expect(sendChatMessage).not.toHaveBeenCalled();
   finish([image]); await picking; expect(render()).toMatchObject({ draft: "Draft", replyId: 8, attachments: [image], busy: false });
-  await render().attach("FILE"); expect(pickChatAttachments).toHaveBeenCalledTimes(1); expect(render().error).toContain("riêng");
+  await render().attach("VIDEO"); expect(pickChatAttachments).toHaveBeenCalledTimes(1); expect(render().error).toContain("riêng");
   render().remove(0); expect(render().attachments).toEqual([]);
 });
 test("image/reply sends once, clears only after persisted confirmation and invalidates correct room", async () => {
   jest.mocked(pickChatAttachments).mockResolvedValue([image]); await render().attach("IMAGE"); render().change("Caption"); render().reply(8);
   let finish!: (value: any) => void; jest.mocked(sendChatMessage).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const sending = render().send(); await render().send(); expect(sendChatMessage).toHaveBeenCalledTimes(1); expect(render().attachments).toEqual([image]);
-  expect(sendChatMessage).toHaveBeenCalledWith("owner", 4, { content: "Caption", message_type: "IMAGE", media_urls: [image.url], reply_to_message_id: 8 }, expect.any(AbortSignal));
+  expect(sendChatMessage).toHaveBeenCalledWith("owner", 4, { content: "Caption", message_type: "IMAGE", media_urls: [image.url], reply_to_message_id: 8 }, expect.any(AbortSignal), expect.any(Function));
   finish({ message_id: 10 }); await sending; expect(render()).toMatchObject({ draft: "", attachments: [], replyId: null, confirmed: true }); expect(invalidateChat).toHaveBeenCalledWith("owner", 4);
 });
 test("uncertain send restores across room mount, cannot resend, and checks using only REST", async () => {
@@ -60,4 +60,16 @@ test("logout subscriber aborts upload without accepting late private data", asyn
   const picking = render().attach("IMAGE"); jest.mocked(useEffect).mock.calls[1]![0]();
   jest.mocked(questionBankScope).mockReturnValue("other"); jest.mocked(useAuthStore.subscribe).mock.calls[0]![0]({} as any, {} as any);
   expect(jest.mocked(pickChatAttachments).mock.calls[0]![4]!.aborted).toBe(true); finish([image]); await picking; expect(render().attachments).toEqual([]);
+});
+
+test("failed GIF upload prevents sending the draft until the user discards the failed attachment", async () => {
+  render().change("Draft");
+  jest.mocked(pickChatAttachments).mockRejectedValueOnce(new Error("Upload failed"));
+  await render().attach("GIF");
+  expect(render()).toMatchObject({ draft: "Draft", uploadFailed: true, error: "Upload failed", confirmed: false });
+  await render().send();
+  expect(sendChatMessage).not.toHaveBeenCalled();
+  render().discardFailedUpload();
+  await render().send();
+  expect(sendChatMessage).toHaveBeenCalledTimes(1);
 });

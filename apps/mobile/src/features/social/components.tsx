@@ -6,6 +6,7 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { Icon } from "@/components/design";
 import { AnimatedPopover } from "@/components/AnimatedPopover";
 import { PostImageGallery } from "./PostImageGallery";
+import { ReactionTotals } from "./ReactionPicker";
 import { PostVideo } from "./PostVideo";
 import { formatDateTime } from "@/utils/date-time";
 import type { ReactNode } from "react";
@@ -41,8 +42,8 @@ export function PostBody({ post, preview = false, collapse = true, mediaActive =
     {post.content != null && <SocialPostText key={`${post.post_id}:${post.content}`} content={post.content} collapse={collapse} />}
     <PostMedia media={post.media_urls} active={!preview && mediaActive} />
     {post.visibility != null && <View accessible accessibilityLabel={({ PUBLIC: "Công khai", ONLY_ME: "Chỉ mình tôi", FRIENDS: "Bạn bè" })[post.visibility]}><Icon name={post.visibility === "FRIENDS" ? "people" : post.visibility === "ONLY_ME" ? "lock" : "globe"} color={c.textMuted} size={14} /></View>}
-    {(post.react_count != null || post.comment_count != null) && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-      {post.react_count != null && <View accessible accessibilityLabel={`${post.react_count} cảm xúc`} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}><Icon name="like" color={c.primaryDark} size={14} /><Text style={{ color: c.textMuted, fontSize: 12 }}>{post.react_count}</Text></View>}
+    {(post.react_count != null || post.reaction_counts || post.comment_count != null) && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
+      <ReactionTotals total={post.react_count} counts={post.reaction_counts} />
       {post.comment_count != null && <Pressable accessibilityRole="button" accessibilityLabel={`${post.comment_count} bình luận. Mở bình luận`} disabled={preview || !onComments} onPress={onComments} style={{ minHeight: 32, flexDirection: "row", gap: 6, alignItems: "center" }}><Icon name="comment" color={c.textMuted} size={14} /><Text style={{ color: c.textMuted, fontSize: 12 }}>{post.comment_count}</Text></Pressable>}
     </View>}
     {post.lecturer_note != null && <View style={{ gap: 4, borderLeftWidth: 2, borderLeftColor: c.primary, paddingLeft: 10 }}><Text style={{ color: c.textPrimary, lineHeight: 24 }}>Ghi chú giảng viên: {post.lecturer_note}</Text>

@@ -1,34 +1,106 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { useNetworkStore } from "@/store/network.store";
 import { useIsFocused } from "expo-router";
 import { chatPollInterval, useChatConnection, useChatForeground } from "./connection.store";
-import { DEMO_MODE } from "@/demo";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { nextCursor } from "@/features/social/model";
-import { getConversations, getHiddenConversations, getMembers, getMessages, writeChat, type ExtendedChatAction } from "./service";
-import { applyConversationDeletion, applyMessageDeletion, type ConversationPages, type MessagePages } from "./message-cache";
+import { getConversations, getVaultConversations, verifyVisibleConversation, getGroupCandidates, getGroupInvitations, getMembers, getMessages, writeChat, type ExtendedChatAction } from "./service";
+import { assertHiddenVaultGrant, useHiddenVault } from "./hidden-vault";
+import { applyConversationDeletion, applyMessageDeletion, keepMessageRevocations, type ConversationPages, type MessagePages } from "./message-cache";
 export const chatKeys = { root: (owner: string | null) => ["chat", owner] as const,
   hidden: (owner: string | null) => ["chat", owner, "hidden"] as const,
   conversations: (owner: string | null) => ["chat", owner, "conversations"] as const,
+  roomAccess: (owner: string | null, id: number | null) => ["chat", owner, "room-access", id] as const,
+  vaultRoom: (owner: string | null, id: number | null, epoch: number) => ["chat", owner, "vault-room", id, epoch] as const,
   messages: (owner: string | null, id: number | null) => ["chat", owner, "messages", id] as const,
+  candidates: (owner: string | null, id?: number, search?: string) => ["chat", owner, "group-candidates", id ?? null, search ?? ""] as const,
+  invitations: (owner: string | null) => ["chat", owner, "group-invitations"] as const,
   members: (owner: string | null, id: number | null) => ["chat", owner, "members", id] as const };
+function isConversationDenied(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 403 || error.status === 404) && error.code !== "HIDDEN_CHAT_LOCKED";
+}
+
+export function scrubDeniedConversation(owner: string, id: number, failedKey: readonly unknown[], error: unknown, signal: AbortSignal) {
+  if (signal.aborted || owner !== questionBankScope() || !isConversationDenied(error)) return;
+
+  const cache = queryClient.getQueryCache();
+  for (const name of ["messages", "vault-room", "members", "room-access", "group-candidates"]) {
+    for (const query of cache.findAll({ queryKey: ["chat", owner, name, id] })) {
+      if (query.queryKey !== failedKey) void query.cancel({ silent: true, revert: false });
+      query.setState({ data: undefined, dataUpdatedAt: 0, error, status: "error", ...(query.queryKey === failedKey ? {} : { fetchStatus: "idle" }) });
+    }
+  }
+  queryClient.removeQueries({ queryKey: ["chat-pending-message", owner, id], exact: true });
+  for (const prefix of [chatKeys.conversations(owner), chatKeys.hidden(owner)]) {
+    queryClient.setQueriesData<ConversationPages>({ queryKey: prefix }, current => current && ({
+      ...current, pages: current.pages.map(page => ({
+        ...page, items: page.items?.filter(item => item.conversation_id !== id),
+      })),
+    }));
+  }
+}
+
+function protectConversationPreviews(owner: string | null, previous: unknown, data: ConversationPages) {
+  const revokedPreviews = new Map<number, number>();
+  for (const page of (previous as ConversationPages | undefined)?.pages ?? []) {
+    for (const item of page.items ?? []) {
+      if (item.conversation_id != null && item.last_message?.revoked && item.last_message.message_id != null) {
+        revokedPreviews.set(item.conversation_id, item.last_message.message_id);
+      }
+    }
+  }
+  return { ...data, pages: data.pages.map(page => ({ ...page, items: page.items?.flatMap(item => {
+    if (item.conversation_id == null) return [item];
+    const id = item.conversation_id;
+    const cache = queryClient.getQueryCache();
+    const history = [chatKeys.messages(owner, id), ["chat", owner, "vault-room", id]].flatMap(queryKey => cache.findAll({ queryKey }));
+    if ([...history, ...cache.findAll({ queryKey: chatKeys.members(owner, id) })].some(query => isConversationDenied(query.state.error))) return [];
+    const last = item.last_message;
+    if (last?.message_id != null && (last.revoked || revokedPreviews.get(id) === last.message_id || history.some(query =>
+      (query.state.data as MessagePages | undefined)?.pages.some(page =>
+        page.messages?.some(message => message.message_id === last.message_id && message.revoked))))) {
+      return [{ ...item, last_message: { ...last, content: null, revoked: true } }];
+    }
+    return [item];
+  }) })) };
+}
+
 export function useChatOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
 export function useConversations() {
   const owner = useChatOwner(); const active = useIsFocused(); const foreground = useChatForeground(); const online = useNetworkStore(s => s.online);
   const connected = useChatConnection(s => s.owner === owner && s.state === "connected");
-  return useInfiniteQuery({ queryKey: chatKeys.conversations(owner), enabled: !!owner && active && foreground && online !== false && !DEMO_MODE, initialPageParam: undefined as number | undefined,
+  return useInfiniteQuery({ queryKey: chatKeys.conversations(owner), enabled: !!owner && active && foreground && online !== false, initialPageParam: undefined as number | undefined,
+    structuralSharing: (old, next) => protectConversationPreviews(owner, old, next as ConversationPages),
     queryFn: ({ pageParam, signal }) => getConversations(owner!, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
     staleTime: 10_000, retry: retryCatalog, networkMode: "always", refetchInterval: chatPollInterval(active, foreground, online, connected) });
 }
-export function useMessages(id: number | null, active = true) {
+export function useVisibleConversation(id: number | null, active: boolean) {
+  const owner = useChatOwner();
+  return useQuery({
+    queryKey: chatKeys.roomAccess(owner, id), enabled: !!owner && id != null && active,
+    queryFn: ({ signal, queryKey }) => verifyVisibleConversation(owner!, id!, signal).catch(error => {
+      scrubDeniedConversation(owner!, id!, queryKey, error, signal);
+      throw error;
+    }),
+    retry: retryCatalog, staleTime: 0, gcTime: 0, networkMode: "always",
+  });
+}
+export function useMessages(id: number | null, active = true, vaultEpoch?: number) {
   const owner = useChatOwner(); const foreground = useChatForeground(); const online = useNetworkStore(s => s.online);
   const connected = useChatConnection(s => s.owner === owner && s.state === "connected");
-  return useInfiniteQuery({ queryKey: chatKeys.messages(owner, id), enabled: !!owner && id != null && active && foreground && online !== false && !DEMO_MODE, initialPageParam: undefined as number | undefined,
-    queryFn: async ({ pageParam, signal }) => {
-      const data = await getMessages(owner!, id!, pageParam, signal);
+  return useInfiniteQuery({ queryKey: vaultEpoch === undefined ? chatKeys.messages(owner, id) : chatKeys.vaultRoom(owner, id, vaultEpoch), enabled: !!owner && id != null && active && foreground && online !== false, initialPageParam: undefined as number | undefined,
+    structuralSharing: (old, next) => keepMessageRevocations(old, next as MessagePages),
+    queryFn: async ({ pageParam, signal, queryKey }) => {
+      if (vaultEpoch !== undefined) assertHiddenVaultGrant(owner!, vaultEpoch, id!);
+      const data = await getMessages(owner!, id!, pageParam, signal).catch(error => {
+        scrubDeniedConversation(owner!, id!, queryKey, error, signal);
+        throw error;
+      });
+      if (vaultEpoch !== undefined) assertHiddenVaultGrant(owner!, vaultEpoch, id!);
       // REST history auto-marks read on the backend. Re-read unread_count instead of subtracting locally.
       if (owner === questionBankScope()) void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(owner) });
       return data;
@@ -37,20 +109,47 @@ export function useMessages(id: number | null, active = true) {
 }
 export function useHiddenConversations(unlocked: boolean) {
   const owner = useChatOwner(); const foreground = useChatForeground();
-  return useInfiniteQuery({ queryKey: chatKeys.hidden(owner), enabled: !!owner && unlocked && foreground && !DEMO_MODE, initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => getHiddenConversations(owner!, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
+  const epoch = useHiddenVault(state => state.epoch);
+  return useInfiniteQuery({ queryKey: [...chatKeys.hidden(owner), epoch], enabled: !!owner && unlocked && foreground, initialPageParam: undefined as number | undefined,
+    structuralSharing: (old, next) => protectConversationPreviews(owner, old, next as ConversationPages),
+    queryFn: ({ pageParam, signal }) => getVaultConversations(owner!, epoch, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
     staleTime: 0, gcTime: 0, retry: false, networkMode: "always" });
+}
+export function useGroupCandidates(search: string, conversationId?: number) {
+  const owner = useChatOwner();
+  return useInfiniteQuery({
+    queryKey: chatKeys.candidates(owner, conversationId, search), enabled: !!owner,
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => getGroupCandidates(owner!, search, conversationId, pageParam, signal),
+    getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
+    retry: retryCatalog, networkMode: "always",
+  });
+}
+export function useGroupInvitations() {
+  const owner = useChatOwner();
+  const focused = useIsFocused();
+  return useQuery({
+    queryKey: chatKeys.invitations(owner), enabled: !!owner && focused,
+    queryFn: ({ signal }) => getGroupInvitations(owner!, signal),
+    staleTime: 0, retry: retryCatalog, networkMode: "always",
+  });
 }
 export function useMembers(id: number | null) {
   const owner = useChatOwner();
-  return useQuery({ queryKey: chatKeys.members(owner, id), enabled: !!owner && id != null && !DEMO_MODE,
-    queryFn: ({ signal }) => getMembers(owner!, id!, signal), staleTime: 0, retry: retryCatalog, networkMode: "always" });
+  return useQuery({ queryKey: chatKeys.members(owner, id), enabled: !!owner && id != null,
+    queryFn: ({ signal, queryKey }) => getMembers(owner!, id!, signal).catch(error => {
+      scrubDeniedConversation(owner!, id!, queryKey, error, signal);
+      throw error;
+    }), staleTime: 0, retry: retryCatalog, networkMode: "always" });
 }
 export async function invalidateChat(owner: string, id?: number, left = false) {
   if (owner !== questionBankScope()) return;
   if (left && id != null) { queryClient.removeQueries({ queryKey: chatKeys.messages(owner, id), exact: true }); queryClient.removeQueries({ queryKey: chatKeys.members(owner, id), exact: true }); }
   await Promise.all([queryClient.invalidateQueries({ queryKey: chatKeys.conversations(owner) }),
     queryClient.invalidateQueries({ queryKey: chatKeys.hidden(owner) }),
+    ...(id == null ? [] : [queryClient.invalidateQueries({ queryKey: ["chat", owner, "vault-room", id] })]),
+    queryClient.invalidateQueries({ queryKey: chatKeys.invitations(owner) }),
+    queryClient.invalidateQueries({ queryKey: ["chat", owner, "group-candidates"] }),
     ...(!left && id != null ? [queryClient.invalidateQueries({ queryKey: chatKeys.messages(owner, id), exact: true }), queryClient.invalidateQueries({ queryKey: chatKeys.members(owner, id), exact: true })] : [])]);
 }
 export function useChatMutation() {
@@ -59,9 +158,12 @@ export function useChatMutation() {
       if (v.owner === questionBankScope() && v.action.kind === "deleteMessage" && result.kind === "deleteMessage") {
         const action = v.action;
         if (result.data?.message_id === action.messageId && result.data.scope === action.scope) {
-          queryClient.setQueryData<MessagePages>(chatKeys.messages(v.owner, action.conversationId), data => applyMessageDeletion(data, action.messageId, action.scope));
-          for (const queryKey of [chatKeys.conversations(v.owner), chatKeys.hidden(v.owner)]) queryClient.setQueryData<ConversationPages>(queryKey,
-            data => applyConversationDeletion(data, action.conversationId, action.messageId, action.scope));
+          for (const queryKey of [chatKeys.messages(v.owner, action.conversationId), ["chat", v.owner, "vault-room", action.conversationId]]) {
+            queryClient.setQueriesData<MessagePages>({ queryKey }, data => applyMessageDeletion(data, action.messageId, action.scope));
+          }
+          for (const queryKey of [chatKeys.conversations(v.owner), chatKeys.hidden(v.owner)]) {
+            queryClient.setQueriesData<ConversationPages>({ queryKey }, data => applyConversationDeletion(data, action.conversationId, action.messageId, action.scope));
+          }
         }
       }
       return invalidateChat(v.owner, "conversationId" in v.action ? v.action.conversationId : undefined, v.action.kind === "leave");

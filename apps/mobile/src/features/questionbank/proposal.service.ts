@@ -1,5 +1,4 @@
 import { api, ApiError } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { getEnrolledCourseClasses } from "./service";
 import { questionBankScope } from "./selection.store";
 import { proposalSchema, proposalResponseSchema, type Proposal } from "./proposal.model";
@@ -12,7 +11,6 @@ export async function submitProposal(owner: string, input: Proposal, revision: n
     if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi", 0);
   };
   assertOwner();
-  if (DEMO_MODE) throw new Error("Demo không gửi API. Cần Live Mode để gửi thật.");
   if (inFlight.has(owner)) throw new Error("Đề xuất đang được gửi. Vui lòng chờ.");
   const body = proposalSchema.parse(input);
   inFlight.add(owner);

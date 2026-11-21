@@ -30,7 +30,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     extra: {
       ...config.extra,
-      demoMode: process.env.EXPO_PUBLIC_DEMO_MODE === "true",
       apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? config.extra?.apiBaseUrl,
       wsBaseUrl: process.env.EXPO_PUBLIC_WS_BASE_URL ?? config.extra?.wsBaseUrl,
       firebaseAndroidEnabled: hasAndroid,

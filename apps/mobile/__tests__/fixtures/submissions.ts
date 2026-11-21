@@ -1,4 +1,4 @@
-import type { SubmissionDetail } from "./submissions.model";
+import type { SubmissionDetail } from "@/features/questionbank/submissions.model";
 export function demoSubmissionDetails(): SubmissionDetail[] {
   return ["PENDING", "REVIEWING", "RESOLVED"].map((status, i) => ({
     session_id: 8101 + i, session_code: `DEMO-${i + 1}`, title: `[Demo] Ôn tập chương ${i + 1}`,

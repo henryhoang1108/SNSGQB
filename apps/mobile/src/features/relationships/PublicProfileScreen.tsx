@@ -1,3 +1,4 @@
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { Image, Pressable, Text, View } from "react-native";
 import { useEffect, useState } from "react";
 import { Redirect, router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -5,7 +6,6 @@ import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingSt
 import { Icon, type IconName } from "@/components/design";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { SocialSheet } from "@/features/social/SocialSheet";
@@ -31,9 +31,9 @@ export default function PublicProfileScreen() {
   useEffect(() => { if (!focused) setMenu(null); }, [focused]);
   useEffect(() => { setDirectFeedback(null); }, [owner, id, focused]);
   if (user?.userId === id) return <Redirect href="/(tabs)/profile" />;
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Đăng nhập bằng tài khoản được cấp để xem hồ sơ." /></ScreenContainer>;
   const profile = query.data;
-  const ready = !knownBlocked && id != null && !!blocks.data && !blocks.hasNextPage && !blocks.error && !query.isPending && !query.error && !!profile && !!owner && !!user;
+  const hasBlockSnapshot = !!blocks.data && !blocks.hasNextPage && !blocks.error && !blocks.blockListIncomplete;
+  const ready = !knownBlocked && id != null && hasBlockSnapshot && !query.isPending && canDisplayCachedRead(query.error) && !!profile && !!owner && !!user;
   const actions = ready ? profileActions(profile!, user!) : [];
   const follow = actions.filter(action => action === "follow" || action === "unfollow");
   const menuActions: RelationAction[] = knownBlocked ? ["unblock"] : actions.filter(action => action === "block" || action === "unfriend");
@@ -54,8 +54,9 @@ export default function PublicProfileScreen() {
       <Icon name="lock" size={32} color={c.textMuted} /><Text style={{ color: c.textPrimary, fontSize: 20, fontWeight: "700", textAlign: "center" }}>Bạn đã chặn tài khoản này</Text>
       <Text style={{ color: c.textMuted, textAlign: "center", lineHeight: 21 }}>Bỏ chặn để xem lại hồ sơ.</Text>
       <RelationshipButtons key={`unblock:${owner}:${id}`} owner={owner} userId={id} compact actions={["unblock"]} />
-    </AppCard> : id == null ? <EmptyState title="Không tìm thấy người dùng" /> : blocks.error ? <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={refresh} />
-      : !blocks.data || blocks.hasNextPage || query.isPending ? <LoadingState message="Đang tải hồ sơ…" /> : query.error ? <ErrorState message={profileError(query.error)} onRetry={refresh} /> : ready ? <>
+    </AppCard> : id == null ? <EmptyState title="Không tìm thấy người dùng" /> : (blocks.error || blocks.blockListIncomplete) && !hasBlockSnapshot ? <ErrorState message="Chưa xác minh được danh sách chặn. Vui lòng thử lại." onRetry={refresh} />
+      : !blocks.data || blocks.hasNextPage || query.isPending ? <LoadingState message="Đang tải hồ sơ…" /> : query.error && !ready ? <ErrorState message={profileError(query.error)} onRetry={refresh} /> : ready ? <>
+      {query.error && <ErrorState message={profileError(query.error)} onRetry={refresh} />}
       <View style={{ backgroundColor: c.surface, borderRadius: 20, overflow: "hidden", borderWidth: 0.5, borderColor: c.border }}>
         <View style={{ height: 140, backgroundColor: c.primarySoft, overflow: "hidden" }}>
           {cover ? <Image source={{ uri: cover }} resizeMode="cover" accessibilityLabel="Ảnh bìa" onError={() => setFailedCover(cover)} style={{ width: "100%", height: "100%" }} />

@@ -3,7 +3,6 @@ import { Text, View } from "react-native";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { AppButton, Feedback, LoadingState, ScreenContainer } from "./ui";
-import { DEMO_MODE } from "@/demo";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { Icon } from "./design";
 
@@ -24,11 +23,10 @@ export function SessionRequired({ fullSafeArea = true, feature }: { fullSafeArea
   </View></ScreenContainer>;
 }
 
-export function ProtectedLayout({ children, fallback, feature }: { children?: React.ReactNode; fallback?: React.ReactNode; feature?: string }) {
+export function ProtectedLayout({ children }: { children?: React.ReactNode }) {
   const { user, accessToken, hydrated } = useAuthStore();
   if (!hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
-  if (!DEMO_MODE && (!user || !accessToken || isKnownExpiredToken(accessToken))) return <Redirect href="/(auth)/login" />;
-  if (!user || (!DEMO_MODE && (!accessToken || isKnownExpiredToken(accessToken)))) return <>{fallback ?? <SessionRequired feature={feature} />}</>;
+  if ((!user || !accessToken || isKnownExpiredToken(accessToken))) return <Redirect href="/(auth)/login" />;
   return <>{children ?? <Slot />}</>;
 }
 export function LecturerOnly({ children }: { children: React.ReactNode }) {

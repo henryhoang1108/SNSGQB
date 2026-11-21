@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => ({ WS_URL: "wss://example.invalid/api/v1/ws" }));
 jest.mock("@/store/auth.store", () => {
   const { create } = jest.requireActual<typeof import("zustand")>("zustand");
@@ -25,9 +24,8 @@ import { ChatSocket } from "@/realtime/stomp";
 import { resolveChatTransport } from "../src/realtime/transport";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 const clients = jest.requireMock<{ testClients: any[] }>("@stomp/stompjs").testClients;
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
-beforeEach(() => { jest.clearAllMocks(); clients.length = 0; mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: { userId: 1 } as any, accessToken: "TEST_TOKEN" }); });
-async function connected(socket: ChatSocket) { socket.connect(); const client = clients.at(-1)!; await client.beforeConnect(); client.connected = true; client.onConnect(); return client; }
+beforeEach(() => { jest.clearAllMocks(); clients.length = 0; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: { userId: 1 } as any, accessToken: "TEST_TOKEN" }); });
+async function connected(socket: ChatSocket) { socket.connect(); await Promise.resolve(); await Promise.resolve(); const client = clients.at(-1)!; await client.beforeConnect(); client.connected = true; client.onConnect(); return client; }
 test("CONNECT carries bearer in STOMP headers, with one user queue subscription", async () => {
   const socket = new ChatSocket(); const state = jest.fn(); const subscription = socket.subscribeState(state); const client = await connected(socket);
   expect(client.connectHeaders).toEqual({ Authorization: "Bearer TEST_TOKEN" }); expect(client.subscribe).toHaveBeenCalledTimes(1); expect(client.subscribe.mock.calls[0][0]).toBe("/user/queue/messages");
@@ -78,9 +76,9 @@ test("application adapter exposes documented outbound payloads, without an inven
   expect(chatRealtimeAdapter).not.toHaveProperty("onReadReceipt");
 });
 
-test("IMAGE, FILE and replies publish exact documented payloads; read/typing use the new field name", async () => {
+test("IMAGE, VIDEO, GIF and replies publish exact documented payloads; read/typing use the new field name", async () => {
   const socket = new ChatSocket(); const client = await connected(socket);
-  for (const message_type of ["IMAGE", "FILE"] as const) {
+  for (const message_type of ["IMAGE", "VIDEO", "GIF"] as const) {
     const payload = { conversation_id: 4, content: "", message_type, media_urls: ["https://example.invalid/file"], reply_to_message_id: 9 };
     socket.sendMessage(payload); expect(client.publish).toHaveBeenLastCalledWith({ destination: "/app/chat.send", body: JSON.stringify(payload) });
   }
@@ -95,14 +93,17 @@ test("IMAGE, FILE and replies publish exact documented payloads; read/typing use
 test("text publish uses the exact info.description payload without a guessed ACK", async () => {
   const socket = new ChatSocket(); const client = await connected(socket);
   socket.sendMessage({ conversation_id: 4, content: "Hello", message_type: "TEXT" });
-  expect(client.publish).toHaveBeenCalledWith({ destination: "/app/chat.send", body: JSON.stringify({ conversation_id: 4, content: "Hello", message_type: "TEXT" }) });
+  expect(client.publish).toHaveBeenCalledWith({ destination: "/app/chat.send", body: JSON.stringify({ conversation_id: 4, content: "Hello", message_type: "TEXT", media_urls: [] }) });
   socket.disconnect();
 });
-test("Demo cannot establish WebSocket", () => { mode.DEMO_MODE = true; const socket = new ChatSocket(); socket.connect(); expect(clients).toHaveLength(0); socket.disconnect(); });
+test("a guest cannot establish WebSocket", () => {
+  useAuthStore.setState({ user: null, accessToken: null });
+  const socket = new ChatSocket(); socket.connect(); expect(clients).toHaveLength(0); socket.disconnect();
+});
 
 test("manual reconnect rediscovers the native endpoint without resending any message", async () => {
   const socket = new ChatSocket(); const previous = await connected(socket);
-  socket.reconnect(); const next = clients.at(-1)!; await next.beforeConnect(); next.connected = true; next.onConnect();
+  socket.reconnect(); await Promise.resolve(); await Promise.resolve(); const next = clients.at(-1)!; await next.beforeConnect(); next.connected = true; next.onConnect();
   expect(previous.deactivate).toHaveBeenCalled(); expect(resolveChatTransport).toHaveBeenCalledTimes(2);
   expect(next.brokerURL).toBe("wss://example.invalid/api/v1/ws/websocket"); expect(next.connectHeaders).toEqual({ Authorization: "Bearer TEST_TOKEN" }); expect(next.publish).not.toHaveBeenCalled(); socket.disconnect();
 });
@@ -124,4 +125,58 @@ test("discovery failure retries with a fresh transport lookup and stops after lo
     expect(resolveChatTransport).toHaveBeenCalledTimes(2); expect(retry.brokerURL).toBe("wss://example.invalid/api/v1/ws/websocket");
     socket.disconnect(); await jest.advanceTimersByTimeAsync(10000); expect(clients).toHaveLength(2);
   } finally { jest.useRealTimers(); }
+});
+
+test("rotation serializes shutdown, coalesces newer tokens and ignores stale queue frames", async () => {
+  const socket = new ChatSocket();
+  const hint = jest.fn();
+  const subscription = socket.subscribeMessages(hint);
+  const old = await connected(socket);
+  const oldFrame = old.callbacks.get("/user/queue/messages");
+  let finish!: () => void;
+  old.deactivate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  useAuthStore.setState({ accessToken: "ROTATED_1" });
+  useAuthStore.setState({ accessToken: "ROTATED_2" });
+  socket.connect();
+  oldFrame({ body: "{}" });
+  expect(hint).not.toHaveBeenCalled();
+  expect(clients).toHaveLength(1);
+  expect(old.deactivate).toHaveBeenCalledTimes(1);
+  finish();
+  await Promise.resolve(); await Promise.resolve();
+  expect(clients).toHaveLength(2);
+  const current = clients.at(-1)!;
+  await current.beforeConnect();
+  expect(current.connectHeaders).toEqual({ Authorization: "Bearer ROTATED_2" });
+  current.connected = true; current.onConnect(); current.onConnect();
+  expect(current.subscribe).toHaveBeenCalledTimes(1);
+  current.callbacks.get("/user/queue/messages")({ body: "{}" });
+  expect(hint).toHaveBeenCalledTimes(1);
+  subscription.unsubscribe(); socket.disconnect();
+});
+
+test("logout during rotation cannot restart the old session", async () => {
+  const socket = new ChatSocket();
+  const old = await connected(socket);
+  let finish!: () => void;
+  old.deactivate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  useAuthStore.setState({ accessToken: "ROTATED" });
+  useAuthStore.setState({ user: null, accessToken: null } as any);
+  finish();
+  await Promise.resolve(); await Promise.resolve();
+  expect(clients).toHaveLength(1);
+});
+
+test("a frame from the previous subscription on the auto-reconnecting client is ignored", async () => {
+  const socket = new ChatSocket();
+  const hint = jest.fn();
+  const subscription = socket.subscribeMessages(hint);
+  const client = await connected(socket);
+  const oldFrame = client.callbacks.get("/user/queue/messages");
+  client.connected = false; client.onWebSocketClose();
+  await client.beforeConnect(); client.connected = true; client.onConnect();
+  oldFrame({ body: "{}" });
+  client.callbacks.get("/user/queue/messages")({ body: "{}" });
+  expect(hint).toHaveBeenCalledTimes(1);
+  subscription.unsubscribe(); socket.disconnect();
 });

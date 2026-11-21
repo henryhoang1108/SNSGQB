@@ -8,12 +8,12 @@ jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard"
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => ({ userId: 1, role: "STUDENT" })) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
 jest.mock("../src/features/relationships/queries", () => ({ useRelationOwner: jest.fn(() => "scope"), usePublicUser: jest.fn(), useRelationList: jest.fn(), useRelationMutation: jest.fn() }));
 jest.mock("../src/features/relationships/service", () => ({ relationshipError: (error: Error) => error.message }));
 jest.mock("../src/features/chat/DirectChatButton", () => ({ DirectChatButton: "DirectChatButton" }));
+import { ReactionTotals } from "../src/features/social/ReactionPicker";
 import { Alert } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { usePublicUser, useRelationList, useRelationMutation, useRelationOwner } from "../src/features/relationships/queries";
@@ -22,7 +22,7 @@ import PublicProfileScreen from "../src/features/relationships/PublicProfileScre
 import { useBlockState } from "../src/features/relationships/block-state";
 import RelationshipListsScreen from "../src/features/relationships/RelationshipListsScreen";
 import { AuthorLine, PostBody, SocialPostText } from "../src/features/social/components";
-import { illustrativePosts } from "../src/features/social/illustrations";
+import { illustrativePosts } from "./fixtures/illustrations";
 const profileHooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
 function renderRelationships() { profileHooks.begin(); return RelationshipListsScreen(); }
 function renderProfile() {
@@ -32,13 +32,13 @@ function renderProfile() {
 function elements(node: any): any[] {
   if (node == null || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(elements);
-  return [node, ...elements(node.props?.children)];
+  return [node, ...elements(node.type === ReactionTotals ? ReactionTotals(node.props) : node.props?.children)];
 }
 function text(node: any): string {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node !== "object") return String(node);
   if (Array.isArray(node)) return node.map(text).join("");
-  return text(node.props?.children);
+  return text(node.type === ReactionTotals ? ReactionTotals(node.props) : node.props?.children);
 }
 test("illustrative social cards never enable actions or use backend identities", () => {
   const onReaction = jest.fn(), onComments = jest.fn();
@@ -292,3 +292,11 @@ jest.mock("react", () => {
     useState: (initial: any) => { const index = cursor++; if (!(index in cells)) cells[index] = initial; return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; } };
 });
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+
+test("a stopped block scan with an incomplete cursor shows an error instead of enabling profile actions", () => {
+  jest.mocked(useRelationList).mockReturnValue({ data: { pages: [] }, hasNextPage: false, blockListIncomplete: true } as any);
+  jest.mocked(usePublicUser).mockReturnValue({ data: { user_id: 2, full_name: "Unverified profile" } } as any);
+  const tree = renderProfile();
+  expect(text(tree)).not.toContain("Unverified profile");
+  expect(elements(tree).find(node => node.type === "ErrorState").props.message).toContain("Chưa xác minh được danh sách chặn");
+});

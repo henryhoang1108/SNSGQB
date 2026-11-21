@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number; constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
   return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
@@ -21,10 +20,9 @@ import { nextCursor } from "@/features/social/model";
 import { searchPageSchema, searchDestination, searchSummary, notificationSchema, notificationPageSchema, notificationDestination, uniqueNotifications, notificationType } from "../src/features/discovery/model";
 import { getNotifications, markNotifications, searchSystem, discoveryError } from "../src/features/discovery/service";
 import { discoveryKeys, invalidateNotifications, notificationPolling, scheduleSearch } from "../src/features/discovery/queries";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const viewer = { userId: 1, fullName: "Viewer", username: "viewer", role: "STUDENT" as const };
 const page = { items: [{ notification_id: 8, type: "NEW_COMMENT", title: "Comment", read_at: null, target: { type: "POST", target_id: 9 } }], unread_count: 3, pagination: { has_next: true, after: 8 } };
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); useNetworkStore.setState({ online: true }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(page); jest.mocked(request).mockResolvedValue(null); });
+beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); useNetworkStore.setState({ online: true }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(page); jest.mocked(request).mockResolvedValue(null); });
 afterEach(() => { queryClient.clear(); jest.useRealTimers(); });
 test("notification list validates DTO, unread count, cursor and nullable fields", async () => {
   const result = await getNotifications(questionBankScope()!, 100);
@@ -93,9 +91,9 @@ test("debounce cancels intermediate terms and cleanup prevents a stale search", 
   const stop = scheduleSearch("old", apply); stop(); jest.runAllTimers(); expect(apply).toHaveBeenCalledTimes(1);
 });
 test("polling is bounded to logged-in foreground online Live Mode", () => {
-  expect(notificationPolling("owner", true, true, false)).toBe(30000);
-  expect(notificationPolling(null, true, true, false)).toBe(false); expect(notificationPolling("owner", false, true, false)).toBe(false);
-  expect(notificationPolling("owner", true, false, false)).toBe(false); expect(notificationPolling("owner", true, null, false)).toBe(false); expect(notificationPolling("owner", true, true, true)).toBe(false);
+  expect(notificationPolling("owner", true, true)).toBe(30000);
+  expect(notificationPolling(null, true, true)).toBe(false); expect(notificationPolling("owner", false, true)).toBe(false);
+  expect(notificationPolling("owner", true, false)).toBe(false); expect(notificationPolling("owner", true, null)).toBe(false);
 });
 test("TanStack polling deduplicates slow requests instead of overlapping", async () => {
   jest.useFakeTimers(); const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); let finish!: (v: any) => void;
@@ -114,8 +112,11 @@ test("read invalidation is scoped; late mutation never invalidates another accou
   await invalidateNotifications(owner); expect(queryClient.getQueryState(own)?.isInvalidated).toBe(true); expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
   const spy = jest.spyOn(queryClient, "invalidateQueries"); useAuthStore.setState({ user: null }); await invalidateNotifications(owner); expect(spy).not.toHaveBeenCalled(); spy.mockRestore();
 });
-test("Demo and offline refuse notification/search/write requests without mock fallback", async () => {
-  const owner = questionBankScope()!; useNetworkStore.setState({ online: false }); await expect(getNotifications(owner)).rejects.toThrow(); await expect(searchSystem(owner, "x", "USER")).rejects.toThrow(); await expect(markNotifications(owner, 8)).rejects.toThrow();
-  mode.DEMO_MODE = true; useNetworkStore.setState({ online: true }); await expect(getNotifications(questionBankScope()!)).rejects.toThrow("Live Mode"); await expect(searchSystem(questionBankScope()!, "x", "USER")).rejects.toThrow("Live Mode");
+test("offline and invalidated sessions do not fabricate notification, search or write results", async () => {
+  const owner = questionBankScope()!; useNetworkStore.setState({ online: false });
+  await expect(getNotifications(owner)).rejects.toThrow(); await expect(searchSystem(owner, "x", "USER")).rejects.toThrow(); await expect(markNotifications(owner, 8)).rejects.toThrow();
+  useNetworkStore.setState({ online: true }); useAuthStore.setState({ user: null });
+  await expect(getNotifications(owner)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  await expect(searchSystem(owner, "x", "USER")).rejects.toMatchObject({ code: "SESSION_CHANGED" });
   expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
 });

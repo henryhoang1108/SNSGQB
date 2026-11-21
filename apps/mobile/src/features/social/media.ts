@@ -18,7 +18,13 @@ export async function pickAndUploadPostImage(owner: string, existingImages: numb
 export async function pickAndUploadQuestionImage(owner: string, signal?: AbortSignal, source: ImageSource = "library") {
   return (await pickImages(owner, "QUESTION", 0, signal, source))[0] ?? null;
 }
-async function pickImages(owner: string, purpose: "POST" | "QUESTION", existingImages: number, signal?: AbortSignal, source: ImageSource = "library", multiple = false): Promise<Media[]> {
+export async function pickAndUploadCommentImage(owner: string, signal?: AbortSignal) {
+  return (await pickImages(owner, "COMMENT", 0, signal))[0] ?? null;
+}
+export async function pickAndUploadGroupAvatar(owner: string, signal?: AbortSignal) {
+  return (await pickImages(owner, "CHAT", 0, signal))[0] ?? null;
+}
+async function pickImages(owner: string, purpose: "POST" | "QUESTION" | "COMMENT" | "CHAT", existingImages: number, signal?: AbortSignal, source: ImageSource = "library", multiple = false): Promise<Media[]> {
   const assertActive = () => { assertSocialOwner(owner); if (signal?.aborted) throw new Error("Đã hủy tải ảnh."); };
   assertActive();
   if (!Number.isInteger(existingImages) || existingImages < 0) throw new Error("Số ảnh hiện có không hợp lệ.");

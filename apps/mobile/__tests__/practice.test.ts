@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error {
     code: string; status: number;
@@ -16,16 +15,15 @@ import { queryClient } from "@/api/query-client";
 import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { answerRequestSchema, mapAnswer, practiceQuestionSchema, rateRequestSchema, reportRequestSchema, sessionQuestionsSchema, statisticsSchema, toggleAnswer, visibleResult } from "../src/features/practice/model";
-import { demoPracticeSession, DEMO_PRACTICE_SESSION } from "../src/features/practice/demo";
+import { demoPracticeSession } from "./fixtures/practice";
 import { loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, practiceError, sendPracticeAction } from "../src/features/practice/service";
 import { invalidatePractice, practiceKeys, recordPracticeError, recordPracticeSuccess, type PracticeMutationInput } from "../src/features/practice/queries";
 import { usePracticeState } from "../src/features/practice/practice.store";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
 const question = () => demoPracticeSession().questions![0]!;
 const input = (): PracticeMutationInput => ({ owner: questionBankScope()!, sessionId: 8401, questionId: 84011, action: { kind: "answer", question: question(), selected: ["A", "B"] } });
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(getAuthSessionVersion).mockReturnValue(1);
+  jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1);
   useAuthStore.setState({ user }); queryClient.clear(); usePracticeState.getState().clear();
 });
 afterAll(() => queryClient.clear());
@@ -161,11 +159,13 @@ test.each(["read", "write"])("late %s response after account switch is discarded
   useAuthStore.setState({ user: { ...user, userId: 2 } }); finish(kind === "read" ? demoPracticeSession() : { is_correct: true });
   await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" });
 });
-test("demo never calls API or acknowledges answer/rate/report", async () => {
-  mode.DEMO_MODE = true; const v = input();
-  await expect(loadPracticeSession(v.owner, DEMO_PRACTICE_SESSION)).resolves.toEqual(demoPracticeSession());
-  await expect(loadQuestionStatistics(v.owner, 84011)).resolves.toEqual({});
-  await expect(loadQuestionRatings(v.owner, 84011)).resolves.toMatchObject({ items: [] });
-  for (const action of [v.action, { kind: "rate" as const, rating: 1 }, { kind: "report" as const, description: "Fix" }]) await expect(sendPracticeAction(v.owner, 84011, action)).rejects.toThrow("Demo");
-  expect(api.get).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+test("practice reads and answers surface the transport failure without fabricated results", async () => {
+  const v = input();
+  const failure = new ApiError("NETWORK", "Offline", 0);
+  jest.mocked(api.get).mockRejectedValue(failure);
+  jest.mocked(request).mockRejectedValue(failure);
+  await expect(loadPracticeSession(v.owner, 8401)).rejects.toBe(failure);
+  await expect(loadQuestionStatistics(v.owner, 84011)).rejects.toBe(failure);
+  await expect(loadQuestionRatings(v.owner, 84011)).rejects.toBe(failure);
+  await expect(sendPracticeAction(v.owner, v.questionId, { kind: "answer", question: question(), selected: ["A"] })).rejects.toBe(failure);
 });

@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
-import { DEMO_MODE } from "@/demo";
 import { applyProfile, getAuthSessionVersion, invalidateSession, useAuthStore } from "@/store/auth.store";
 import type { Profile, ProfileUpdate } from "./model";
 import { getMyProfile, updateMyProfile } from "./service";
@@ -11,7 +10,7 @@ export function useMyProfile() {
   const userId = useAuthStore(s => s.user?.userId);
   const version = getAuthSessionVersion();
   const query = useQuery({
-    queryKey: ["profile", version, userId], enabled: !!userId && !DEMO_MODE,
+    queryKey: ["profile", version, userId], enabled: !!userId,
     queryFn: async ({ signal }) => {
       const profile = await getMyProfile(signal);
       if (profile.user_id !== userId) throw new Error("Hồ sơ trả về không khớp tài khoản đang đăng nhập.");

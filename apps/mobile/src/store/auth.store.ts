@@ -6,17 +6,19 @@ import type { ClientRole } from "@sqb/contracts";
 import type { components } from "@sqb/api-types";
 import { api, ApiError, configureAuth } from "@/api/client";
 import { queryClient } from "@/api/query-client";
-import { getDeviceMetadata, getFid } from "@/features/auth/device";
-import { DEMO_MODE, demoUser } from "@/demo";
+import { getDeviceMetadata, getFid, isDeviceFidEnabled, setDeviceFidEnabled } from "@/features/auth/device";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { profileSchema } from "@/features/profile/model";
 import type { Profile } from "@/features/profile/model";
 
-const REFRESH_KEY = "sqb.refresh_token";
+const REFRESH_KEY = "sqb.native_refresh_token";
+const LEGACY_REFRESH_KEY = "sqb.refresh_token";
 const tokensSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1) });
 export interface AuthUser { userId: number; fullName: string; username: string; role: ClientRole; avatarUrl?: string; coverUrl?: string }
 interface AuthState {
   user: AuthUser | null; accessToken: string | null; hydrated: boolean; restoring: boolean;
+  onboarding: { state: OnboardingState; token: string } | null;
+  loginNotice: string | null;
   restoreError: string | null; signingIn: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>; hydrate: () => Promise<void>;
@@ -31,8 +33,22 @@ function userFromProfile(profile: Profile): AuthUser {
     username: profile.email ?? "", role: profile.role, avatarUrl: profile.avatar_url ?? undefined,
     coverUrl: profile.cover_url ?? undefined };
 }
-const loginStatusSchema = z.object({ account_state: z.enum(["EMAIL_VERIFICATION_REQUIRED", "PASSWORD_CHANGE_REQUIRED", "ACTIVE"]).optional(),
-  token_type: z.enum(["ACCESS", "ONBOARDING", "REFRESH"]).optional() });
+const accountState = z.enum(["EMAIL_VERIFICATION_REQUIRED", "PASSWORD_CHANGE_REQUIRED", "ACTIVE"]);
+type OnboardingState = Exclude<z.infer<typeof accountState>, "ACTIVE">;
+const loginResponse = z.object({
+  account_state: accountState,
+  token_type: z.enum(["ACCESS", "ONBOARDING", "REFRESH"]),
+  access_token: z.string().min(1),
+  refresh_token: z.string().nullish(),
+  user_id: z.number().int().positive(),
+  username: z.string(),
+  role: clientRoleSchema,
+  avatar_url: z.string().nullish(),
+  cover_url: z.string().nullish(),
+  frame_url: z.string().nullish(),
+  verified: z.boolean().nullish(),
+  profile_completed: z.boolean().nullish(),
+});
 // Serialize writes/deletes so a late refresh cannot restore a logged-out session.
 let storageWork: Promise<unknown> = Promise.resolve();
 function storage<T>(work: () => Promise<T>): Promise<T> {
@@ -42,23 +58,26 @@ function storage<T>(work: () => Promise<T>): Promise<T> {
 }
 export function invalidateSession(): Promise<void> {
   sessionVersion++;
-  useAuthStore.setState({ user: null, accessToken: null, restoreError: null, hydrated: true });
+  useAuthStore.setState({ user: null, accessToken: null, onboarding: null, loginNotice: null, restoreError: null, hydrated: true });
   queryClient.clear();
-  return storage(() => SecureStore.deleteItemAsync(REFRESH_KEY));
+  return storage(async () => {
+    await SecureStore.deleteItemAsync(REFRESH_KEY);
+    await SecureStore.deleteItemAsync(LEGACY_REFRESH_KEY);
+  });
 }
 function permanentAuthError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 let refreshWork: { version: number; promise: Promise<string | null> } | null = null;
 export function refreshSession(): Promise<string | null> {
-  if (DEMO_MODE) return Promise.resolve(null);
+  if (useAuthStore.getState().onboarding) return Promise.resolve(null);
   const version = sessionVersion;
   if (refreshWork?.version === version) return refreshWork.promise;
   const promise = (async () => {
     const refreshToken = await storage(() => SecureStore.getItemAsync(REFRESH_KEY));
     if (!refreshToken || version !== sessionVersion) return null;
     try {
-      const response = await api.post<components["schemas"]["RefreshTokenResponse"]>("/auth/refresh",
+      const response = await api.post<unknown>("/auth/native/refresh",
         { refresh_token: refreshToken }, { skipAuth: true, skipRefresh: true });
       const tokens = tokensSchema.parse(response);
       await storage(async () => {
@@ -75,23 +94,53 @@ export function refreshSession(): Promise<string | null> {
   refreshWork = { version, promise };
   return promise;
 }
-async function loadProfile(): Promise<AuthUser> {
+async function loadProfile(expectedUserId?: number): Promise<AuthUser> {
   const version = sessionVersion;
   const response = await api.get<components["schemas"]["ProfileResponse"]>("/users/me");
   const profile = profileSchema.parse(response);
+  if (expectedUserId != null && profile.user_id !== expectedUserId) throw new Error("Hồ sơ không khớp tài khoản đăng nhập.");
   if (version === sessionVersion) queryClient.setQueryData(["profile", version, profile.user_id], profile);
   return userFromProfile(profile);
 }
-export async function syncDeviceFid(): Promise<void> {
-  if (DEMO_MODE) return;
+let fidWork: Promise<unknown> = Promise.resolve();
+
+function updateFid(mode: "sync" | "enable" | "disable"): Promise<boolean> {
   const version = sessionVersion;
-  const fid = await getFid();
-  if (fid && version === sessionVersion && useAuthStore.getState().user) await api.post("/devices/fid", { fid });
+  const current = () => version === sessionVersion && useAuthStore.getState().user != null;
+  const task = fidWork.then(async () => {
+    if (!current() || (mode === "sync" && !await isDeviceFidEnabled())) return false;
+    const fid = await getFid();
+    if (!fid || !current()) return false;
+
+    try {
+      await api.post(mode === "disable" ? "/devices/fid/unregister" : "/devices/fid", { fid });
+    } catch (error) {
+      if (mode !== "disable" && error instanceof ApiError && error.status === 409) {
+        throw new ApiError(error.code, "FID đã liên kết với một thiết bị khác.", 409);
+      }
+      throw error;
+    }
+    if (!current()) return false;
+    if (mode !== "sync") await setDeviceFidEnabled(mode === "enable");
+    return current();
+  });
+  fidWork = task.catch(() => {});
+  return task;
+}
+
+export const syncDeviceFid = () => updateFid("sync");
+export const enableDeviceFid = () => updateFid("enable");
+export const unregisterDeviceFid = () => updateFid("disable");
+
+export async function finishOnboarding(message: string) {
+  const cleared = invalidateSession();
+  useAuthStore.setState({ loginNotice: message });
+  await cleared;
 }
 export const useAuthStore = create<AuthState>((set, get) => ({
-  user: DEMO_MODE ? demoUser : null, accessToken: null, hydrated: DEMO_MODE, restoring: false, restoreError: null, signingIn: false,
+  user: null, accessToken: null, onboarding: null, loginNotice: null, hydrated: false, restoring: false, restoreError: null, signingIn: false,
   hydrate: async () => {
-    if (get().restoring || (get().user && get().accessToken && !isKnownExpiredToken(get().accessToken))) return;
+    if (get().onboarding || get().signingIn || get().restoring || (get().user && get().accessToken && !isKnownExpiredToken(get().accessToken))) return;
     const version = sessionVersion;
     set({ restoring: true, restoreError: null });
     try {
@@ -109,37 +158,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   login: async (email, password) => {
     if (get().signingIn || get().restoring) return;
-    if (DEMO_MODE) throw new Error("Đang ở chế độ demo. Tắt demo và khởi động lại để đăng nhập API thật.");
     const credentials = loginSchema.parse({ email, password });
     set({ signingIn: true });
-    let version: number | undefined;
+    const cleared = invalidateSession();
+    const version = sessionVersion;
     try {
-      await invalidateSession();
-      version = sessionVersion;
-      const response = await api.post<components["schemas"]["AuthResponse"]>("/auth/login",
-        { ...credentials, ...await getDeviceMetadata() }, { skipAuth: true, skipRefresh: true });
-      const status = loginStatusSchema.parse(response);
-      if (status.account_state === "EMAIL_VERIFICATION_REQUIRED") throw new Error("Tài khoản cần xác minh email. Vui lòng liên hệ người cấp tài khoản để hoàn tất.");
-      if (status.account_state === "PASSWORD_CHANGE_REQUIRED") throw new Error("Tài khoản cần đổi mật khẩu khởi tạo. Vui lòng hoàn tất với người cấp tài khoản trước khi đăng nhập.");
-      if (status.token_type && status.token_type !== "ACCESS") throw new Error("Tài khoản chưa hoàn tất thiết lập để truy cập ứng dụng.");
-      const tokens = tokensSchema.parse(response);
-      if (response.role != null) clientRoleSchema.parse(response.role);
+      await cleared;
+      const metadata = await getDeviceMetadata();
+      if (version !== sessionVersion) return;
+      const response = await api.post<unknown>("/auth/native/login", { ...credentials, ...metadata });
+      const status = loginResponse.parse(response);
+      if (version !== sessionVersion) return;
+      if (status.account_state !== "ACTIVE" && status.token_type === "ONBOARDING") {
+        set({ onboarding: { state: status.account_state, token: status.access_token } });
+        return;
+      }
+      if (status.account_state !== "ACTIVE" || status.token_type !== "ACCESS") {
+        throw new Error("Tài khoản chưa có phiên truy cập hợp lệ.");
+      }
+      const tokens = tokensSchema.parse(status);
       await storage(async () => {
         if (version === sessionVersion) await SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh_token);
       });
       if (version !== sessionVersion) return;
       set({ accessToken: tokens.access_token });
-      const user = await loadProfile().catch((): AuthUser => {
-        const role: ClientRole = response.role === "LECTURER" ? "LECTURER" : "STUDENT";
-        return {
-          userId: response.user_id ?? 1,
-          fullName: response.username ?? email,
-          username: response.username ?? email,
-          role,
-          avatarUrl: response.avatar_url ?? undefined,
-          coverUrl: response.cover_url ?? undefined,
-        };
-      });
+      const user = await loadProfile(status.user_id);
       if (version === sessionVersion) set({ user, hydrated: true });
     } catch (error) {
       if (version === sessionVersion) await invalidateSession();
@@ -147,15 +190,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } finally { set({ signingIn: false }); }
   },
   logout: async () => {
-    if (DEMO_MODE) return;
     // Request starts with the current token, then local access is revoked immediately.
-    const revoke = api.post("/auth/logout", undefined, { skipRefresh: true }).catch(() => {});
+    if (get().accessToken) {
+      void api.post("/auth/native/logout", undefined, { skipRefresh: true }).catch(() => {});
+    }
     await invalidateSession();
-    void revoke;
   },
 }));
 configureAuth({
   getAccessToken: () => useAuthStore.getState().accessToken,
+  getOnboardingToken: () => useAuthStore.getState().onboarding?.token ?? null,
   getSessionVersion: () => sessionVersion,
   refreshAccessToken: refreshSession,
   onUnauthorized: () => { void invalidateSession().catch(() => {}); },

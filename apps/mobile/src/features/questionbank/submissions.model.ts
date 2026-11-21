@@ -1,3 +1,4 @@
+import { reactionFields } from "@/features/social/model";
 import { z } from "zod";
 import { proposalSchema, proposalQuestionSchema, type Proposal } from "./proposal.model";
 
@@ -10,12 +11,12 @@ export const submissionQuestion = z.object({
   explanation: str, source: z.enum(["LLM", "HOMO_SAPIENS"]).nullish(), confidence_score: z.number().nullish(),
   status: z.enum(["PENDING", "APPROVED", "REJECTED"]).nullish(),
   rejection_code: z.enum(["DUPLICATE", "INCORRECT_ANSWER", "AMBIGUOUS_OR_INCOMPLETE", "OUT_OF_SCOPE", "LOW_QUALITY", "OTHER", "UNSPECIFIED", "AUTO_REJECTED_ON_COMPLETION"]).nullish(),
-  rejection_reason: str, comment_count: num, react_count: num, rating_count: num,
+  rejection_reason: str, comment_count: num, ...reactionFields, rating_count: num,
 });
 const fields = {
   session_id: num, session_code: str, title: str, content: str, subject_id: num, subject_name: str, subject_code: str,
   course_class_id: num, class_code: str, semester_id: num, semester_name: str,
-  status: submissionStatus.nullish(), created_at: str, comment_count: num, react_count: num,
+  status: submissionStatus.nullish(), created_at: str, comment_count: num, ...reactionFields,
 };
 export const submissionSummary = z.object({ ...fields, question_counts: num, approved_question_count: num });
 export const submissionDetail = z.object({ ...fields, reviewed_by_lecturer: str, reviewed_at: str, questions: z.array(submissionQuestion).nullish() });

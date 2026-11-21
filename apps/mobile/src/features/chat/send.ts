@@ -2,9 +2,10 @@ import { z } from "zod";
 import { useAuthStore } from "@/store/auth.store";
 import { assertChatOwner, getMessages } from "./service";
 import { chatRealtimeAdapter } from "./realtime.adapter";
+import { sendMessageType } from "./model";
 import { queryClient } from "@/api/query-client";
 const https = z.string().url().refine(value => value.startsWith("https://"), "Tệp phải được tải lên trước khi gửi.");
-export const outgoingMessageSchema = z.object({ content: z.string().trim(), message_type: z.enum(["TEXT", "IMAGE", "FILE"]),
+export const outgoingMessageSchema = z.object({ content: z.string().trim(), message_type: sendMessageType,
   media_urls: z.array(https).max(10).optional(), reply_to_message_id: z.number().int().positive().safe().optional() })
   .refine(value => value.message_type === "TEXT" ? !!value.content : !!value.media_urls?.length, "Nhập tin nhắn hoặc chọn tệp phù hợp.")
   .refine(value => value.message_type !== "TEXT" || !value.media_urls?.length, "Chọn loại tin phù hợp với tệp đính kèm.");
@@ -40,7 +41,7 @@ export async function sendText(owner: string, conversationId: number, input: str
   return sendChatMessage(owner, conversationId, { content: input, message_type: "TEXT" }, signal);
 }
 export const confirmMessageAttempt = confirmTextAttempt;
-export async function sendChatMessage(owner: string, conversationId: number, input: OutgoingMessage, signal?: AbortSignal) {
+export async function sendChatMessage(owner: string, conversationId: number, input: OutgoingMessage, signal?: AbortSignal, canAccess?: () => boolean) {
   assertChatOwner(owner); const body = outgoingMessageSchema.parse(input); const content = body.content; z.number().int().positive().safe().parse(conversationId);
   const senderId = useAuthStore.getState().user!.userId; const key = `${owner}:${conversationId}`;
   if (pending.has(key)) throw new Error("Đang gửi tin. Vui lòng chờ."); pending.add(key);
@@ -65,6 +66,7 @@ export async function sendChatMessage(owner: string, conversationId: number, inp
       if (page.messages!.find(message => message.message_id === body.reply_to_message_id)?.revoked) throw new Error("Tin gốc đã được thu hồi. Hãy bỏ trả lời hoặc chọn tin khác.");
     }
     if (signal?.aborted) throw new Error("Đã dừng gửi tin.");
+    if (canAccess && !canAccess()) throw new Error("Quyền truy cập hội thoại đã thay đổi.");
     if (body.message_type === "TEXT" && body.reply_to_message_id == null) chatRealtimeAdapter.sendText(conversationId, content);
     else chatRealtimeAdapter.sendMessage({ conversation_id: conversationId, ...body });
     attempt = { owner, conversationId, senderId, content, afterId, messageType: body.message_type,
@@ -74,6 +76,7 @@ export async function sendChatMessage(owner: string, conversationId: number, inp
     queryClient.setQueryData(attemptKey(owner, conversationId), attempt);
     for (let i = 0; i < 4; i++) {
       if (i) await pause(signal);
+      if (canAccess && !canAccess()) throw new Error("Quyền truy cập hội thoại đã thay đổi.");
       const confirmed = await confirmTextAttempt(attempt, signal); if (confirmed) return confirmed;
     }
     throw new UnconfirmedMessageError(attempt);

@@ -3,7 +3,6 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Device from "expo-device";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
-import type { components } from "@sqb/api-types";
 
 let devicePromise: Promise<string> | null = null;
 export function getDeviceId(): Promise<string> {
@@ -29,13 +28,23 @@ export async function getFid(): Promise<string | undefined> {
   return installations().getId();
 }
 
-export async function getDeviceMetadata(): Promise<Omit<components["schemas"]["LoginRequest"], "email" | "password">> {
+export async function getDeviceMetadata() {
+  const platform = Platform.OS === "ios" ? "IOS" : Platform.OS === "android" ? "ANDROID" : null;
+  if (!platform) throw new Error("Đăng nhập native cần thiết bị Android hoặc iOS.");
   return {
     device_id: await getDeviceId(),
-    platform: Platform.OS === "ios" ? "IOS" : Platform.OS === "android" ? "ANDROID" : "WEB",
+    platform,
     device_name: Device.deviceName ?? Device.modelName ?? "SQB",
     os_version: Device.osVersion ?? String(Platform.Version),
     app_version: Constants.expoConfig?.version ?? "0.1.0",
-    fid: await getFid().catch(() => undefined),
+    fid: await isDeviceFidEnabled().then(enabled => enabled ? getFid() : undefined).catch(() => undefined),
   };
+}
+
+const FID_DISABLED_KEY = "sqb.push_fid_disabled";
+export async function isDeviceFidEnabled() {
+  return (await SecureStore.getItemAsync(FID_DISABLED_KEY)) !== "1";
+}
+export function setDeviceFidEnabled(enabled: boolean) {
+  return enabled ? SecureStore.deleteItemAsync(FID_DISABLED_KEY) : SecureStore.setItemAsync(FID_DISABLED_KEY, "1");
 }

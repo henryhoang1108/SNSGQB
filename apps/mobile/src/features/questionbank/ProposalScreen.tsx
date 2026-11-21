@@ -3,8 +3,6 @@ import { Alert, Text, View } from "react-native";
 import { router, usePreventRemove } from "expo-router";
 import { AppButton, AppCard, EmptyState, Feedback, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
-import { DemoNotice } from "./components";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
 import { useProposalDraft } from "./proposal.store";
 import { proposalSchema, type Proposal } from "./proposal.model";
@@ -47,7 +45,7 @@ export default function ProposalScreen() {
     setErrors({}); setReview(true); return true;
   };
   const send = () => {
-    if (!scope || !draft || mutation.isPending || mediaBusy || !check() || DEMO_MODE || item?.can_propose !== true) return;
+    if (!scope || !draft || mutation.isPending || mediaBusy || !check() || item?.can_propose !== true) return;
     setResultOwner(scope);
     mutation.mutate({ owner: scope, draft, revision: state.revision });
   };
@@ -66,7 +64,7 @@ export default function ProposalScreen() {
   </ScreenContainer>;
   if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo phiên đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
   const differentClass = draft.course_class_id !== item.course_class_id;
-  return <ScreenContainer><DemoNotice />
+  return <ScreenContainer>
     <ProposalHeading title="Tạo phiên đề xuất" description="Thông tin phiên, câu hỏi và đáp án của bạn." />
     <AppCard style={{ padding: 18, gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1 }}><ProposalSection title={item.class_code || `Lớp #${item.course_class_id}`} detail={[item.subject_name || item.subject_code, item.semester_name].filter(Boolean).join(" · ")} icon="people" /></View><AppButton compact title="Đổi lớp" variant="ghost" disabled={mutation.isPending} onPress={() => router.push("/question/classes")} /></View>
@@ -79,9 +77,8 @@ export default function ProposalScreen() {
     <AppButton icon="check" title="Kiểm tra bản nháp" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />
     {Object.keys(errors).length > 0 && <Feedback tone="error" message="Có mục chưa hợp lệ. Mở các thẻ được đánh dấu để kiểm tra." />}
     {review && <Feedback tone="info" message="Bản nháp hợp lệ. Đọc lại câu hỏi và đáp án trước khi gửi." />}
-    {DEMO_MODE && <Feedback tone="info" message="Demo chỉ dùng thử form. Cần Live Mode và tài khoản thật để gửi đề xuất." />}
     <Feedback tone="error" message={mutation.error && resultOwner === scope ? proposalError(mutation.error) : null} />
-    <AppButton icon="send" title={DEMO_MODE ? "Cần Live Mode để gửi thật" : "Gửi đề xuất"} loading={mutation.isPending} disabled={DEMO_MODE || !review || item.can_propose !== true || mutation.isPending || mediaBusy} onPress={send} />
+    <AppButton icon="send" title="Gửi đề xuất" loading={mutation.isPending} disabled={!review || item.can_propose !== true || mutation.isPending || mediaBusy} onPress={send} />
     </AppCard>
     </>}
   </ScreenContainer>;

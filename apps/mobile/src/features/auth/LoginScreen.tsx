@@ -7,11 +7,12 @@ import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
 import { ExitApp } from "@/components/ExitApp";
+import OnboardingForm from "./OnboardingForm";
 import { Brand } from "@/components/design";
 
 export default function LoginScreen() {
   const { colors: c, typography, spacing, radius } = useAppTheme();
-  const { login, hydrate, restoreError, restoring, signingIn } = useAuthStore();
+  const { login, hydrate, restoreError, restoring, signingIn, onboarding, loginNotice } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -28,11 +29,8 @@ export default function LoginScreen() {
     }
     setErrors({});
     submitLock.current = true;
-    try {
-      await login(parsed.data.email, parsed.data.password);
-      router.replace("/(tabs)");
-    }
-    catch (e) { setError(errorMessage(e)); }
+    try { await login(parsed.data.email, parsed.data.password); setPassword(""); }
+    catch (e) { setError(errorMessage(e instanceof Error && e.name === "ZodError" ? new Error("Phản hồi đăng nhập không hợp lệ.") : e)); }
     finally { submitLock.current = false; }
   }
   const busy = signingIn || restoring;
@@ -40,7 +38,7 @@ export default function LoginScreen() {
     <View style={{ paddingTop: 8, gap: 26 }}>
       <Brand />
     </View>
-    <AppCard>
+    {onboarding ? <OnboardingForm /> : <AppCard>
       <View style={{ gap: 8 }}>
         <Text accessibilityRole="header" style={{ ...typography.heading, fontSize: 25, letterSpacing: -0.6, color: c.textPrimary }}>Đăng nhập</Text>
       </View>
@@ -55,11 +53,12 @@ export default function LoginScreen() {
           disabled={busy} onPress={() => setShowPassword(v => !v)} style={{ padding: spacing.md, minHeight: 48, justifyContent: "center" }}>
           <Text style={{ color: c.primaryDark, fontWeight: "600" }}>{showPassword ? "Ẩn" : "Hiện"}</Text>
         </Pressable>} />
+      <Feedback message={loginNotice || null} tone="info" />
       <Feedback message={error} tone="error" />
       <AppButton icon="lock" title={signingIn ? "Đang đăng nhập…" : "Đăng nhập"} loading={signingIn} disabled={restoring} onPress={() => void submit()} />
       {restoreError && <><Feedback message={restoreError} tone="error" />
         <AppButton title="Thử khôi phục phiên" loading={restoring} disabled={signingIn} variant="secondary" onPress={() => void hydrate()} /></>}
-    </AppCard>
+    </AppCard>}
     <Text style={{ ...typography.caption, color: c.textMuted, textAlign: "center", marginBottom: spacing.xl }}>
       Sử dụng tài khoản do nhà trường hoặc giảng viên cung cấp. Liên hệ người cấp tài khoản nếu bạn cần hỗ trợ truy cập.
     </Text>

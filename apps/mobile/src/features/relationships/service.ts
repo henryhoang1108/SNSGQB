@@ -1,14 +1,13 @@
 import { z } from "zod";
 import { searchSystem } from "@/features/discovery/service";
 import { api, ApiError, request } from "@/api/client";
-import { DEMO_MODE } from "@/demo";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { blockedPage, friendsPage, receivedPage, sentPage, followersPage, followingPage, publicUserSchema, friendshipAck, followAck, blockAck, type RelationAction, type RelationList } from "./model";
+import { blockPageProgress, type RelationPageParam } from "./pagination";
 import { recordBlock, useBlockState } from "./block-state";
 export function assertRelationOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
-  if (DEMO_MODE) throw new Error("Quan hệ người dùng cần Live Mode; không có dữ liệu demo.");
 }
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID người dùng không hợp lệ."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi quan hệ người dùng không hợp lệ.", 200); return result.data; }
@@ -24,10 +23,11 @@ export async function getPublicUser(owner: string, id: number, signal?: AbortSig
   return profile;
 }
 export const listPaths = { friends: "/friendships", received: "/friendships/requests/received", sent: "/friendships/requests/sent", following: "/follows/following", followers: "/follows/followers", blocked: "/blocks" } as const;
-export async function getRelationList(owner: string, kind: RelationList, after?: number, signal?: AbortSignal) {
+export async function getRelationList(owner: string, kind: RelationList, page?: RelationPageParam, signal?: AbortSignal) {
   assertRelationOwner(owner);
   const blockRevision = useBlockState.getState().revision;
-  const raw = await api.get<unknown>(listPaths[kind], { limit: 20, ...(after == null ? {} : { after }) }, { signal }); assertRelationOwner(owner);
+  const pagination = typeof page === "string" ? { cursor: page } : { after: page };
+  const raw = await api.get<unknown>(listPaths[kind], { limit: 20, ...(page === undefined ? {} : pagination) }, { signal }); assertRelationOwner(owner);
   switch (kind) {
     case "friends": return { kind, data: parse(friendsPage, raw) } as const;
     case "received": return { kind, data: parse(receivedPage, raw) } as const;
@@ -36,7 +36,7 @@ export async function getRelationList(owner: string, kind: RelationList, after?:
     case "followers": return { kind, data: parse(followersPage, raw) } as const;
     case "blocked": {
       const data = parse(blockedPage, raw);
-      if (!Array.isArray(data.items) || typeof data.pagination?.has_next !== "boolean") throw new ApiError("BLOCK_UNKNOWN", "Phản hồi danh sách chặn chưa đầy đủ.", 0);
+      if (!Array.isArray(data.items) || (!("next_cursor" in data) && typeof data.pagination?.has_next !== "boolean")) throw new ApiError("BLOCK_UNKNOWN", "Phản hồi danh sách chặn chưa đầy đủ.", 0);
       if (data.items.some(item => item.user_id == null || !Number.isSafeInteger(item.user_id) || item.user_id <= 0)) throw new ApiError("BLOCK_UNKNOWN", "Danh sách chặn thiếu mã người dùng hợp lệ. Vui lòng tải lại.", 0);
       const observation: { blockRevision?: number } = { blockRevision };
       return { kind, data, ...observation } as const;
@@ -83,20 +83,30 @@ export async function mutateRelationship(owner: string, id: number, action: Rela
   } finally { pending.delete(key); }
 }
 
+class BlockVerificationError extends ApiError {
+  readonly blockVerificationFailed = true;
+  constructor(error: unknown) {
+    super(error instanceof ApiError ? error.code : "BLOCK_UNKNOWN",
+      error instanceof Error ? error.message : "Chưa xác minh được danh sách chặn.",
+      error instanceof ApiError ? error.status : 0);
+  }
+}
+
 /** Walk every blocked-list page before a direct interaction; partial absence is not permission. */
 export async function assertNotBlocked(owner: string, userId: number, signal?: AbortSignal) {
   assertRelationOwner(owner); validId(userId);
   const revision = useBlockState.getState().revision;
-  let after: number | undefined; const seen = new Set<number>();
+  let cursor: RelationPageParam | undefined; const used: RelationPageParam[] = [];
   for (let i = 0; i < 100; i++) {
-    const page = await getRelationList(owner, "blocked", after, signal); assertRelationOwner(owner);
+    const page = await getRelationList(owner, "blocked", cursor, signal).catch(error => { throw new BlockVerificationError(error); });
+    assertRelationOwner(owner);
     if (revision !== useBlockState.getState().revision) throw new ApiError("BLOCK_UNKNOWN", "Quan hệ chặn vừa thay đổi. Vui lòng thử lại sau khi đồng bộ.", 0);
-    if (!Array.isArray(page.data.items) || typeof page.data.pagination?.has_next !== "boolean") throw new ApiError("BLOCK_UNKNOWN", "Phản hồi danh sách chặn chưa đầy đủ.", 0);
     if (page.data.items?.some(row => "user_id" in row && row.user_id === userId)) { recordBlock(owner, userId, true); throw new ApiError("BLOCKED", "Bạn đã chặn tài khoản này.", 403); }
-    if (page.data.pagination?.has_next !== true) { recordBlock(owner, userId, false); return; }
-    const next = page.data.pagination.after;
-    if (next == null || next <= 0 || seen.has(next)) break;
-    seen.add(next); after = next;
+    const progress = blockPageProgress(page.data, cursor, used);
+    if (progress.state === "complete") { recordBlock(owner, userId, false); return; }
+    if (progress.state !== "more") break;
+    cursor = progress.next;
+    used.push(cursor);
   }
   throw new ApiError("BLOCK_UNKNOWN", "Chưa xác minh được danh sách chặn đầy đủ. Hãy tải lại.", 0);
 }

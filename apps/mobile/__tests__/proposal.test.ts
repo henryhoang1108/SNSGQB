@@ -1,4 +1,3 @@
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/api/client", () => {
   class ApiError extends Error {
     code: string; status: number;
@@ -19,7 +18,6 @@ import { newQuestion, proposalSchema, proposalResponseSchema, type Proposal } fr
 import { useProposalDraft } from "../src/features/questionbank/proposal.store";
 import { proposalError, submitProposal } from "../src/features/questionbank/proposal.service";
 
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const user = { userId: 1, fullName: "Student", username: "student", role: "STUDENT" as const };
 function valid(): Proposal {
   return { title: " Phiên ôn tập ", course_class_id: 7, questions: Array.from({ length: 3 }, () => ({ ...newQuestion(), content: "Câu hỏi", options: [{ key: "A", text: "Đúng", is_correct: true }] })) };
@@ -31,7 +29,7 @@ function start() {
   return { owner, revision: useProposalDraft.getState().revision, input: valid() };
 }
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false;
+  jest.clearAllMocks();
   useAuthStore.setState({ user }); useProposalDraft.getState().clear();
   jest.mocked(getEnrolledCourseClasses).mockResolvedValue([{ course_class_id: 7, can_propose: true }]);
   jest.mocked(api.post).mockResolvedValue({ session_id: 12, session_code: "S12", status: "PENDING" });
@@ -86,9 +84,10 @@ test.each(["NETWORK", "TIMEOUT"])("%s reports uncertain result and keeps draft",
   await expect(submitProposal(s.owner, s.input, s.revision)).rejects.toBe(error);
   expect(proposalError(error)).toContain("chưa xác định"); expect(useProposalDraft.getState().draft).not.toBeNull();
 });
-test("demo never calls catalog or POST and never fabricates success", async () => {
-  mode.DEMO_MODE = true; const s = start();
-  await expect(submitProposal(s.owner, s.input, s.revision)).rejects.toThrow("Demo");
+test("an expired proposal owner cannot check classes or post a proposal", async () => {
+  const s = start();
+  useAuthStore.setState({ user: null });
+  await expect(submitProposal(s.owner, s.input, s.revision)).rejects.toThrow();
   expect(api.post).not.toHaveBeenCalled(); expect(getEnrolledCourseClasses).not.toHaveBeenCalled();
 });
 test("duplicate submit is blocked even before React rerenders", async () => {

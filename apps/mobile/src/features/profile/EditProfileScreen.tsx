@@ -1,8 +1,8 @@
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { AppButton, AppCard, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
 import { useMyProfile, useUpdateMyProfile } from "./hooks";
@@ -63,8 +63,8 @@ function EditForm({ profile }: { profile: Profile }) {
 export default function EditProfileScreen() {
   const query = useMyProfile();
   return <ScreenContainer>
-    {DEMO_MODE ? <Feedback tone="info" message="Chế độ demo không lưu hồ sơ. Đăng nhập API thật để chỉnh sửa." />
-      : query.data ? <EditForm key={query.data.user_id} profile={query.data} />
+    {query.error && query.data && canDisplayCachedRead(query.error) && <Feedback tone="error" message={errorMessage(query.error)} />}
+    {query.data && canDisplayCachedRead(query.error) ? <EditForm key={query.data.user_id} profile={query.data} />
       : query.isPending ? <LoadingState message="Đang lấy thông tin hiện tại…" />
       : <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
   </ScreenContainer>;

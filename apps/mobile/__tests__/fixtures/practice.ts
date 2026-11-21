@@ -1,4 +1,4 @@
-import { sessionQuestionsSchema } from "./model";
+import { sessionQuestionsSchema } from "@/features/practice/model";
 export const DEMO_PRACTICE_SESSION = 8401;
 export function demoPracticeSession() {
   return sessionQuestionsSchema.parse({ session_id: DEMO_PRACTICE_SESSION, session_code: "DEMO-PRACTICE", title: "[Demo] Cùng ôn tập cơ sở dữ liệu", subject_name: "Cơ sở dữ liệu", total_questions: 2,

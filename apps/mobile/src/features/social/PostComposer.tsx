@@ -6,7 +6,6 @@ import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from "ex
 import { AppButton, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { usePost, useSocialOwner, useSocialWrite } from "./queries";
@@ -21,7 +20,6 @@ import { countWords, SOCIAL_WORD_LIMIT } from "./content";
 export default function PostComposer() {
   const params = useLocalSearchParams<{ postId?: string | string[] }>(); const id = routeId(params.postId); const owner = useSocialOwner(); const query = usePost(id);
   const userId = useAuthStore(s => s.user?.userId);
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Đăng/sửa bài viết cần Live Mode và tài khoản backend." /></ScreenContainer>;
   if (params.postId != null && id == null) return <ScreenContainer><Feedback tone="error" message="ID bài viết không hợp lệ" /></ScreenContainer>;
   if (id != null && query.isPending) return <LoadingState />;
   if (id != null && query.error) return <ScreenContainer><ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /></ScreenContainer>;

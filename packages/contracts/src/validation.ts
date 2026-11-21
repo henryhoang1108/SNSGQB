@@ -14,7 +14,7 @@ export const mediaFileSchema = z.object({
 }).superRefine((file, ctx) => {
   const mime = file.content_type.toLowerCase();
   const isImage = mime.startsWith("image/") || /\.(png|jpe?g|webp|heic|heif|gif)$/i.test(file.file_name);
-  if (mime === "image/gif" || /\.gif$/i.test(file.file_name)) {
+  if (file.purpose !== "CHAT" && (mime === "image/gif" || /\.gif$/i.test(file.file_name))) {
     ctx.addIssue({ code: "custom", message: "Không hỗ trợ ảnh GIF." });
   }
   if (isImage && file.file_size > 4 * 1024 * 1024) {

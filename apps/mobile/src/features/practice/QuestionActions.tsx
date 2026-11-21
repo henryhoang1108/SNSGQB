@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AppButton, AppCard, AppTextInput, Feedback } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { rateRequestSchema, reportRequestSchema, type PracticeQuestion } from "./model";
 import { usePracticeAction } from "./queries";
@@ -24,8 +23,8 @@ export default function QuestionActions({ owner, sessionId, question }: { owner:
       <AppTextInput label="Nhận xét (tối đa 500 ký tự, tùy chọn)" multiline value={comment} editable={!rate.isPending} onChangeText={text => { setComment(text); setRateError(null); rate.reset(); }} />
       <Feedback tone="error" message={rateError || (rate.error ? practiceError(rate.error) : null)} />
       {rate.data?.kind === "rate" && <Feedback tone="success" message={`Server đã lưu đánh giá.${rate.data.data.new_avg_rating != null ? ` Điểm trung bình mới: ${rate.data.data.new_avg_rating}/4.` : ""}${rate.data.data.new_rating_count != null ? ` Tổng lượt: ${rate.data.data.new_rating_count}.` : ""}`} />}
-      <AppButton title={question.my_interaction?.rated ? "Cập nhật đánh giá" : "Gửi đánh giá"} loading={rate.isPending} disabled={DEMO_MODE || id == null || rate.isPending} onPress={() => {
-        if (DEMO_MODE || id == null || rate.isPending) return;
+      <AppButton title={question.my_interaction?.rated ? "Cập nhật đánh giá" : "Gửi đánh giá"} loading={rate.isPending} disabled={id == null || rate.isPending} onPress={() => {
+        if (id == null || rate.isPending) return;
         const parsed = rateRequestSchema.safeParse({ rating, comment });
         if (!parsed.success) { setRateError("Chọn điểm nguyên từ 0–4; nhận xét tối đa 500 ký tự."); return; }
         rate.mutate({ owner, sessionId, questionId: id!, action: { kind: "rate", ...parsed.data } });
@@ -36,13 +35,12 @@ export default function QuestionActions({ owner, sessionId, question }: { owner:
       <AppTextInput label="Mô tả lỗi (bắt buộc, tối đa 500 ký tự)" multiline value={description} editable={!report.isPending} onChangeText={text => { setDescription(text); setReportError(null); report.reset(); }} />
       <Feedback tone="error" message={reportError || (report.error ? practiceError(report.error) : null)} />
       {report.data?.kind === "report" && <Feedback tone="success" message="Server đã xác nhận lưu báo lỗi." />}
-      <AppButton title={question.my_interaction?.reported ? "Cập nhật báo lỗi" : "Gửi báo lỗi"} loading={report.isPending} disabled={DEMO_MODE || id == null || report.isPending} onPress={() => {
-        if (DEMO_MODE || id == null || report.isPending) return;
+      <AppButton title={question.my_interaction?.reported ? "Cập nhật báo lỗi" : "Gửi báo lỗi"} loading={report.isPending} disabled={id == null || report.isPending} onPress={() => {
+        if (id == null || report.isPending) return;
         const parsed = reportRequestSchema.safeParse({ description });
         if (!parsed.success) { setReportError(parsed.error.issues[0]?.message ?? "Mô tả không hợp lệ"); return; }
         report.mutate({ owner, sessionId, questionId: id!, action: { kind: "report", ...parsed.data } });
       }} />
     </AppCard>
-    {DEMO_MODE && <Feedback tone="info" message="Demo chỉ xem form. Đáp án, đánh giá và báo lỗi không được gửi hoặc ghi nhận; cần Live Mode." />}
   </>;
 }

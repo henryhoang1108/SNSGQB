@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { DEMO_MODE } from "@/demo";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
@@ -13,20 +12,20 @@ export const examKeys = { list: (owner: string | null) => ["exams", owner, "list
 export function useExamOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
 export function useMyExams() {
   const owner = useExamOwner(); const role = useAuthStore(s => s.user?.role);
-  return useInfiniteQuery({ queryKey: examKeys.list(owner), enabled: !!owner && (DEMO_MODE || role === "LECTURER"),
+  return useInfiniteQuery({ queryKey: examKeys.list(owner), enabled: !!owner && (role === "LECTURER"),
     initialPageParam: undefined as number | undefined, queryFn: ({ pageParam, signal }) => loadMyExams(owner!, pageParam, signal),
     getNextPageParam: (last, _pages, previous, cursors) => { const next = nextSubmissionCursor(last, previous); return next != null && !cursors.includes(next) ? next : undefined; },
     retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
 export function useExamClasses() {
   const owner = useExamOwner(); const role = useAuthStore(s => s.user?.role);
-  return useQuery({ queryKey: examKeys.classes(owner), enabled: !!owner && (DEMO_MODE || role === "LECTURER"),
+  return useQuery({ queryKey: examKeys.classes(owner), enabled: !!owner && (role === "LECTURER"),
     queryFn: ({ signal }) => loadExamClasses(owner!, signal), retry: retryCatalog, staleTime: 60_000, networkMode: "always" });
 }
 export function useExam(id: number | null) {
   const owner = useExamOwner();
   const role = useAuthStore(s => s.user?.role);
-  return useQuery({ queryKey: examKeys.detail(owner, id), enabled: !!owner && id != null && (DEMO_MODE || role === "LECTURER"), queryFn: ({ signal }) => loadExam(owner!, id!, signal),
+  return useQuery({ queryKey: examKeys.detail(owner, id), enabled: !!owner && id != null && (role === "LECTURER"), queryFn: ({ signal }) => loadExam(owner!, id!, signal),
     retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
 export function recordGeneratedExam(owner: string, data: Awaited<ReturnType<typeof generateExam>>) {

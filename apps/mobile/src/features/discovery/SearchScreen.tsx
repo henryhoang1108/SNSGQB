@@ -2,10 +2,9 @@ import { useState } from "react";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ProtectedLayout, SessionRequired } from "@/components/Access";
+import { ProtectedLayout } from "@/components/Access";
 import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import { useNetworkStore } from "@/store/network.store";
 import { useDebouncedSearch, useDiscoveryOwner, useSystemSearch } from "./queries";
 import { searchLabels, searchSummary, searchDestination, type SearchType, type SearchResult } from "./model";
@@ -13,7 +12,7 @@ import { discoveryError } from "./service";
 import { SearchFilter } from "./SearchFilter";
 export default function SearchScreen({ initialType = "ALL" }: { initialType?: SearchType }) {
   const owner = useDiscoveryOwner();
-  return <ProtectedLayout fallback={<SessionRequired fullSafeArea={false} feature="Tìm kiếm" />}>{owner ? <SearchBody key={`${owner}:${initialType}`} initialType={initialType} /> : <LoadingState />}</ProtectedLayout>;
+  return <ProtectedLayout>{owner ? <SearchBody key={`${owner}:${initialType}`} initialType={initialType} /> : <LoadingState />}</ProtectedLayout>;
 }
 export function SearchResultCard({ item }: { item: SearchResult }) {
   const { colors: c, typography } = useAppTheme(); const summary = searchSummary(item); const destination = searchDestination(item);
@@ -28,7 +27,6 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
   const [input, setInput] = useState(""); const [type, setType] = useState(initialType);
   const term = useDebouncedSearch(input); const query = useSystemSearch(term, type); const { colors: c } = useAppTheme();
   const online = useNetworkStore(s => s.online);
-  if (DEMO_MODE) return <ScreenContainer><Feedback tone="info" message="Tìm kiếm cần Live Mode. Không có dữ liệu mẫu." /></ScreenContainer>;
   const rows = query.data?.pages.flatMap(p => p.items ?? []) ?? [];
   const waiting = input.trim() !== term;
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>

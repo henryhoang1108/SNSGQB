@@ -4,7 +4,6 @@ jest.mock("expo-router", () => ({ Redirect: "Redirect", Slot: "Slot", router: { 
 jest.mock("@/components/ui", () => ({ LoadingState: "LoadingState", AppButton: "AppButton", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/design", () => ({ FocusIcon: "FocusIcon", Icon: "Icon", useReducedMotionPreference: jest.fn(() => false) }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn((mockSelector?: any) => mockSelector ? mockSelector(mockState) : mockState) }));
 jest.mock("@/features/social/FeedScreen", () => ({ __esModule: true, default: "FeedScreen" }));
 jest.mock("@/features/chat/ConversationsScreen", () => ({ __esModule: true, default: "ConversationsScreen" }));
@@ -17,11 +16,10 @@ import MessagesTab from "../app/(tabs)/messages";
 import { ProtectedLayout, LecturerOnly } from "@/components/Access";
 import { useReducedMotionPreference } from "@/components/design";
 let mockState: any;
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const expired = `fixture.${btoa(JSON.stringify({ exp: 1 }))}.fixture`;
 function active() { mockState.user = { userId: 7, role: "STUDENT" }; mockState.accessToken = "backend-test-fixture"; }
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
-beforeEach(() => { mode.DEMO_MODE = false; mockState = { hydrated: true, user: null, accessToken: null }; jest.mocked(useReducedMotionPreference).mockReturnValue(false); });
+beforeEach(() => { mockState = { hydrated: true, user: null, accessToken: null }; jest.mocked(useReducedMotionPreference).mockReturnValue(false); });
 test("cold start waits for stored-session hydration before choosing Login", () => {
   mockState.hydrated = false; expect(IndexScreen().type).toBe("LoadingState");
   mockState.hydrated = true; expect(IndexScreen().props.href).toBe("/(auth)/login");
@@ -39,8 +37,8 @@ test("successful backend session opens Home and redirects away from Login", () =
   expect(elements(TabsLayout()).some(n => n.props?.name === "messages")).toBe(true);
 });
 test("protected deep links cannot bypass Login through a guest fallback", () => {
-  const child = createElement("PrivateContent"), fallback = createElement("GuestContent");
-  expect(ProtectedLayout({ children: child, fallback }).props.href).toBe("/(auth)/login");
+  const child = createElement("PrivateContent");
+  expect(ProtectedLayout({ children: child }).props.href).toBe("/(auth)/login");
   mockState.user = { userId: 7, role: "STUDENT" };
   expect(ProtectedLayout({ children: child }).props.href).toBe("/(auth)/login");
 });
@@ -74,8 +72,8 @@ test("tab animation respects Reduce Motion without changing authentication gates
   expect(TabsLayout().props.screenOptions.animation).toBe("none");
   mockState.accessToken = null; expect(TabsLayout().props.href).toBe("/(auth)/login");
 });
-test("explicit legacy Demo remains opt-in and does not change the default Live gate", () => {
-  mode.DEMO_MODE = true; mockState.user = { userId: 7, role: "STUDENT" };
-  expect(IndexScreen().props.href).toBe("/(tabs)");
-  mode.DEMO_MODE = false; expect(IndexScreen().props.href).toBe("/(auth)/login");
+test("an in-memory user without an access token cannot enter the tabs", () => {
+  mockState.user = { userId: 7, role: "STUDENT" };
+  expect(IndexScreen().props.href).toBe("/(auth)/login");
+  expect(TabsLayout().props.href).toBe("/(auth)/login");
 });

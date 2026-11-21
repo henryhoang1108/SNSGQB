@@ -3,16 +3,17 @@ import { useChatConnection } from "./connection.store";
 import { createChatActivity } from "./activity";
 import type { Message } from "./model";
 
-export function useRoomActivity(owner: string, id: number | null, active: boolean, viewerId?: number) {
+export function useRoomActivity(owner: string, id: number | null, active: boolean, viewerId?: number, canStop?: () => boolean) {
   const connected = useChatConnection(state => state.owner === owner && state.state === "connected");
-  const state = useRef({ active, connected, viewerId }); state.current = { active, connected, viewerId };
+  const state = useRef({ active, connected, viewerId, canStop }); state.current = { active, connected, viewerId, canStop };
   const activity = useRef<ReturnType<typeof createChatActivity> | null>(null);
   const visible = useRef(0);
   useEffect(() => {
     if (id == null) return;
-    const controller = createChatActivity(owner, id, () => state.current.active && state.current.connected);
+    const controller = createChatActivity(owner, id, () => state.current.active && state.current.connected,
+      () => state.current.connected && (state.current.canStop?.() ?? state.current.active));
     activity.current = controller;
-    return () => { controller.dispose(); activity.current = null; };
+    return () => { controller.dispose(); activity.current = null; visible.current = 0; };
   }, [owner, id]);
   useEffect(() => {
     activity.current?.resetConnection();

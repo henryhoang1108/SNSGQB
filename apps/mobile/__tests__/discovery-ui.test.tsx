@@ -7,7 +7,6 @@ jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard"
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover", AnimatedSymbol: "AnimatedSymbol" }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: jest.fn(() => true) }));
 jest.mock("@/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "owner") }));
 jest.mock("@/features/discovery/service", () => ({ discoveryError: (error: Error) => error.message }));
@@ -22,12 +21,11 @@ import NotificationsScreen, { NotificationEntry, NotificationDetailScreen } from
 import SearchScreen, { SearchResultCard } from "../src/features/discovery/SearchScreen";
 import { SearchFilter } from "../src/features/discovery/SearchFilter";
 import { searchType, searchLabels } from "../src/features/discovery/model";
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
 function expand(node: any): any { return typeof node.type === "function" ? node.type(node.props) : node; }
 const item = { notification_id: 8, title: "Backend title", body: "Backend body", type: "NEW_COMMENT", read_at: null, target: { type: "POST", target_id: 9 } };
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false; jest.mocked(useState).mockImplementation((v?: any) => [v === "" ? "java" : v, jest.fn()] as any);
+  jest.clearAllMocks(); jest.mocked(useState).mockImplementation((v?: any) => [v === "" ? "java" : v, jest.fn()] as any);
   jest.mocked(useNetworkStore).mockReturnValue(true); jest.mocked(questionBankScope).mockReturnValue("owner");
   jest.mocked(useReadNotifications).mockReturnValue({ mutate: jest.fn(), isPending: false } as any);
   jest.mocked(useNotifications).mockReturnValue({ data: { pages: [{ items: [item], unread_count: 3 }] } } as any);
@@ -130,8 +128,10 @@ test("search pagination, error retry and refresh use query instead of fallback d
   elements(list.props.ListHeaderComponent).find(n => n.type === "ErrorState").props.onRetry(); expect(fetchNextPage).toHaveBeenCalledTimes(1);
   list.props.refreshControl.props.onRefresh(); expect(refetch).toHaveBeenCalledTimes(1);
 });
-test("Demo screens have no fake list or success action", () => {
-  mode.DEMO_MODE = true;
-  expect(elements(expand(NotificationsScreen())).some(n => n.type === "FlatList")).toBe(false);
-  expect(elements(expand(SearchScreen({}).props.children)).some(n => n.type === "FlatList")).toBe(false);
+test("search and notifications leave the list empty on an empty server response", () => {
+  jest.mocked(useNotifications).mockReturnValue({ data: { pages: [{ items: [] }] } } as any);
+  jest.mocked(useSystemSearch).mockReturnValue({ data: { pages: [{ items: [] }] } } as any);
+  for (const tree of [NotificationsScreen(), SearchScreen({}).props.children]) {
+    expect(elements(expand(tree)).find(n => n.type === "FlatList").props.data).toEqual([]);
+  }
 });

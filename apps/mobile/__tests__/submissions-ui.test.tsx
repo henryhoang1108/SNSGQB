@@ -1,9 +1,9 @@
+jest.mock("../src/features/social/TargetReactions", () => ({ TargetReactions: "TargetReactions" }));
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", Alert: { alert: jest.fn() } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ sessionId: "8101" }) }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState", LoadingState: "LoadingState", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("../src/features/questionbank/components", () => ({ DemoNotice: "DemoNotice" }));
 jest.mock("../src/features/questionbank/submissions.components", () => ({ SubmissionInfo: "SubmissionInfo", SubmissionQuestions: "SubmissionQuestions" }));
@@ -25,9 +25,8 @@ function elements(node: any): any[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   return [node, ...elements(node.props?.children)];
 }
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 const listState = (overrides = {}) => ({ error: undefined as Error | undefined, isPending: false, isRefetching: false, isFetchingNextPage: false, hasNextPage: false, data: { pages: [{ contents: [] }] }, refetch: jest.fn(), fetchNextPage: jest.fn(), ...overrides });
-beforeEach(() => { jest.clearAllMocks(); mode.DEMO_MODE = false; });
+beforeEach(() => { jest.clearAllMocks(); });
 test("list distinguishes loading, empty and error/retry states", () => {
   const states = [listState({ isPending: true, data: undefined }), listState(), listState({ error: new Error("Offline") })];
   const types = ["LoadingState", "EmptyState", undefined];
@@ -75,11 +74,10 @@ test("delete opens confirmation first and navigates only after server success", 
   expect(router.replace).not.toHaveBeenCalled();
   mutate.mock.calls[0]![1].onSuccess(); expect(router.replace).toHaveBeenCalledWith("/question/submissions");
 });
-test("demo disables both destructive actions and even a direct callback cannot mutate", () => {
-  mode.DEMO_MODE = true; const mutate = jest.fn();
+test("a resolved submission offers no edit or delete action", () => {
+  const mutate = jest.fn();
   jest.mocked(useManageSubmission).mockReturnValue({ isPending: false, mutate } as any);
-  jest.mocked(useMySubmission).mockReturnValue({ data: { status: "PENDING" }, isPending: false } as any);
+  jest.mocked(useMySubmission).mockReturnValue({ data: { status: "RESOLVED" }, isPending: false } as any);
   const buttons = elements(SubmissionDetailScreen()).filter(n => ["Xóa phiên", "Chỉnh sửa phiên"].includes(n.props?.title));
-  expect(buttons).toHaveLength(2); expect(buttons.every(n => n.props.disabled)).toBe(true);
-  buttons.find(n => n.props.title === "Xóa phiên").props.onPress(); expect(Alert.alert).not.toHaveBeenCalled(); expect(mutate).not.toHaveBeenCalled();
+  expect(buttons).toEqual([]); expect(mutate).not.toHaveBeenCalled();
 });

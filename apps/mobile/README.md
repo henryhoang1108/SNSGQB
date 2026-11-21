@@ -19,7 +19,6 @@ npm.cmd run mobile -- --clear
 Nếu đang ở `apps/mobile`, dùng:
 
 ```powershell
-$env:EXPO_PUBLIC_DEMO_MODE='false'
 $env:EXPO_PUBLIC_API_BASE_URL='https://snsqb.duckdns.org/api/v1'
 $env:EXPO_PUBLIC_WS_BASE_URL='wss://snsqb.duckdns.org/api/v1/ws'
 npm.cmd run start -- --clear
@@ -59,8 +58,7 @@ Lỗi HTTP 502/timeout cần kiểm tra server/đường dẫn, không thay bằ
 | Thông báo/tìm kiếm | REST notifications phân trang/read/read-all/badge, polling foreground khi online; search debounce theo loại backend hỗ trợ |
 | Profile | Hồ sơ thật, chỉnh sửa, avatar/cover, cài đặt Light/Dark/System và đăng xuất |
 
-Không gọi API admin. Live Mode không fallback mock hoặc giả lập thành công.
-Demo cũ chỉ bật khi đặt `EXPO_PUBLIC_DEMO_MODE=true`; không đại diện API thật.
+Mobile lấy dữ liệu nghiệp vụ từ backend. Khi mất mạng, dữ liệu đã tải trong phiên có thể vẫn hiển thị và thao tác gửi mới báo lỗi. Mock chỉ dùng trong kiểm thử tự động.
 Bài minh họa cũ không nằm trong Home Live.
 
 Thư viện dùng `allowsMultipleSelection`, `selectionLimit` và `orderedSelection`
@@ -267,7 +265,6 @@ R2, FCM hay hành vi iPhone/Android. Test mock và bundle không thay kiểm th�
 Để thử chat với backend mới, tại apps/mobile (PowerShell), sau khi đã cài dependency:
 
 ```powershell
-$env:EXPO_PUBLIC_DEMO_MODE='false'
 $env:EXPO_PUBLIC_API_BASE_URL='https://hieudv.id.vn/api/v1'
 $env:EXPO_PUBLIC_WS_BASE_URL='wss://hieudv.id.vn/api/v1/ws'
 npm.cmd run start -- --clear

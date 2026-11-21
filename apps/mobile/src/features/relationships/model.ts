@@ -10,12 +10,13 @@ export const followingSchema = personSchema.extend({ ...details, followed_at: st
 export const followerSchema = personSchema.extend({ ...details, followed_me_at: str, following_back: z.boolean().nullish(), friend: z.boolean().nullish() });
 export const blockedSchema = personSchema.extend({ blocked_at: str });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
-export const friendsPage = z.object({ items: z.array(friendSchema).nullish(), pagination, total_friends: num });
-export const sentPage = z.object({ items: z.array(sentSchema).nullish(), pagination, total_sent: num });
-export const receivedPage = z.object({ items: z.array(receivedSchema).nullish(), pagination, total_pending: num });
-export const followingPage = z.object({ items: z.array(followingSchema).nullish(), pagination, total_following: num });
-export const followersPage = z.object({ items: z.array(followerSchema).nullish(), pagination, total_followers: num });
-export const blockedPage = z.object({ items: z.array(blockedSchema).nullish(), pagination, total_blocked: num });
+const next_cursor = z.string().min(1).nullable().optional();
+export const friendsPage = z.object({ items: z.array(friendSchema).nullish(), pagination, next_cursor, total_friends: num });
+export const sentPage = z.object({ items: z.array(sentSchema).nullish(), pagination, next_cursor, total_sent: num });
+export const receivedPage = z.object({ items: z.array(receivedSchema).nullish(), pagination, next_cursor, total_pending: num });
+export const followingPage = z.object({ items: z.array(followingSchema).nullish(), pagination, next_cursor, total_following: num });
+export const followersPage = z.object({ items: z.array(followerSchema).nullish(), pagination, next_cursor, total_followers: num });
+export const blockedPage = z.object({ items: z.array(blockedSchema).nullish(), pagination, next_cursor, total_blocked: num });
 // Whitelist public display fields. Deliberately discard email/date_of_birth even if returned.
 export const publicUserSchema = personSchema.extend({ ...details, cover_url: str, bio: str, major: str, class_name: str, student_lecturer_code: str,
   friends_count: num, followers_count: num, following_count: num,

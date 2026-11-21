@@ -5,8 +5,6 @@ import { z } from "zod";
 import { AppButton, AppCard, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
-import { DEMO_MODE } from "@/demo";
-import { DemoNotice } from "@/features/questionbank/components";
 import { useSubjects } from "@/features/questionbank/queries";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useExamClasses, useExamOwner, useGenerateExam } from "./queries";
@@ -15,7 +13,7 @@ import { examError } from "./service";
 
 export default function GenerateExamScreen() {
   const owner = useExamOwner(); const role = useAuthStore(s => s.user?.role);
-  if (!DEMO_MODE && role !== "LECTURER") return <ScreenContainer><Feedback tone="info" message="Theo Swagger, sinh viên không có quyền tạo đề thi." /></ScreenContainer>;
+  if (role !== "LECTURER") return <ScreenContainer><Feedback tone="info" message="Theo Swagger, sinh viên không có quyền tạo đề thi." /></ScreenContainer>;
   return owner ? <GenerateFormScreen key={owner} owner={owner} /> : <LoadingState />;
 }
 function GenerateFormScreen({ owner }: { owner: string }) {
@@ -25,7 +23,7 @@ function GenerateFormScreen({ owner }: { owner: string }) {
   const disabled = mutation.isPending || mutation.isSuccess;
   const edit = (patch: Partial<GenerateForm>) => { if (!disabled) { setForm(value => ({ ...value, ...patch })); setErrors({}); mutation.reset(); } };
   const submit = () => {
-    if (disabled || DEMO_MODE || owner !== questionBankScope()) return;
+    if (disabled || owner !== questionBankScope()) return;
     try {
       const body = mapGenerateForm(form); setErrors({});
       mutation.mutate({ owner, body }, { onSuccess: data => {
@@ -35,7 +33,7 @@ function GenerateFormScreen({ owner }: { owner: string }) {
       setErrors(error instanceof z.ZodError ? Object.fromEntries(error.issues.map(i => [i.path.join("."), i.message])) : { form: examError(error) });
     }
   };
-  return <ScreenContainer><DemoNotice /><Text style={{ ...typography.heading, color: c.textPrimary }}>Tạo đề từ ngân hàng câu hỏi</Text>
+  return <ScreenContainer><Text style={{ ...typography.heading, color: c.textPrimary }}>Tạo đề từ ngân hàng câu hỏi</Text>
     <Feedback tone="info" message="Backend chọn câu đã APPROVED theo môn, phân bổ độ khó và trọng số bạn cung cấp. Không có chức năng làm bài tính giờ ở đây." />
     {subjects.isPending || classes.isPending ? <LoadingState /> : <>
       {subjects.error && <ErrorState message={examError(subjects.error)} onRetry={() => void subjects.refetch()} />}
@@ -69,8 +67,7 @@ function GenerateFormScreen({ owner }: { owner: string }) {
       {([ ["shuffle", "Đảo phương án trả lời"], ["answerKey", "Kèm bảng đáp án trong cấu hình tạo đề"] ] as const).map(([field, label]) => <View key={field} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}><Switch accessibilityLabel={label} value={form[field]} disabled={disabled} onValueChange={value => edit({ [field]: value })} /><Text style={{ color: c.textPrimary, flex: 1 }}>{label}</Text></View>)}
       <Feedback tone="error" message={errors.form ?? (mutation.error ? examError(mutation.error) : null)} />
       {mutation.isSuccess && <Feedback tone="success" message="Server xác nhận đã tạo đề. Nếu không có ID trong phản hồi, hãy mở danh sách; không tạo lại ngay." />}
-      {DEMO_MODE && <Feedback tone="info" message="Demo cho xem form, không tạo đề hoặc giả lập thành công." />}
-      <AppButton icon="plus" title="Tạo đề thi" loading={mutation.isPending} disabled={DEMO_MODE || disabled || !!subjects.error || !!classes.error || classes.isFetching} onPress={submit} />
+      <AppButton icon="plus" title="Tạo đề thi" loading={mutation.isPending} disabled={disabled || !!subjects.error || !!classes.error || classes.isFetching} onPress={submit} />
       <AppButton title="Đề thi của tôi" variant="secondary" onPress={() => router.replace("/question/exams")} />
     </>}
   </ScreenContainer>;

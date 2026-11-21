@@ -1,7 +1,8 @@
+import { TargetReactions } from "@/features/social/TargetReactions";
+import { CommentsButton } from "@/features/social/CommentsButton";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AppButton, AppCard, Feedback } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { type PracticeQuestion, visibleResult } from "./model";
@@ -45,8 +46,8 @@ export default function PracticeQuestionCard({ owner, sessionId, question }: { o
       })}
       {invalidKeys && <Feedback tone="error" message="Phương án thiếu/trùng ký hiệu. Chưa thể gửi đáp án an toàn." />}
       <Feedback tone="error" message={mutation.error ? practiceError(mutation.error) : answer?.blocked === "uncertain" ? "Kết quả lần gửi trước chưa xác định. Không nộp lại; tải lại để kiểm tra hoặc liên hệ người quản lý." : null} />
-      <AppButton title="Nộp đáp án" loading={mutation.isPending} disabled={DEMO_MODE || disabled || invalidKeys || !selected.length || question.question_id == null} onPress={() => {
-        if (DEMO_MODE || disabled || !question.question_id || owner !== questionBankScope()) return;
+      <AppButton title="Nộp đáp án" loading={mutation.isPending} disabled={disabled || invalidKeys || !selected.length || question.question_id == null} onPress={() => {
+        if (disabled || invalidKeys || !selected.length || !question.question_id || owner !== questionBankScope()) return;
         mutation.mutate({ owner, sessionId, questionId: question.question_id, action: { kind: "answer", question, selected } });
       }} />
     </AppCard>
@@ -55,6 +56,8 @@ export default function PracticeQuestionCard({ owner, sessionId, question }: { o
     {question.my_interaction?.answered === true && question.hidden_fields?.selected_options && <View style={{ gap: 6 }}><Text style={{ color: c.textMuted }}>Đáp án đã nộp (backend):</Text>{question.hidden_fields.selected_options.map((o, i) => <Text key={i} style={{ color: c.textPrimary }}>{o.key} · {o.text}</Text>)}</View>}
     {question.hidden_fields?.question_updated_since_answer === true && question.my_interaction?.answered === true && <Feedback tone="info" message="Backend cho biết câu hỏi đã thay đổi sau lần trả lời của bạn." />}
     <QuestionActions owner={owner} sessionId={sessionId} question={question} />
+      <CommentsButton type="QUESTION" id={question.question_id} title="Bình luận câu hỏi" />
+      {question.question_id != null && <TargetReactions target={{ type: "QUESTION", id: question.question_id }} initial={{ my_reaction: question.my_reaction !== undefined ? question.my_reaction : question.my_interaction?.my_reaction, total_count: question.react_count, reaction_counts: question.reaction_counts }} />}
     <QuestionInsights questionId={question.question_id ?? null} />
   </>;
 }

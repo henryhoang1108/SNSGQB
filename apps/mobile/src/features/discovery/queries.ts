@@ -7,7 +7,6 @@ import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { nextCursor } from "@/features/social/model";
-import { DEMO_MODE } from "@/demo";
 import { getNotifications, markNotifications, searchSystem } from "./service";
 import type { SearchType } from "./model";
 export const discoveryKeys = {
@@ -17,7 +16,7 @@ export const discoveryKeys = {
 export function useDiscoveryOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
 export function useSystemSearch(term: string, type: SearchType) {
   const owner = useDiscoveryOwner(); const online = useNetworkStore(s => s.online); const query = term.trim();
-  return useInfiniteQuery({ queryKey: discoveryKeys.search(owner, type, query), enabled: !!owner && !DEMO_MODE && !!query && online !== false,
+  return useInfiniteQuery({ queryKey: discoveryKeys.search(owner, type, query), enabled: !!owner && !!query && online !== false,
     initialPageParam: undefined as number | undefined, queryFn: ({ pageParam, signal }) => searchSystem(owner!, query, type, pageParam, signal),
     getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors), staleTime: 30_000, retry: retryCatalog });
 }
@@ -28,8 +27,8 @@ export function useDebouncedSearch(value: string) {
   const [term, setTerm] = useState(value.trim());
   useEffect(() => scheduleSearch(value, setTerm), [value]); return term;
 }
-export function notificationPolling(owner: string | null, foreground: boolean, online: boolean | null, demo: boolean) {
-  return !!owner && foreground && online === true && !demo ? 30_000 : false;
+export function notificationPolling(owner: string | null, foreground: boolean, online: boolean | null) {
+  return !!owner && foreground && online === true ? 30_000 : false;
 }
 function useForeground() {
   const [foreground, setForeground] = useState(AppState.currentState === "active");
@@ -38,7 +37,7 @@ function useForeground() {
 }
 export function useNotifications(poll = false) {
   const owner = useDiscoveryOwner(); const foreground = useForeground(); const online = useNetworkStore(s => s.online);
-  const interval = notificationPolling(owner, foreground, online, DEMO_MODE);
+  const interval = notificationPolling(owner, foreground, online);
   const query = useInfiniteQuery({ queryKey: discoveryKeys.notifications(owner), enabled: interval !== false,
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam, signal }) => getNotifications(owner!, pageParam, signal),

@@ -1,6 +1,5 @@
 import { Redirect, Tabs } from "expo-router";
 import { LoadingState } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { useAuthStore } from "@/store/auth.store";
 
@@ -15,7 +14,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { user, accessToken, hydrated } = useAuthStore();
   if (!hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
-  if (!DEMO_MODE && (!user || !accessToken || isKnownExpiredToken(accessToken))) return <Redirect href="/(auth)/login" />;
+  if ((!user || !accessToken || isKnownExpiredToken(accessToken))) return <Redirect href="/(auth)/login" />;
   return (
     <Tabs
       screenOptions={{

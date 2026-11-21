@@ -6,18 +6,11 @@ import { router } from "expo-router";
 import { AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { Icon, MotionView } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { DEMO_MODE } from "@/demo";
 import type { CourseClass, Subject } from "./model";
 import { catalogErrorMessage } from "./queries";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
 import { softSurface } from "@/theme/surfaces";
 
-export function DemoNotice() {
-  const { colors: c } = useAppTheme();
-  return DEMO_MODE ? <View style={{ flexDirection: "row", gap: 8, padding: 12, borderRadius: 13, backgroundColor: c.primarySoft }}>
-    <Icon name="sparkle" color={c.primaryDark} size={15} /><Text style={{ flex: 1, fontSize: 12, lineHeight: 19, color: c.textPrimary }}>Dữ liệu mẫu · Chế độ demo không gọi API và không gửi đề xuất.</Text>
-  </View> : null;
-}
 export function CatalogList<T>({ query, items, header, renderItem, itemKey, emptyTitle, emptyDescription, fullSafeArea = false, transitionKey = "catalog" }: {
   query: UseQueryResult<T[], Error>; items: T[]; header: ReactElement;
   renderItem: (item: T) => ReactElement; itemKey: (item: T, index: number) => string;

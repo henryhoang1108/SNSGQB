@@ -72,7 +72,7 @@ export async function exportAndShareExam(owner: string, id: number, options: Exp
     // Native download errors can include the signed URL; never surface those messages.
     assertExamOwner(owner, true);
     if (error instanceof ApiError) throw new ApiError(error.code, "Yêu cầu export bị từ chối hoặc phản hồi không hợp lệ.", error.status);
-    if (error instanceof Error && /^(Không |Tải |Thiết bị |File |Liên kết |Demo |Phản hồi |ID )/.test(error.message)) throw error;
+    if (error instanceof Error && /^(Không |Tải |Thiết bị |File |Liên kết |Phản hồi |ID )/.test(error.message)) throw error;
     throw new Error("Không hoàn tất xuất/tải/chia sẻ file. Kiểm tra kết nối và quyền, rồi yêu cầu export lại.");
   } finally {
     unsubscribe(); if (timer) clearTimeout(timer); active.delete(owner);

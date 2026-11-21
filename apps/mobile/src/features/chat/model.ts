@@ -2,13 +2,34 @@ import { z } from "zod";
 const str = z.string().nullish(); const num = z.number().int().safe().nullish(); const id = z.number().int().positive().safe();
 export const conversationType = z.enum(["DIRECT", "GROUP"]);
 export const memberRole = z.enum(["CHIEF", "VILLAGE_ELDER", "VILLAGER"]);
+export const memberRoleLabels: Record<z.infer<typeof memberRole>, string> = {
+  CHIEF: "Tù trưởng", VILLAGE_ELDER: "Già làng", VILLAGER: "Dân làng",
+};
 export const memberSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, role: memberRole.nullish(), created_at: str });
-// FILE is explicit in the live STOMP publish contract, although REST's enum omits it.
+// Keep legacy FILE in history, but use the current enum for outbound STOMP.
+export const sendMessageType = z.enum(["TEXT", "IMAGE", "VIDEO", "GIF"]);
+export type SendMessageType = z.infer<typeof sendMessageType>;
 const messageType = z.enum(["TEXT", "IMAGE", "FILE", "VIDEO", "GIF"]);
 const lastMessage = z.object({ message_id: num, content: str, message_type: messageType.nullish(), created_at: str });
 export const conversationSchema = z.object({ conversation_id: num, type: conversationType.nullish(), display_name: str, display_avatar_url: str, member_count: num,
   last_message: lastMessage.extend({ revoked: z.boolean().nullish() }).nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
+export const groupCandidateSchema = z.object({
+  user_id: id, full_name: str, avatar_url: str, friend: z.boolean(), following: z.boolean(), follower: z.boolean(),
+});
+export const groupCandidatesSchema = z.union([
+  z.object({ items: z.array(groupCandidateSchema), pagination }),
+  z.array(groupCandidateSchema).transform(items => ({ items, pagination: undefined })),
+]);
+export const groupInvitationSchema = z.object({
+  invitation_id: id, group_name: str, group_avatar_url: str, inviter_name: str, expires_at: z.string(),
+});
+export const groupInvitationsSchema = z.union([
+  z.array(groupInvitationSchema),
+  z.object({ items: z.array(groupInvitationSchema) }).transform(result => result.items),
+]);
+export const acceptedGroupInvitationSchema = z.object({ conversation_id: id });
+export type GroupCandidate = z.infer<typeof groupCandidateSchema>;
 export const conversationsSchema = z.object({ items: z.array(conversationSchema).nullish(), pagination, total_conversations: num });
 export const conversationDetailSchema = z.object({ conversation_id: num, type: conversationType.nullish(), name: str, avatar_url: str, members: z.array(memberSchema).nullish(), created_at: str });
 export const messageSchema = z.object({ message_id: num, sender_id: num, sender_name: str, avatar_url: str, frame_url: str, content: str,
@@ -19,8 +40,9 @@ export const directSchema = z.object({ target_user_id: id });
 export const groupSchema = z.object({ name: z.string().max(100), member_ids: z.array(id).min(2).max(99), avatar_url: z.string().optional() })
   .refine(value => new Set(value.member_ids).size === value.member_ids.length, "Không chọn thành viên trùng");
 export const addMembersSchema = z.object({ user_ids: z.array(id).min(1).max(200) });
-export const groupUpdateSchema = z.object({ name: z.string().max(100).optional(), avatar_url: z.string().optional() });
-export const addMembersResponse = z.object({ added_members: z.array(memberSchema).nullish(), failed_members: z.array(z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, reason: str })).nullish() });
+export const groupUpdateSchema = z.object({ name: z.string().max(100).optional(), avatar_url: z.string().url().startsWith("https://").optional() });
+export const leaveGroupSchema = z.object({ new_chief_id: id.optional() });
+export const addMembersResponse = z.object({ invited_member_count: z.number().int().nonnegative().nullish(), added_members: z.array(memberSchema).nullish(), failed_members: z.array(z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, reason: str })).nullish() });
 export const leaveResponse = z.object({ conversation_id: num, new_chief: memberSchema.nullish() });
 export const deleteMessageSchema = z.object({ scope: z.enum(["ME", "EVERYONE"]) });
 export const deleteMessageResponse = z.object({ message_id: num, scope: z.enum(["ME", "EVERYONE"]).nullish(), note: str });

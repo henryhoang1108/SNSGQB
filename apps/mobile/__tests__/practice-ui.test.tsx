@@ -1,17 +1,20 @@
+jest.mock("../src/features/social/TargetReactions", () => ({ TargetReactions: "TargetReactions" }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("react", () => ({ ...jest.requireActual("react"), useEffect: jest.fn() }));
 jest.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", Image: "Image" }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", Feedback: "Feedback" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/demo", () => ({ DEMO_MODE: false }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
 jest.mock("../src/features/practice/practice.store", () => ({ usePracticeState: jest.fn() }));
 jest.mock("../src/features/practice/queries", () => ({ usePracticeAction: jest.fn() }));
 jest.mock("../src/features/practice/service", () => ({ practiceError: (error: Error) => error.message }));
 jest.mock("../src/features/practice/QuestionActions", () => "QuestionActions");
 jest.mock("../src/features/practice/QuestionInsights", () => "QuestionInsights");
+import { router } from "expo-router";
+import { CommentsButton } from "../src/features/social/CommentsButton";
 import PracticeQuestionCard from "../src/features/practice/PracticeQuestionCard";
 import { AnswerFeedback, Metrics } from "../src/features/practice/components";
-import { demoPracticeSession } from "../src/features/practice/demo";
+import { demoPracticeSession } from "./fixtures/practice";
 import { usePracticeState } from "../src/features/practice/practice.store";
 import { usePracticeAction } from "../src/features/practice/queries";
 import type { PracticeQuestion } from "../src/features/practice/model";
@@ -23,10 +26,9 @@ function elements(node: any): any[] {
 }
 const question = () => demoPracticeSession().questions![0]!;
 const render = (q: PracticeQuestion = question()) => PracticeQuestionCard({ owner: "scope", sessionId: 8401, question: q });
-const mode = jest.requireMock<{ DEMO_MODE: boolean }>("@/demo");
 let state: any; let mutation: any;
 beforeEach(() => {
-  jest.clearAllMocks(); mode.DEMO_MODE = false;
+  jest.clearAllMocks();
   state = { owner: "scope", answers: {}, change: jest.fn(), set: jest.fn() };
   mutation = { isPending: false, mutate: jest.fn(), reset: jest.fn() };
   jest.mocked(usePracticeState).mockReturnValue(state); jest.mocked(usePracticeAction).mockReturnValue(mutation);
@@ -56,8 +58,7 @@ test("pending/uncertain/answered states prevent another answer", () => {
   state.answers["8401:84011"] = { selected: ["A"], version: question().updated_at }; mutation.isPending = true;
   expect(elements(render()).find(n => n.props?.title === "Nộp đáp án").props.disabled).toBe(true);
 });
-test("demo selection is allowed but server submission is disabled and direct callback is guarded", () => {
-  mode.DEMO_MODE = true; state.answers["8401:84011"] = { selected: ["A"], version: question().updated_at };
+test("empty selection keeps submitting disabled and a stale callback cannot submit", () => {
   const button = elements(render()).find(n => n.props?.title === "Nộp đáp án");
   expect(button.props.disabled).toBe(true); button.props.onPress(); expect(mutation.mutate).not.toHaveBeenCalled();
 });
@@ -72,4 +73,11 @@ test("missing metrics render nothing; real zero values remain visible", () => {
   expect(Metrics({ title: "Distribution", values: null })).toBeNull();
   const rows = elements(Metrics({ title: "Distribution", values: { A: 0 } })).filter(n => n.type === "Text");
   expect(rows.some(n => JSON.stringify(n.props.children).includes('0'))).toBe(true);
+});
+
+test("question details open comments with the question target", () => {
+  const props = elements(render()).find(n => n.type === CommentsButton).props;
+  expect(props).toMatchObject({ type: "QUESTION", id: 84011 });
+  CommentsButton(props)?.props.onPress();
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/social/comments", params: { targetType: "QUESTION", targetId: "84011" } });
 });

@@ -1,3 +1,5 @@
+import { TargetReactions } from "@/features/social/TargetReactions";
+import { CommentsButton } from "@/features/social/CommentsButton";
 import { Image, Text, View } from "react-native";
 import { AppCard } from "@/components/ui";
 import { Icon } from "@/components/design";
@@ -46,6 +48,8 @@ export function SubmissionQuestions({ item, startIndex = 0 }: { item: Submission
         <MediaImage uri={o.media_url} />
       </View>)}
       {q.explanation != null && <Text style={{ color: c.textPrimary, lineHeight: 24 }}>Giải thích: {q.explanation}</Text>}
+      <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" />
+      {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} />}
       {q.source != null && <Text style={{ color: c.textMuted }}>Nguồn: {q.source === "LLM" ? "AI/LLM" : "Tự biên soạn"}</Text>}
       {q.confidence_score != null && <Text style={{ color: c.textMuted }}>Độ tự tin: {q.confidence_score}/4</Text>}
       {q.rejection_code != null && <Text style={{ color: c.danger }}>Mã từ chối: {q.rejection_code}</Text>}

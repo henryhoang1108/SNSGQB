@@ -7,7 +7,7 @@ import { Brand, Icon, StudyArtwork } from "@/components/design";
 import { LeafSprig } from "@/components/ReferenceArtwork";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { CatalogList, CourseClassCard, DemoNotice, SelectedSummary, SubjectCard } from "./components";
+import { CatalogList, CourseClassCard, SelectedSummary, SubjectCard } from "./components";
 import { filterCourseClasses, filterSubjects } from "./model";
 import { useEnrolledCourseClasses, useSubjects } from "./queries";
 
@@ -25,7 +25,7 @@ export default function CatalogScreen() {
       <Text accessibilityRole="header" style={{ ...typography.heading, flex: 1, color: c.textPrimary }}>Ngân hàng câu hỏi</Text>
       <View style={{ width: 94, alignItems: "center" }}><View style={{ position: "absolute", right: -15, top: -30 }}><LeafSprig /></View><StudyArtwork compact /></View>
     </View>
-    <DemoNotice /><SelectedSummary />
+    <SelectedSummary />
     {role === "LECTURER" && <AppButton icon="check" title="Xét duyệt câu hỏi" variant="secondary" onPress={() => router.push("/question/review")} />}
     <View style={{ flexDirection: "row", gap: 10 }}>
       {([{ icon: "edit", title: "Đề xuất", route: "/question/submissions" }, { icon: "book", title: "Luyện tập", route: "/question/practice" }, { icon: "exam", title: "Đề thi", route: "/question/exams" }, { icon: "play", title: "Video", route: "/social/videos" }] as const).map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.title} onPress={() => router.push(item.route)} style={({ pressed }) => ({ flex: 1, minHeight: 78, padding: 8, borderRadius: 12, backgroundColor: pressed ? c.primarySoft : c.surface, alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 0.5, borderColor: c.divider })}><Icon name={item.icon} color={c.primaryDark} size={22} /><Text style={{ fontSize: 12, fontWeight: "500", color: c.textPrimary }}>{item.title}</Text></Pressable>)}

@@ -1,6 +1,6 @@
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { Text } from "react-native";
 import { AppButton, AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
-import { DEMO_MODE } from "@/demo";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { Metrics } from "./components";
 import { useQuestionRatings, useQuestionStatistics } from "./queries";
@@ -14,14 +14,15 @@ export default function QuestionInsights({ questionId }: { questionId: number | 
   if (questionId == null) return <EmptyState title="Thiếu ID câu hỏi để xem thống kê và đánh giá" />;
   return <>
     <Text style={{ ...typography.subheading, color: c.textPrimary }}>Thống kê từ backend</Text>
-    {stats.isPending ? <LoadingState /> : stats.error ? <ErrorState message={practiceError(stats.error)} onRetry={() => void stats.refetch()} /> : <AppCard>
+    {stats.error && <ErrorState message={practiceError(stats.error)} onRetry={() => void stats.refetch()} />}
+    {stats.isPending ? <LoadingState /> : (!stats.error || (stats.data && canDisplayCachedRead(stats.error))) && <AppCard>
       {s?.total_answer != null && <Text style={{ color: c.textPrimary }}>Lượt trả lời: {s.total_answer}</Text>}
       {s?.correct_rate != null && <Text style={{ color: c.textPrimary }}>Tỷ lệ đúng (0–1): {s.correct_rate}</Text>}
       <Metrics title="Phân bố phương án" values={s?.option_distribution} />
       {s?.rating_summary?.avg_rating != null && <Text style={{ color: c.textPrimary }}>Điểm trung bình: {s.rating_summary.avg_rating}/4</Text>}
       {s?.rating_summary?.total_ratings != null && <Text style={{ color: c.textPrimary }}>Lượt đánh giá: {s.rating_summary.total_ratings}</Text>}
       <Metrics title="Phân bố điểm đánh giá (0–4)" values={s?.rating_summary?.distribution} />
-      {(!s || !Object.values(s).some(v => v != null)) && <EmptyState title={DEMO_MODE ? "Demo không có thống kê tương tác thật" : "Backend chưa trả chỉ số thống kê"} />}
+      {(!s || !Object.values(s).some(v => v != null)) && <EmptyState title="Backend chưa trả chỉ số thống kê" />}
     </AppCard>}
     <Text style={{ ...typography.subheading, color: c.textPrimary }}>Đánh giá của người học</Text>
     {ratings.isPending && <LoadingState />}

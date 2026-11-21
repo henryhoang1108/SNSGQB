@@ -1,12 +1,11 @@
 import { create } from "zustand";
-import { DEMO_MODE } from "@/demo";
 import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
 import { courseClassSchema } from "./model";
 import type { CourseClass } from "./model";
 
 export function questionBankScope(): string | null {
   const userId = useAuthStore.getState().user?.userId;
-  return userId == null ? null : `${DEMO_MODE ? "demo" : "live"}:${getAuthSessionVersion()}:${userId}`;
+  return userId == null ? null : `live:${getAuthSessionVersion()}:${userId}`;
 }
 interface SelectionState {
   owner: string | null; selected: CourseClass | null;

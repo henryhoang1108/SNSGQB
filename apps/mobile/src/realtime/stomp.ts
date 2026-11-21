@@ -5,16 +5,16 @@ import { positiveIdSchema } from "@sqb/contracts";
 import { WS_URL } from "@/api/client";
 import { getAuthSessionVersion, refreshSession, useAuthStore } from "@/store/auth.store";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
-import { DEMO_MODE } from "@/demo";
 import { assertOnline } from "@/store/network.store";
+import { sendMessageType } from "@/features/chat/model";
 import { resolveChatTransport } from "./transport";
 
-const sendSchema = z.object({ conversation_id: positiveIdSchema, content: z.string(), message_type: z.enum(["TEXT", "IMAGE", "FILE"]),
-  media_urls: z.array(z.string().url()).optional(), reply_to_message_id: positiveIdSchema.optional() });
+const sendSchema = z.object({ conversation_id: positiveIdSchema, content: z.string(), message_type: sendMessageType,
+  media_urls: z.array(z.string().url().startsWith("https://")).max(10).default([]), reply_to_message_id: positiveIdSchema.optional() });
 const readSchema = z.object({ conversation_id: positiveIdSchema, message_id: positiveIdSchema });
 // Live Swagger (hieudv.id.vn) uses `typing`; the older bundled spec used `is_typing`.
 const typingSchema = z.object({ conversation_id: positiveIdSchema, typing: z.boolean() });
-export type SendMessagePayload = z.infer<typeof sendSchema>;
+export type SendMessagePayload = z.input<typeof sendSchema>;
 export type ReadMessagePayload = z.infer<typeof readSchema>;
 export type TypingPayload = z.infer<typeof typingSchema>;
 type Handler = (body: unknown) => void;
@@ -24,6 +24,10 @@ function socketOwner() { return `${getAuthSessionVersion()}:${useAuthStore.getSt
 
 export class ChatSocket {
   private client: Client | null = null;
+  private closing: Promise<void> | null = null;
+  private restart: Promise<void> | null = null;
+  private stopWatchingAuth: (() => void) | null = null;
+  private connectionToken: string | null = null;
   private desired = new Map<string, Set<Handler>>();
   private active = new Map<string, StompSubscription>();
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -41,9 +45,20 @@ export class ChatSocket {
 
   constructor() { this.desired.set("/user/queue/messages", new Set([body => this.onMessage?.(body)])); }
   connect(): void {
-    if (DEMO_MODE || !useAuthStore.getState().user) return;
+    if (!useAuthStore.getState().user) return;
     if (this.owner && this.owner !== socketOwner()) this.disconnect();
-    if (this.client?.active || !useAuthStore.getState().accessToken) return;
+    if (this.client || !useAuthStore.getState().accessToken) return;
+    if (this.closing) {
+      if (this.restart) return;
+      const owner = socketOwner();
+      const restart = this.closing.then(() => {
+        if (this.restart !== restart) return;
+        this.restart = null;
+        if (owner === socketOwner()) this.connect();
+      });
+      this.restart = restart;
+      return;
+    }
     const owner = socketOwner(); this.owner = owner;
     // Session-bound handlers must not survive a logout/account change.
     const currentOwner = () => owner === socketOwner();
@@ -53,8 +68,15 @@ export class ChatSocket {
       heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
       forceBinaryWSFrames: true, appendMissingNULLonIncoming: true, debug: () => {} });
     this.client = client;
+    this.stopWatchingAuth = useAuthStore.subscribe(state => {
+      if (this.client !== client) return;
+      if (!currentOwner() || !state.accessToken) { this.disconnect(); return; }
+      if (this.connectionToken && state.accessToken !== this.connectionToken) this.replaceConnection();
+    });
     this.setState("connecting");
     client.beforeConnect = async () => {
+      if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
+      this.connectionToken = null;
       const abort = new AbortController(); this.connecting?.abort(); this.connecting = abort;
       try {
         if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
@@ -63,10 +85,13 @@ export class ChatSocket {
         if (this.client !== client || !currentOwner() || abort.signal.aborted) { void client.deactivate(); return; }
         this.brokerUrl = brokerUrl; client.brokerURL = brokerUrl;
         const existing = useAuthStore.getState().accessToken;
-        const token = attempted || isKnownExpiredToken(existing) ? await refreshSession() : existing;
+        const refreshed = attempted || isKnownExpiredToken(existing) ? await refreshSession() : existing;
+        const latest = useAuthStore.getState().accessToken;
+        const token = latest !== existing ? latest : refreshed;
         attempted = true;
         if (this.client !== client || !currentOwner()) { void client.deactivate(); return; }
         if (!token || isKnownExpiredToken(token)) { this.disconnect(); return; }
+        this.connectionToken = token;
         client.connectHeaders = { Authorization: `Bearer ${token}` };
         this.setState("connecting");
       } catch (error) {
@@ -79,7 +104,7 @@ export class ChatSocket {
     };
     client.onConnect = () => {
       if (this.client !== client || !currentOwner()) return;
-      this.active.clear();
+      if (this.active.size) return;
       client.reconnectDelay = 3000;
       this.desired.forEach((_handlers, destination) => this.bind(destination));
       this.setState("connected");
@@ -99,6 +124,9 @@ export class ChatSocket {
     client.activate();
   }
   disconnect(): void {
+    this.restart = null;
+    this.stopWatchingAuth?.(); this.stopWatchingAuth = null;
+    this.connectionToken = null;
     this.connecting?.abort(); this.connecting = null;
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
@@ -106,14 +134,19 @@ export class ChatSocket {
     this.client = null;
     this.owner = null;
     this.active.clear();
-    void client?.deactivate();
+    if (client) {
+      const closing = client.deactivate({ force: true }).then(() => {}, () => {});
+      this.closing = closing;
+      void closing.then(() => { if (this.closing === closing) this.closing = null; });
+    }
     this.setState("disconnected");
   }
-  reconnect(): void { this.brokerUrl = null; this.disconnect(); this.connect(); }
+  private replaceConnection(): void { this.disconnect(); this.connect(); }
+  reconnect(): void { this.brokerUrl = null; this.replaceConnection(); }
   private publish(destination: string, payload: unknown) {
     assertOnline();
     if (this.owner !== socketOwner()) throw new Error("Phiên chat đã thay đổi.");
-    if (!this.client?.connected) throw new Error("Tin nhắn chưa được gửi. Vui lòng chờ kết nối rồi thử lại.");
+    if (!this.client?.connected || this.state !== "connected") throw new Error("Tin nhắn chưa được gửi. Vui lòng chờ kết nối rồi thử lại.");
     this.client.publish({ destination, body: JSON.stringify(payload) });
   }
   sendMessage(payload: SendMessagePayload) { this.publish("/app/chat.send", sendSchema.parse(payload)); }
@@ -145,7 +178,7 @@ export class ChatSocket {
     if (!this.client?.connected || this.active.has(destination)) return;
     const client = this.client; const owner = this.owner;
     const sub = client.subscribe(destination, frame => {
-      if (this.client !== client || this.owner !== owner || owner !== socketOwner()) return;
+      if (this.client !== client || this.owner !== owner || owner !== socketOwner() || this.active.get(destination) !== sub || this.state !== "connected") return;
       let body: unknown;
       try { body = JSON.parse(frame.body); } catch { body = frame.body; }
       this.desired.get(destination)?.forEach(handler => {
