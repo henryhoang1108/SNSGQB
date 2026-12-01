@@ -12,9 +12,14 @@ const responseSchema = z.object({ presigned_urls: z.array(z.object({
 })) });
 
 export type UploadMediaProgress = { step: "presign" | "upload" | "verify"; completed: number; total: number };
+type UploadOptions = { signal?: AbortSignal; existingPostImages?: number; verify?: boolean; onProgress?: (progress: UploadMediaProgress) => void };
 
-/** Validate the entire batch before presigning. Returns URLs only after every PUT succeeds. */
-export async function uploadMedia(files: UploadFile[], options: { signal?: AbortSignal; existingPostImages?: number; verify?: boolean; onProgress?: (progress: UploadMediaProgress) => void } = {}): Promise<string[]> {
+export async function uploadMedia(files: UploadFile[], options?: UploadOptions): Promise<string[]> {
+  return (await uploadMediaItems(files, options)).map(item => item.url);
+}
+
+/** Keep the object keys supplied by R2 alongside the public URLs used for display. */
+export async function uploadMediaItems(files: UploadFile[], options: UploadOptions = {}) {
   const body = presignSchema.parse({ files: files.map(({ data, ...metadata }) => ({ ...metadata, file_size: data.size })) });
   const existing = z.number().int().min(0).max(4).parse(options.existingPostImages ?? 0);
   if (existing + body.files.filter(f => f.purpose === "POST").length > 4) throw new Error("Mỗi bài viết chỉ được đính kèm tối đa 4 ảnh.");
@@ -50,5 +55,5 @@ export async function uploadMedia(files: UploadFile[], options: { signal?: Abort
       await api.post<components["schemas"]["MediaVerifyResponse"]>("/medias/verify", { urls }, { signal: options.signal }));
     if (verified.missing_urls.length) throw new Error("Máy chủ chưa tìm thấy ảnh vừa tải lên. Vui lòng thử lại.");
   }
-  return urls;
+  return response.presigned_urls.map(item => ({ key: item.object_key, url: item.public_url }));
 }

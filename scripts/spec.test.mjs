@@ -8,7 +8,7 @@ const upstream = JSON.parse(readFileSync(new URL('../api/v1/docs/openapi.json', 
 test('upstream duplicates are warnings reported once', () => {
   const result = checkSpec(upstream);
   assert.deepEqual(result.errors, []);
-  assert.equal(result.warnings.length, 5);
+  assert.equal(result.warnings.length, 4);
 });
 test('new duplicate enums, dangling refs, and missing metadata fail validation', () => {
   const result = checkSpec({ components: { schemas: { New: { enum: ['A', 'A'], $ref: '#/components/schemas/Missing' } } }, paths: { '/x': { get: {} } } });

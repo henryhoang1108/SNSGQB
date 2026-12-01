@@ -3,16 +3,16 @@ import { ApiError } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "./selection.store";
 import { getMySubmission, getMySubmissions, mutateSubmission } from "./submissions.service";
-import { nextSubmissionCursor, type EditProposal } from "./submissions.model";
+import { nextSubmissionCursor, type EditProposal, type SubmissionFilters } from "./submissions.model";
 import { retryCatalog } from "./queries";
 import { invalidateSubmissions, submissionKeys } from "./submissions.cache";
 export { invalidateSubmissions, submissionKeys } from "./submissions.cache";
 
 function useOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
-export function useMySubmissions() {
+export function useMySubmissions(filters: SubmissionFilters = {}) {
   const owner = useOwner();
-  return useInfiniteQuery({ queryKey: submissionKeys.list(owner), enabled: !!owner, initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => getMySubmissions(owner!, pageParam, signal),
+  return useInfiniteQuery({ queryKey: submissionKeys.filtered(owner, filters), enabled: !!owner, initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam, signal }) => getMySubmissions(owner!, pageParam, signal, filters),
     getNextPageParam: (last, _pages, lastParam, params) => {
       const next = nextSubmissionCursor(last, lastParam); return next != null && !params.includes(next) ? next : undefined;
     }, staleTime: 30_000, retry: retryCatalog, networkMode: "always" });

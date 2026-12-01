@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFocused } from "expo-router";
 import { AppButton, AppCard, AppTextInput, Avatar, Feedback } from "@/components/ui";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { pickAndUploadGroupAvatar } from "@/features/social/media";
 import { chatError } from "./service";
 
-export function GroupInfoEditor({ owner, pending, onSave }: {
+export function GroupInfoEditor({ owner, pending, creating = false, children, onSave }: {
   owner: string; pending: boolean;
+  creating?: boolean; children?: ReactNode;
   onSave: (updates: { name?: string; avatarUrl?: string }, onSaved: () => void) => void;
 }) {
   const [name, setName] = useState<string>();
@@ -43,14 +44,15 @@ export function GroupInfoEditor({ owner, pending, onSave }: {
 
   const disabled = pending || uploading || !focused;
   return <AppCard>
-    <AppTextInput label="Tên nhóm mới" maxLength={100} value={name ?? ""} editable={!disabled} onChangeText={setName} />
+    <AppTextInput label={creating ? "Tên nhóm" : "Tên nhóm mới"} maxLength={100} value={name ?? ""} editable={!disabled} onChangeText={setName} />
     {avatarUrl && <Avatar uri={avatarUrl} size={64} name="Ảnh đại diện nhóm" />}
     <AppButton title={uploading ? "Đang tải ảnh…" : "Chọn ảnh đại diện nhóm"} icon="image" variant="secondary"
       loading={uploading} disabled={disabled} onPress={() => void choose()} />
     {avatarUrl && <AppButton compact title="Bỏ ảnh vừa chọn" variant="ghost" disabled={disabled} onPress={() => setAvatarUrl(undefined)} />}
     <Feedback message={error} tone="error" />
-    <AppButton title="Lưu thông tin nhóm" disabled={disabled || (name === undefined && !avatarUrl)} loading={pending} onPress={() => {
-      if (!current() || disabled || upload.current || (name === undefined && !avatarUrl)) return;
+    {children}
+    <AppButton title={creating ? "Tạo nhóm" : "Lưu thông tin nhóm"} disabled={disabled || (!creating && name === undefined && !avatarUrl)} loading={pending} onPress={() => {
+      if (!current() || disabled || upload.current || (!creating && name === undefined && !avatarUrl)) return;
       onSave({ name, avatarUrl }, () => { if (current()) { setName(undefined); setAvatarUrl(undefined); } });
     }} />
   </AppCard>;

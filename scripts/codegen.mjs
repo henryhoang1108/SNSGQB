@@ -8,6 +8,18 @@ import { checkSpec, isAdminPath } from './check-spec.mjs';
 export function clientSpec(original) {
   const spec = structuredClone(original);
   spec.paths = Object.fromEntries(Object.entries(spec.paths).filter(([path]) => !isAdminPath(path)));
+  // Break circular allOf -> oneOf references (e.g. BadgeCriteria subtypes referencing BadgeCriteria) so tsc does not emit TS2502.
+  for (const [name, schema] of Object.entries(spec.components?.schemas ?? {})) {
+    if (!schema || typeof schema !== 'object' || !Array.isArray(schema.allOf)) continue;
+    const selfRef = `#/components/schemas/${name}`;
+    schema.allOf = schema.allOf.filter((entry) => {
+      if (!entry?.$ref?.startsWith('#/components/schemas/')) return true;
+      const parentName = entry.$ref.slice('#/components/schemas/'.length);
+      const parent = spec.components?.schemas?.[parentName];
+      const variants = [...(parent?.oneOf ?? []), ...(parent?.anyOf ?? [])];
+      return !variants.some((v) => v?.$ref === selfRef);
+    });
+  }
   function walk(node) {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node.enum)) node.enum = [...new Set(node.enum)];

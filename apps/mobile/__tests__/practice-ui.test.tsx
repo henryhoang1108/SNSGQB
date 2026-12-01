@@ -58,6 +58,17 @@ test("pending/uncertain/answered states prevent another answer", () => {
   state.answers["8401:84011"] = { selected: ["A"], version: question().updated_at }; mutation.isPending = true;
   expect(elements(render()).find(n => n.props?.title === "Nộp đáp án").props.disabled).toBe(true);
 });
+test("a revised question uses fresh solution data and shows the historical choice separately", () => {
+  state.answers["8401:84011"] = { blocked: "answered", selected: ["A"], version: question().updated_at,
+    result: { is_correct: true, correct_answer: "A", explanation: "Old solution" } };
+  const q = { ...question(), updated_at: "2026-11-03T08:00:00Z", my_interaction: { answered: true },
+    hidden_fields: { correct_answer: "B", explanation: "Current solution", was_correct: true,
+      question_updated_since_answer: true, selected_options: [{ key: "A", text: "Original choice" }] } };
+  const tree = elements(render(q));
+  expect(tree.find(n => n.type === AnswerFeedback).props.result).toMatchObject({ is_correct: true, correct_answer: "B", explanation: "Current solution" });
+  expect(tree.filter(n => n.props.accessibilityRole === "checkbox").every(n => !n.props.accessibilityState.checked)).toBe(true);
+  expect(tree.some(n => n.type === "Text" && JSON.stringify(n.props.children).includes("Original choice"))).toBe(true);
+});
 test("empty selection keeps submitting disabled and a stale callback cannot submit", () => {
   const button = elements(render()).find(n => n.props?.title === "Nộp đáp án");
   expect(button.props.disabled).toBe(true); button.props.onPress(); expect(mutation.mutate).not.toHaveBeenCalled();

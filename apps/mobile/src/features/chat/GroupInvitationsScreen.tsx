@@ -5,6 +5,7 @@ import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingSt
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { formatDateTime } from "@/utils/date-time";
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { useChatMutation, useChatOwner, useGroupInvitations } from "./queries";
 import { chatError } from "./service";
 
@@ -24,7 +25,7 @@ function InvitationList({ owner }: { owner: string }) {
   const [now, setNow] = useState(Date.now);
   const { colors: c } = useAppTheme();
   const seen = new Set<number>();
-  const invitations = (query.data ?? []).filter(item => {
+  const invitations = (canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(page => page.items) ?? [] : []).filter(item => {
     if (Date.parse(item.expires_at) <= now || !Number.isFinite(Date.parse(item.expires_at)) || seen.has(item.invitation_id)) return false;
     seen.add(item.invitation_id);
     return true;
@@ -51,9 +52,9 @@ function InvitationList({ owner }: { owner: string }) {
   return <ScreenContainer>
     <AppButton title="Tải lại lời mời" icon="refresh" variant="ghost" disabled={query.isFetching} onPress={() => void query.refetch()} />
     {query.isPending && <LoadingState />}
-    {query.error && <ErrorState message={chatError(query.error)} onRetry={() => void query.refetch()} />}
+    {query.error && <ErrorState message={chatError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
     {!query.isPending && !query.error && !invitations.length && <EmptyState title="Không có lời mời nhóm còn hiệu lực" />}
-    {!query.error && invitations.map(item => <AppCard key={item.invitation_id}>
+    {invitations.map(item => <AppCard key={item.invitation_id}>
       <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
         <Avatar size={42} uri={item.group_avatar_url} name={item.group_name} />
         <View style={{ flex: 1, gap: 3 }}>
@@ -67,6 +68,7 @@ function InvitationList({ owner }: { owner: string }) {
         <AppButton compact title="Từ chối" variant="secondary" disabled={mutation.isPending} onPress={() => respond(item.invitation_id, item.expires_at, "declineInvitation")} />
       </View>
     </AppCard>)}
+    {query.hasNextPage && <AppButton title="Tải thêm lời mời" variant="ghost" disabled={query.isFetching} loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />}
     {mutation.error && <Feedback tone="error" message={chatError(mutation.error)} />}
   </ScreenContainer>;
 }

@@ -20,6 +20,7 @@ import { nextCursor } from "@/features/social/model";
 import { searchPageSchema, searchDestination, searchSummary, notificationSchema, notificationPageSchema, notificationDestination, uniqueNotifications, notificationType } from "../src/features/discovery/model";
 import { getNotifications, markNotifications, searchSystem, discoveryError } from "../src/features/discovery/service";
 import { discoveryKeys, invalidateNotifications, notificationPolling, scheduleSearch } from "../src/features/discovery/queries";
+import { getPushSettings, updatePushSettings } from "../src/features/push/settings";
 const viewer = { userId: 1, fullName: "Viewer", username: "viewer", role: "STUDENT" as const };
 const page = { items: [{ notification_id: 8, type: "NEW_COMMENT", title: "Comment", read_at: null, target: { type: "POST", target_id: 9 } }], unread_count: 3, pagination: { has_next: true, after: 8 } };
 beforeEach(() => { jest.clearAllMocks(); jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user: viewer }); useNetworkStore.setState({ online: true }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue(page); jest.mocked(request).mockResolvedValue(null); });
@@ -36,6 +37,24 @@ test("empty notification results remain empty, duplicate page IDs are removed", 
   expect(uniqueNotifications([notificationPageSchema.parse(page), notificationPageSchema.parse(page)])).toHaveLength(1);
 });
 test.each(notificationType.options)("accepts actual notification enum %s", type => { expect(notificationSchema.parse({ type }).type).toBe(type); });
+test("account push preferences send only edited fields and validate quiet hours before writing", async () => {
+  const owner = questionBankScope()!;
+  const settings = { sound_enabled: false, categories: { SOCIAL: { enabled: false } }, quiet_hours: { enabled: true, start_time: "22:30", end_time: "07:00" } };
+  jest.mocked(api.get).mockResolvedValue(settings);
+  await expect(getPushSettings(owner)).resolves.toEqual(settings);
+  expect(api.get).toHaveBeenCalledWith("/settings/push", undefined, { signal: undefined });
+  const changes = { quiet_hours: { start_time: "22:30" }, sound_enabled: false };
+  jest.mocked(request).mockResolvedValue(settings);
+  await expect(updatePushSettings(owner, changes)).resolves.toEqual(settings);
+  expect(request).toHaveBeenCalledWith("/settings/push", { method: "PUT", body: changes, skipRefresh: true });
+  await expect(updatePushSettings(owner, { quiet_hours: { end_time: "24:00" } })).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+test("a push settings response for a previous login is discarded", async () => {
+  const owner = questionBankScope()!;
+  jest.mocked(api.get).mockImplementationOnce(async () => { useAuthStore.setState({ user: null }); return { push_enabled: true }; });
+  await expect(getPushSettings(owner)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
 test("unknown notification enums and malformed responses are errors, never fake data", async () => {
   jest.mocked(api.get).mockResolvedValue({ items: [{ type: "FAKE" }] }); await expect(getNotifications(questionBankScope()!)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });

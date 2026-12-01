@@ -3,7 +3,7 @@ import { searchSystem } from "@/features/discovery/service";
 import { api, ApiError, request } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { blockedPage, friendsPage, receivedPage, sentPage, followersPage, followingPage, publicUserSchema, friendshipAck, followAck, blockAck, type RelationAction, type RelationList } from "./model";
+import { blockedPage, friendsPage, receivedPage, sentPage, followersPage, followingPage, publicUserSchema, relationshipStatsSchema, friendshipAck, followAck, blockAck, type RelationAction, type RelationList } from "./model";
 import { blockPageProgress, type RelationPageParam } from "./pagination";
 import { recordBlock, useBlockState } from "./block-state";
 export function assertRelationOwner(owner: string | null) {
@@ -21,6 +21,16 @@ export async function getPublicUser(owner: string, id: number, signal?: AbortSig
   const profile = parse(publicUserSchema, raw);
   if (profile.user_id != null && profile.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Hồ sơ không khớp ID yêu cầu.", 200);
   return profile;
+}
+export async function getRelationshipStats(owner: string, id: number, signal?: AbortSignal) {
+  assertRelationOwner(owner); validId(id);
+  if (id !== useAuthStore.getState().user?.userId && useBlockState.getState().owner === owner && useBlockState.getState().blocked[id]) {
+    throw new ApiError("BLOCKED", "Bạn đã chặn tài khoản này. Bỏ chặn để xem thống kê quan hệ.", 403);
+  }
+  const raw = await api.get<unknown>(`/users/${id}/relationship-stats`, undefined, { signal }); assertRelationOwner(owner);
+  const stats = parse(relationshipStatsSchema, raw);
+  if (stats.user_id != null && stats.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Thống kê quan hệ không khớp ID yêu cầu.", 200);
+  return stats;
 }
 export const listPaths = { friends: "/friendships", received: "/friendships/requests/received", sent: "/friendships/requests/sent", following: "/follows/following", followers: "/follows/followers", blocked: "/blocks" } as const;
 export async function getRelationList(owner: string, kind: RelationList, page?: RelationPageParam, signal?: AbortSignal) {
@@ -83,7 +93,7 @@ export async function mutateRelationship(owner: string, id: number, action: Rela
   } finally { pending.delete(key); }
 }
 
-class BlockVerificationError extends ApiError {
+export class BlockVerificationError extends ApiError {
   readonly blockVerificationFailed = true;
   constructor(error: unknown) {
     super(error instanceof ApiError ? error.code : "BLOCK_UNKNOWN",
@@ -93,22 +103,36 @@ class BlockVerificationError extends ApiError {
 }
 
 /** Walk every blocked-list page before a direct interaction; partial absence is not permission. */
-export async function assertNotBlocked(owner: string, userId: number, signal?: AbortSignal) {
-  assertRelationOwner(owner); validId(userId);
+async function checkBlockedList(owner: string, userId: number | undefined, signal?: AbortSignal) {
+  assertRelationOwner(owner);
+  if (userId !== undefined) validId(userId);
   const revision = useBlockState.getState().revision;
   let cursor: RelationPageParam | undefined; const used: RelationPageParam[] = [];
   for (let i = 0; i < 100; i++) {
     const page = await getRelationList(owner, "blocked", cursor, signal).catch(error => { throw new BlockVerificationError(error); });
     assertRelationOwner(owner);
     if (revision !== useBlockState.getState().revision) throw new ApiError("BLOCK_UNKNOWN", "Quan hệ chặn vừa thay đổi. Vui lòng thử lại sau khi đồng bộ.", 0);
-    if (page.data.items?.some(row => "user_id" in row && row.user_id === userId)) { recordBlock(owner, userId, true); throw new ApiError("BLOCKED", "Bạn đã chặn tài khoản này.", 403); }
+    if (userId === undefined && page.data.items?.length) return true;
+    if (userId !== undefined && page.data.items?.some(row => "user_id" in row && row.user_id === userId)) {
+      recordBlock(owner, userId, true);
+      throw new ApiError("BLOCKED", "Bạn đã chặn tài khoản này.", 403);
+    }
     const progress = blockPageProgress(page.data, cursor, used);
-    if (progress.state === "complete") { recordBlock(owner, userId, false); return; }
+    if (progress.state === "complete") {
+      if (userId !== undefined) recordBlock(owner, userId, false);
+      return false;
+    }
     if (progress.state !== "more") break;
     cursor = progress.next;
     used.push(cursor);
   }
   throw new ApiError("BLOCK_UNKNOWN", "Chưa xác minh được danh sách chặn đầy đủ. Hãy tải lại.", 0);
+}
+export async function assertNotBlocked(owner: string, userId: number, signal?: AbortSignal) {
+  await checkBlockedList(owner, userId, signal);
+}
+export function hasBlockedUsers(owner: string, signal?: AbortSignal) {
+  return checkBlockedList(owner, undefined, signal);
 }
 export function relationshipError(error: unknown) {
   if (error instanceof ApiError) {

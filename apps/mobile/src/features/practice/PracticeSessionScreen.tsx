@@ -32,15 +32,16 @@ export default function PracticeSessionScreen() {
   const question = rows[index];
   return <ScreenContainer>
     {query.error && query.data && canDisplayCachedRead(query.error) && <Feedback tone="error" message={practiceError(query.error)} />}
-<View style={{ gap: 20 }}>
-
+  <View style={{ gap: 20 }}>
     <AppButton icon="refresh" title="Tải lại câu hỏi" variant="ghost" loading={query.isRefetching} disabled={id == null || query.isFetching} onPress={() => void query.refetch()} />
     {id == null ? <EmptyState title="ID phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : query.error && (!query.data || !canDisplayCachedRead(query.error)) ? <ErrorState message={practiceError(query.error)} onRetry={() => void query.refetch()} /> : !rows.length ? <EmptyState title="Phiên chưa có câu hỏi để luyện tập" /> : <>
       <Text style={{ ...typography.heading, color: c.textPrimary }}>{query.data?.title ?? "Luyện tập theo phiên"}</Text>
       {requestedQuestion != null && !rows.some(row => row.question_id === requestedQuestion) && <Text style={{ color: c.textMuted }}>Câu hỏi được chọn không có trong dữ liệu phiên đã tải. Bạn có thể xem các câu hỏi còn lại.</Text>}
       {query.data && <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: query.data.my_reaction, total_count: query.data.react_count, reaction_counts: query.data.reaction_counts }} />}
-      {query.data?.subject_name != null && <Text style={{ color: c.textMuted }}>{query.data.subject_name}</Text>}
-      <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>Câu {index + 1}/{rows.length} câu đã tải{query.data?.total_questions != null ? ` · Tổng theo backend: ${query.data.total_questions}` : ""}</Text>
+      {query.data?.session_code && <Text selectable style={{ color: c.textMuted }}>{query.data.session_code}</Text>}
+      {(query.data?.subject_code || query.data?.subject_name) && <Text style={{ color: c.textMuted }}>{[query.data.subject_code, query.data.subject_name].filter(Boolean).join(" · ")}</Text>}
+      {query.data?.content && <Text style={{ color: c.textPrimary }}>{query.data.content}</Text>}
+      <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>Câu {index + 1}/{rows.length}</Text>
       <AppButton title={showList ? "Ẩn danh sách câu hỏi" : "Danh sách câu hỏi"} variant="secondary" onPress={() => setShowList(!showList)} />
       {showList && <View style={{ gap: 8 }}>{rows.map((row, i) => {
         const stored = practice.owner === owner ? practice.answers[`${id}:${row.question_id}`] : undefined;

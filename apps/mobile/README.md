@@ -47,14 +47,15 @@ Lỗi HTTP 502/timeout cần kiểm tra server/đường dẫn, không thay bằ
 | Soạn và xem trước | Thêm ảnh → chọn thư viện hoặc camera; thư viện chọn nhiều ảnh một lần theo số chỗ còn lại, lưới ảnh có nút gỡ từng ảnh. Quyền xem dùng một nút dropdown. Xem trước đầy đủ nội dung/ảnh/quyền xem rồi mới xác nhận Đăng/Lưu; quay lại sửa phải xem trước lại |
 | Album ảnh bài viết | Bảng tin/chi tiết/xem trước cùng dùng collage cao tối đa 320 px: một ảnh theo tỷ lệ có giới hạn, hai ảnh chia đôi, từ ba ảnh là một ô lớn và hai ô nhỏ. Chỉ hiện ba ô; ảnh còn lại có +N. Bấm ảnh để mở album đầy đủ, vuốt hoặc dùng nút trước/sau; không điều hướng khỏi bài viết |
 | Báo cáo bài | Chi tiết bài của người khác → Báo cáo; enum theo Swagger, mô tả tối đa 500 ký tự, không tự retry |
-| Question Bank | Tab Ngân hàng câu hỏi: môn học, lớp đã tham gia, tìm kiếm, lựa chọn lớp theo phiên |
-| Phiên đề xuất | Đề xuất → Tạo phiên → chọn lớp có can_propose; ít nhất 3 câu, phương án/đáp án, nguồn AI/tự làm và độ tự tin 0–4; thêm/gỡ ảnh nội dung câu hỏi |
-| Quản lý đề xuất | Danh sách/chi tiết/phản hồi; chỉ sửa/xóa phiên PENDING sau khi kiểm tra lại server; draft ở RAM |
-| Lecturer Review | Ngân hàng câu hỏi → Xét duyệt: danh sách lớp phụ trách, chi tiết/cảnh báo trùng, duyệt/từ chối từng câu kèm phản hồi, xác nhận chốt; RESOLVED chỉ đọc |
-| Practice | Luyện tập theo ID phiên được phép: trả lời, kết quả server, đánh giá 0–4, báo lỗi, thống kê |
-| Exams | Lecturer: tạo theo môn/lớp phụ trách, danh sách/chi tiết, export PDF/XLSX, tải và chia sẻ; guard quyền ở UI/query/service |
+| Question Bank | Tab Ngân hàng câu hỏi cho phép tìm môn, xem chủ đề và chọn lớp đã tham gia theo phiên. Người soạn có thể gắn chủ đề cho từng câu hỏi. Giảng viên mở **Quản lý chủ đề** từ chi tiết môn được phân công |
+| Lớp học phần | **Ngân hàng câu hỏi → Quản lý lớp học phần** cho phép giảng viên tra cứu lớp theo kỳ, xem danh bạ giảng viên, tạo lớp cho mình và ghi danh sinh viên bằng MSSV hoặc ID tài khoản |
+| Phiên đề xuất | Chọn lớp đã ghi danh trong kỳ đang mở và soạn ít nhất 3 câu. Mỗi câu có đáp án, nguồn, độ tự tin 0–4, độ khó tùy chọn và ảnh ở đề bài hoặc phương án |
+| Quản lý đề xuất | Tìm phiên theo từ khóa, môn và trạng thái. Tác giả xem phản hồi và sửa hoặc xóa phiên đang chờ duyệt. Có thể đổi lớp, cập nhật nguồn tài liệu và gỡ chủ đề khi sửa |
+| Giảng viên duyệt câu hỏi | **Ngân hàng câu hỏi → Xét duyệt câu hỏi** cho phép lọc phiên theo lớp, biên tập câu và đáp án, xem câu đối sánh, duyệt hoặc từ chối nhiều câu và chốt phiên |
+| Luyện tập và đánh giá | Ngân hàng câu hỏi → Luyện tập → tìm bộ theo môn, tiêu đề hoặc mã. Nộp đáp án, xem lời giải, chấm 1–5 sao, báo lỗi và xem thống kê của câu |
+| Đề thi | Giảng viên xem số câu trong ngân hàng, tạo đề theo môn và lớp, lọc danh sách đề đã tạo, xuất đề hoặc tài liệu ôn tập ra PDF/XLSX |
 | Quan hệ | Tìm người dùng, hồ sơ công khai, lời mời nhận/gửi, bạn bè, follow/unfollow, block/unblock; mở hồ sơ từ tác giả bài/bình luận |
-| Chat | Tab Tin nhắn: direct, nhóm/thành viên, lịch sử, gửi TEXT qua STOMP, thu hồi/xóa, hội thoại ẩn/PIN |
+| Chat | Tab Tin nhắn có hội thoại riêng, trạng thái hoạt động, quản lý nhóm và lời mời, kho ẩn/PIN, lịch sử, gửi tin và thu hồi |
 | Thông báo/tìm kiếm | REST notifications phân trang/read/read-all/badge, polling foreground khi online; search debounce theo loại backend hỗ trợ |
 | Profile | Hồ sơ thật, chỉnh sửa, avatar/cover, cài đặt Light/Dark/System và đăng xuất |
 
@@ -69,13 +70,38 @@ verify trước khi gắn vào draft; hủy/không đủ URL/verify lỗi không
 Không tự retry gửi bài, không bịa ID/ngày đăng hoặc tài khoản trong preview.
 Editor ảnh câu hỏi vẫn chọn một ảnh mỗi lần, không đổi theo luồng multi-select bài viết.
 
+## Module 18 · Xét duyệt câu hỏi
+
+Giảng viên có thể tìm phiên theo mã, tiêu đề, môn, lớp hoặc học kỳ. Mở phiên đang chờ sẽ bắt đầu xét duyệt và khóa phần sửa của tác giả. Mỗi câu hiển thị cảnh báo chất lượng, kết quả dò trùng và lần chỉnh sửa gần nhất nếu có.
+
+- **Xem câu đối sánh** mở nội dung, phương án đúng, ảnh và lời giải của câu đã khớp. Khi một lượt dò lỗi, dùng **Yêu cầu dò trùng lại** rồi **Cập nhật kết quả dò trùng** để xem kết quả mới.
+- **Sửa câu** cho phép đổi nội dung, phương án và ảnh phương án, lời giải, chủ đề, độ khó. Khi lưu, chọn giữ quyết định hiện tại, phê duyệt hoặc chuyển về chờ.
+- Duyệt từng câu hoặc dùng **Chọn nhiều câu**. Khi từ chối có thể chọn lý do và ghi phản hồi tối đa 1.000 ký tự. **Hoàn tất xét duyệt** khóa phiên và tự từ chối các câu còn chờ. Điểm và thông báo cho tác giả được ghi khi chốt. [Hợp đồng module 18](../../docs/API_CONTRACT.md#module-18--giảng-viên-duyệt-câu-hỏi)
+
+## Module 19 · Luyện tập và đánh giá câu hỏi
+
+Mở bộ đã chốt trong **Ngân hàng câu hỏi → Luyện tập**. Tác giả có thể chọn **Mở câu hỏi luyện tập** từ chi tiết đề xuất của mình. Mỗi câu cho chọn một hoặc nhiều phương án và nộp một lần. Sau khi nộp, màn hình hiển thị kết quả, phương án đã chọn và lời giải. Nếu kết nối gián đoạn lúc nộp, chọn **Tải lại câu hỏi** để kiểm tra lượt làm. Nếu câu đã thay đổi trước khi nộp, đọc lại và chọn lại phương án.
+
+Trong bộ đã chốt, người học có thể cập nhật đánh giá 1–5 sao hoặc gửi mô tả báo lỗi. Màn hình hiển thị tỷ lệ đúng, phân bố phương án, số lượt theo mức sao và các nhận xét của người học khác. **Tải thêm đánh giá** mở trang tiếp theo. [Hợp đồng Module 19](../../docs/API_CONTRACT.md#module-19--luyện-tập-và-đánh-giá-câu-hỏi)
+
+## Module 20 · Đề thi và xuất tài liệu
+
+Mở tab **Đề thi** bằng tài khoản giảng viên. Chọn **Tạo đề thi**, chọn môn và ít nhất một lớp đang phụ trách. Màn hình hiển thị số câu đã duyệt trong các phiên đã chốt theo độ khó và chủ đề. Có thể nhập số câu, đặt tỷ lệ độ khó, chọn chủ đề hoặc **Chưa gắn chủ đề** rồi nhập trọng số. Mỗi nhóm tỷ lệ đã bật cần có tổng bằng 1.
+
+Trong danh sách đề, chọn môn để lọc và dùng **Trang trước** hoặc **Trang sau**. **Xem thống kê ngân hàng** mở số liệu của môn được phân công. Chọn **Xem đề thi** để đọc câu hỏi và ma trận đã lưu lúc tạo. Bảng đáp án mặc định tắt khi xuất đề và có thể bật riêng cho lần xuất.
+
+Với môn có lớp đang phụ trách trong kỳ hiện tại, bộ lọc môn còn mở mục **Xuất tài liệu ôn tập của môn**. Tài liệu lấy câu ở mọi học kỳ và trạng thái xét duyệt, mặc định kèm đáp án và lời giải. Chọn **PDF** hoặc **Excel (XLSX)** rồi **Tải và lưu/chia sẻ**. Ứng dụng tải tệp từ liên kết có thời hạn, mở bảng chia sẻ của thiết bị và xóa bản tạm sau khi kết thúc. [Hợp đồng Module 20](../../docs/API_CONTRACT.md#module-20--đề-thi-và-xuất-tài-liệu)
+
 ## Posts: danh sách, video và ghi chú giảng viên
 
-Đối chiếu ngày 13/11/2026 với OpenAPI công khai tại
-https://hieudv.id.vn/api/v1/docs/openapi.json và đặc tả được cung cấp:
+Module 04 dùng hợp đồng trong [OpenAPI của dự án](../../api/v1/docs/openapi.json).
 
 | Thao tác | API / DTO | Lối vào |
 |---|---|---|
+| Đăng bài thảo luận | POST /posts, CreatePostRequest với SOCIAL_POST | Soạn bài → Xem trước → Đăng bài |
+| Đăng video bài giảng | POST /posts, CreatePostRequest với LEARNING_VIDEO và subject_id | Giảng viên → Video bài giảng → Chọn môn → Đăng video bài giảng |
+| Xem chi tiết | GET /posts/{id}, PostResponseDto | Bấm vào bài viết |
+| Sửa hoặc xóa | PUT hoặc DELETE /posts/{id} | Menu ba chấm trên bài của mình |
 | Bài viết của tôi | GET /posts/me, CursorResponsePostResponseDto | Hiển thị ngay dưới hồ sơ cá nhân |
 | Bài của người khác | GET /users/{userId}/posts, CursorResponsePostResponseDto | Hiển thị ngay dưới hồ sơ người dùng |
 | Video bài giảng | GET /video-posts, CursorResponseVideoPostItemDto / VideoPostItemDto | Bảng tin, Ngân hàng câu hỏi, chi tiết môn/lớp |
@@ -125,9 +151,15 @@ ghi chú thành công. Ghi chú hiển thị tên giảng viên và thời gian 
 Video dùng expo-video đã cài, không đổi SDK/dependency. Chỉ tạo player khi bấm
 Phát, có native controls/toàn màn hình; unmount khi offscreen, blur, background,
 offline hoặc đổi tài khoản. URL media phải HTTPS; không gắn JWT API vào CDN.
-VideoPostItemDto thiếu my_reaction/quyền nên tải GET /posts/{id} trước khi cho
-tương tác. Bài viết ảnh và luồng soạn/xem trước/CRUD cũ được giữ nguyên.
-Phần bổ sung này phục vụ xem video đã có; không thêm form đăng video bài giảng.
+Danh sách video dùng trạng thái cảm xúc trong VideoPostItemDto. Với phản hồi cũ
+thiếu trạng thái này, ứng dụng đọc chi tiết bài trước khi hiển thị các thao tác.
+
+Khi đăng hoặc thay video bài giảng, chọn MP4 hoặc WebM. Ứng dụng gửi metadata
+để mở phiên tải, đọc từng phần theo kích thước máy chủ cấp và PUT lên URL ký sẵn.
+Trong khi màn soạn còn mở, có thể dừng rồi tiếp tục với cùng UUID. Ứng dụng chỉ
+tải các phần còn thiếu và đưa MediaItem đã được máy chủ xác minh vào bản xem trước.
+Xác nhận đăng sẽ gửi subject_id của môn đã chọn. Khi sửa bài, PUT chỉ gửi nội dung,
+quyền xem và danh sách media.
 
 Kiểm thử Live bằng hai tài khoản Student/Lecturer hợp lệ: bài của mình/người khác,
 quyền FRIENDS/ONLY_ME và block; hơn 10 bài để phân trang, lọc video theo môn đã học;
@@ -198,14 +230,18 @@ gửi/nhận hai tài khoản và thiết bị vật lý chưa được kiểm c
 Lỗi REST 403 riêng một tài khoản vẫn là luồng quyền/quan hệ riêng, không được
 bỏ kiểm tra hoặc gán thành lỗi WebSocket. Cần phản hồi backend cụ thể để xác nhận.
 
-Rà source ngày 13/11/2026: trong 19 endpoint Conversations được yêu cầu,
-14 endpoint có caller và giao diện. Chưa nối GET /conversations/group/candidates,
-GET /conversations/group/invitations, DELETE /conversations/group/invitations/{id},
-POST /conversations/group/invitations/{id}/accept và POST /conversations/hidden/lock.
-Picker thành viên đang dùng tìm người chung, chưa dùng danh sách ứng viên nhóm.
-Rời kho ẩn chỉ khóa giao diện/xóa cache local, chưa khóa phiên phía server.
-PUT /conversations/{id} mới nối đổi tên nhóm, chưa có chỉnh ảnh nhóm. Các caller
-đã có không đồng nghĩa đã xác minh đầy đủ với backend/tài khoản thật.
+Module 10 có 20 thao tác REST cho hội thoại và Module 11 có hai thao tác REST cho
+lịch sử và xóa/thu hồi tin. Danh sách thường và kho ẩn chuyển nguyên `next_cursor`
+vào tham số `cursor` của trang sau. Phản hồi cũ dùng `pagination.after`. Ứng dụng
+hỏi `/conversations/presence` theo lô cho các cuộc trò chuyện riêng đang hiển thị.
+Chỉ trạng thái `active: true` từ máy chủ mới hiện “Đang hoạt động”.
+
+Khi tạo nhóm, có thể chọn ảnh và chọn 2–99 người theo `maxItems` của
+`CreateGroupConversationDto`. Mô tả thao tác ghi 199. Danh sách ứng viên và
+danh sách lời mời đều có phân trang. Khi chấp nhận, ứng dụng gửi ID lời mời và
+mở phòng bằng ID hội thoại trả về trong `data`. Quản lý nhóm hỗ trợ đổi tên,
+ảnh, vai trò, thêm/xóa thành viên và chọn người kế nhiệm khi rời nhóm.
+Khi đóng kho ẩn, ứng dụng khóa phiên với máy chủ và dọn dữ liệu riêng trên thiết bị.
 
 Thông báo mở chat giữ lý do thực tế từ server. Chỉ mã rõ ràng như USER_IS_BLOCKED,
 HIDDEN_CHAT_LOCKED hoặc GROUP_MEMBER_REMOVED/INACTIVE mới được diễn giải theo
@@ -218,7 +254,7 @@ và 3 spec/codegen tests PASS; nguyên nhân từ chối của tài khoản th�
 
 Payload STOMP gửi được đối chiếu trong `info.description` của OpenAPI:
 `/app/chat.send` nhận conversation_id, content, message_type, media_urls,
-reply_to_message_id. App nối TEXT, IMAGE, FILE và trả lời; private queue `/user/queue/messages` kích hoạt
+reply_to_message_id. App gửi TEXT, IMAGE, VIDEO, GIF và trả lời. Private queue `/user/queue/messages` kích hoạt
 đồng bộ REST, không tự diễn giải event/ACK chưa có schema chi tiết.
 
 Trước gửi, đọc lịch sử/quyền; publish một lần; đối chiếu tối đa 4 lần REST cách
@@ -230,12 +266,9 @@ reconnect/timeout. Dừng xác nhận khi background/rời màn/đổi tài kho�
 chưa xác nhận trong RAM theo phiên qua các lần mở lại phòng; logout xóa cache.
 Kill app không giữ lượt này: cần đối chiếu lịch sử trước khi gửi lại.
 
-Ảnh chọn nhiều cùng lúc; tệp chọn qua picker hệ thống của expo-file-system,
-không thêm dependency. Dùng media service cũ: presign (purpose CHAT) → binary PUT
-không Bearer → verify → publish. Giữ validator hiện có: ảnh tối đa 4 MiB, không GIF;
-tệp tối đa 15 MiB; giới hạn UI 10 tệp cùng loại/tin. Không trộn IMAGE/FILE trong
-một tin vì DTO chỉ có một message_type. Cache copy của tệp được dọn sau upload;
-không xóa tệp gốc. Tệp nhận mở qua URL HTTPS trong ứng dụng hệ thống.
+Ảnh tĩnh và video được chọn từ thư viện. GIF được chọn bằng trình chọn tệp.
+Ứng dụng xin URL với purpose CHAT, PUT dữ liệu lên kho, xác minh rồi gửi qua STOMP.
+Mỗi tin chứa tối đa 10 tệp cùng loại. Ảnh/GIF tối đa 4 MiB, video tối đa 15 MiB.
 
 Reply chọn từ lịch sử đã tải, gửi reply_to_message_id sau khi kiểm tra lại tin gốc.
 Quote hiển thị từ ReplyMessagePreviewDto; unavailable/thu hồi không lộ nội dung cũ.
@@ -257,8 +290,8 @@ nếu thiếu schema event. REST đọc lịch sử vẫn cập nhật read rece
 Swagger mới chỉ nêu tên WsTypingBroadcastDto/WsReadReceiptBroadcastDto, chưa có
 schema JSON/discriminator/actor/cursor; chưa viết parser hoặc hiển thị typing/seen
 phía người nhận. MESSAGE_REVOKED cũng dùng hint → REST thay vì đoán event wrapper.
-STOMP công bố FILE nhưng enum MessageDto REST vẫn TEXT/IMAGE/VIDEO/GIF: runtime
-chấp nhận FILE theo hợp đồng gửi, cần backend xác nhận đồng nhất enum lịch sử.
+Lịch sử và bản xem trước trong danh sách hỗ trợ dòng `SYSTEM` của nhóm. Lịch sử
+cũ có đính kèm `FILE` vẫn mở được. `last_read_message_id` là mốc đọc của người gọi.
 Không có tài khoản thử trong môi trường agent: chưa xác minh gửi/nhận thật,
 R2, FCM hay hành vi iPhone/Android. Test mock và bundle không thay kiểm thử này.
 
@@ -270,7 +303,7 @@ $env:EXPO_PUBLIC_WS_BASE_URL='wss://hieudv.id.vn/api/v1/ws'
 npm.cmd run start -- --clear
 ```
 
-Đăng nhập hai tài khoản thật trên hai thiết bị: mở hội thoại, gửi TEXT/IMAGE/FILE,
+Đăng nhập hai tài khoản thật trên hai thiết bị: mở hội thoại, gửi TEXT/IMAGE/VIDEO/GIF,
 trả lời tin cũ/ảnh, thu hồi, phân trang; ngắt mạng sau publish rồi reconnect và
 kiểm tra không trùng tin. Thử background/logout trong upload, quyền bị thu hồi,
 tệp quá lớn và picker cancel. Chưa có tiêu chí PASS cho incoming typing/seen
@@ -282,8 +315,8 @@ Android/iOS PASS. Các test bổ sung nằm trong chat-realtime.test.ts,
 chat-attachments.test.ts, chat-composer.test.ts và các suites chat hiện có.
 Đây là kiểm tra tự động với mock transport/native APIs, chưa phải backend/device E2E.
 Giới hạn đối chiếu: xác nhận gửi đọc trang REST mới nhất; phòng quá nhiều tin có
-thể cần kiểm tra thủ công nếu tin đã ra khỏi trang. Kiểm tra reply tối đa 50 trang
-lịch sử mỗi lần gửi để tránh quét không giới hạn.
+thể cần kiểm tra thủ công nếu tin đã ra khỏi trang. Khi trả lời một tin cũ, ứng dụng
+đọc tiếp lịch sử theo con trỏ đến khi tìm thấy tin gốc, hết trang hoặc gặp con trỏ lặp.
 
 Block đã được backend xác nhận sẽ ẩn hồ sơ, reset cache profile/chat và kiểm tra
 đầy đủ các trang block trước tương tác direct. Không hiểu thiếu người ở trang đầu
@@ -325,8 +358,6 @@ Không nâng phiên bản Firebase hoặc SDK chỉ để bỏ qua vấn đề h
 
 - Backend, quyền sở hữu tài nguyên và server block vẫn là thẩm quyền cuối cùng.
 - Chưa có API sửa/xóa Exams được xác minh; không tự tạo các thao tác đó.
-- Editor sinh viên thêm ảnh nội dung câu hỏi; chưa có picker riêng cho ảnh phương án
-  hoặc màn lecturer biên tập nội dung câu hỏi.
 - Bỏ mục game chưa có nghiệp vụ khỏi Profile. Link cũ `/game` về Question Bank;
   `/exam` về luồng Exams thật.
 - Swagger live có lúc trả 502/timeout. Hợp đồng phần bổ sung dùng spec nguồn và bản

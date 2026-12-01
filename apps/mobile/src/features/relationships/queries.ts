@@ -7,12 +7,13 @@ import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { blockPageProgress, nextRelationCursor, type RelationPageParam } from "./pagination";
-import { getPublicUser, getRelationList, mutateRelationship } from "./service";
+import { getPublicUser, getRelationList, getRelationshipStats, mutateRelationship } from "./service";
 import type { RelationAction, RelationList } from "./model";
 import { reconcileBlockList, useBlockState } from "./block-state";
 export const relationKeys = {
   root: (owner: string | null) => ["relationships", owner] as const,
   myStats: (owner: string | null, id: number | null) => ["relationships", owner, "my-stats", id] as const,
+  stats: (owner: string | null, id: number | null) => ["relationships", owner, "stats", id] as const,
   profile: (owner: string | null, id: number | null) => ["relationships", owner, "profile", id] as const,
   list: (owner: string | null, kind: RelationList) => ["relationships", owner, "list", kind] as const,
   search: (owner: string | null, term: string) => ["relationships", owner, "search", term] as const,
@@ -27,12 +28,22 @@ export function usePublicUser(id: number | null) {
   return useQuery({ queryKey: relationKeys.profile(owner, id), enabled: !!owner && id != null && id !== viewerId && !blocked,
     queryFn: ({ signal }) => getPublicUser(owner!, id!, signal), staleTime: 0, retry: retryCatalog, networkMode: "always" });
 }
-export function useMyRelationshipStats() {
+export function useRelationshipStats(id: number | null, enabled = true) {
+  const owner = useRelationOwner(); const viewerId = useAuthStore(s => s.user?.userId);
+  const blocked = useBlockState(state => state.owner === owner && id != null && id !== viewerId && !!state.blocked[id]);
+  return useQuery({
+    queryKey: relationKeys.stats(owner, id),
+    enabled: enabled && !!owner && id != null && !blocked,
+    queryFn: ({ signal }) => getRelationshipStats(owner!, id!, signal),
+    retry: retryCatalog, networkMode: "always",
+  });
+}
+export function useMyRelationshipStats(enabled = true) {
   const owner = useRelationOwner();
   const id = useAuthStore(s => s.user?.userId) ?? null;
   return useQuery({
-    queryKey: relationKeys.myStats(owner, id), enabled: !!owner && id != null,
-    queryFn: ({ signal }) => getPublicUser(owner!, id!, signal),
+    queryKey: relationKeys.myStats(owner, id), enabled: enabled && !!owner && id != null,
+    queryFn: ({ signal }) => getRelationshipStats(owner!, id!, signal),
     retry: retryCatalog, networkMode: "always",
   });
 }

@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * <pre>
  * { "code": "0000", "message": "Thành công", "data": { ... } }
  * </pre>
- * Lưu ý: {@code code} là String, giá trị thành công là "0000".
+ * Các controller scaffold dùng "0000". API v1 công bố dùng "1000".
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record GlobalResponse<T>(String code, String message, T data) {
@@ -18,6 +18,11 @@ public record GlobalResponse<T>(String code, String message, T data) {
 
     public static GlobalResponse<Void> success() {
         return success(null);
+    }
+
+    /** The published v1 contract uses 1000 for success. Existing scaffold routes use 0000. */
+    public static <T> GlobalResponse<T> successV1(T data) {
+        return new GlobalResponse<>("1000", ApiCode.SUCCESS.defaultMessage(), data);
     }
 
     public static <T> GlobalResponse<T> of(ApiCode code, String message, T data) {

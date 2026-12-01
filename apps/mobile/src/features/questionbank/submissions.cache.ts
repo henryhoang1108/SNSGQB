@@ -1,9 +1,11 @@
 import { queryClient } from "@/api/query-client";
 import { questionBankScope } from "./selection.store";
+import type { SubmissionFilters } from "./submissions.model";
 
 export const submissionKeys = {
   all: (owner: string | null) => ["my-submissions", owner] as const,
   list: (owner: string | null) => ["my-submissions", owner, "list"] as const,
+  filtered: (owner: string | null, filters: SubmissionFilters) => [...submissionKeys.list(owner), filters] as const,
   detail: (owner: string | null, id: number | null) => ["my-submissions", owner, "detail", id] as const,
 };
 export async function invalidateSubmissions(owner: string, id?: number, deleted = false) {

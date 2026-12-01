@@ -9,7 +9,7 @@ export interface paths {
         };
         /**
          * Lấy dòng hoạt động cá nhân hóa
-         * @description Trả về bảng tin sự kiện được cá nhân hóa theo mạng lưới bạn bè và người đang theo dõi của người dùng hiện tại (có loại trừ người bị chặn).
+         * @description Trả về bảng tin cá nhân hóa theo bạn bè/theo dõi, loại người bị chặn. Mỗi item có target_type/target_id/action_type và content là map metadata/tương tác, không phải một PostResponseDto đầy đủ. Dựa vào target_type/action_type để dựng đúng thẻ; cần chi tiết thì gọi API đối tượng. Sự kiện duyệt phiên legacy có thể được chuẩn hóa sang target POST khi bài thông báo đã tồn tại.
          */
         get: operations["getActivityFeeds"];
         put?: never;
@@ -60,6 +60,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/email-verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xác nhận email
+         * @description Xác thực OTP cho chính tài khoản đang đăng nhập và cập nhật verified = true.
+         */
+        post: operations["confirmEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email-verification/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi mã xác thực email
+         * @description Gửi OTP tới email của tài khoản đang đăng nhập. Email được lấy từ JWT, không nhận từ client.
+         */
+        post: operations["requestEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -70,10 +110,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Đăng nhập hệ thống
-         * @description Xác thực tài khoản bằng Email và Mật khẩu. Hỗ trợ đa nền tảng (Web, Android, iOS), tự động lưu thông tin thiết bị và sinh cặp mã JWT Access Token & Refresh Token.
+         * Web: đăng nhập; có chế độ JSON tương thích tạm thời
+         * @description WEB nhận AT JSON, RT cookie HttpOnly/Secure/SameSite Strict. Khi AUTH_LEGACY_JSON_ENABLED=true, endpoint cũ còn nhận ANDROID/IOS/DESKTOP và trả RT JSON cho client chưa chuyển đổi, message thành công có cảnh báo. Khi tắt, non-WEB bị từ chối. Native mới dùng /auth/native/login. Xem trạng thái thực ở đầu Swagger.
          */
-        post: operations["login"];
+        post: operations["login_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -90,10 +130,70 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Đăng xuất tài khoản
-         * @description Xóa phiên đăng nhập hiện tại trên thiết bị, thu hồi Refresh Token trong Redis và vô hiệu hóa FCM Token đẩy thông báo.
+         * Web: đăng xuất và xóa cookie
+         * @description Gửi Bearer AT WEB để thu hồi RT/thiết bị và xóa cookie. AT LEGACY_JSON dùng endpoint này để thu hồi phiên JSON, không sửa cookie, kể cả sau khi tắt chế độ tương thích. Native dùng /auth/native/logout.
+         */
+        post: operations["logout_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/native/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Native: đăng nhập nhận AT/RT JSON
+         * @description Gửi email, password, device_id ổn định và platform ANDROID/IOS/DESKTOP. Server gắn kênh NATIVE vào JWT. Tài khoản chưa hoàn tất thiết lập chỉ nhận ONBOARDING AT, không RT; hoàn tất thiết lập rồi đăng nhập lại.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/native/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Native: đăng xuất phiên hiện tại
+         * @description Gửi Bearer AT NATIVE; thu hồi RT/thiết bị rồi app xóa token đã lưu. AT hết hạn thì refresh trước. Không thay đổi cookie WEB.
          */
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/native/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Native: xoay refresh token qua JSON
+         * @description Body {"refresh_token":"..."}. Chỉ nhận RT NATIVE, không đọc cookie. Thay cả AT/RT bằng cặp mới sau mỗi lần thành công và gom request refresh đồng thời. RT WEB hoặc RT legacy thiếu kênh bị từ chối; đăng nhập lại native/login.
+         */
+        post: operations["refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -110,8 +210,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cấp mới Access Token (Refresh)
-         * @description Sử dụng Refresh Token còn hiệu lực để cấp phát lại Access Token mới mà không cần người dùng nhập lại mật khẩu.
+         * Web: refresh cookie; có chế độ JSON tương thích tạm thời
+         * @description Luồng chuẩn: không body, RT WEB/legacy trong cookie, RT mới chỉ Set-Cookie. Khi AUTH_LEGACY_JSON_ENABLED=true: cookie luôn ưu tiên; nếu không có cookie, nhận body refresh_token thuộc LEGACY_JSON hoặc RT cũ thiếu kênh, rotate trả AT/RT JSON với message cảnh báo. RT đã ký WEB/NATIVE không đổi sang LEGACY_JSON. Khi tắt, mọi body RT tại endpoint này bị từ chối. Native mới dùng /auth/native/refresh.
          */
         post: operations["refreshToken"];
         delete?: never;
@@ -128,8 +228,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lấy danh sách tất cả huy hiệu đang hoạt động trong hệ thống
-         * @description Trả về danh sách các huy hiệu có trạng thái active = true, sắp xếp theo ID tăng dần.
+         * Lấy danh mục huy hiệu
+         * @description Bao gồm huy hiệu đã ngừng trao với active = false, sắp xếp theo ID tăng dần.
          */
         get: operations["getAllBadges_1"];
         put?: never;
@@ -259,7 +359,7 @@ export interface paths {
         put?: never;
         /**
          * Tạo bình luận mới hoặc trả lời bình luận
-         * @description Đăng bình luận vào bài viết (POST), phiên đề xuất (SESSION), hoặc câu hỏi (QUESTION). Hỗ trợ trả lời lồng nhau qua parent_comment_id.
+         * @description Đăng bình luận vào bài viết (POST), phiên đề xuất (SESSION) hoặc câu hỏi (QUESTION). Nếu trả lời, bình luận cha phải thuộc cùng đối tượng.
          */
         post: operations["createComment"];
         delete?: never;
@@ -386,8 +486,8 @@ export interface paths {
         get: operations["getGroupMembers"];
         put?: never;
         /**
-         * Thêm thành viên vào nhóm chat
-         * @description Thêm một hoặc nhiều người dùng vào nhóm (tối đa 200 người). Trả về danh sách thành viên thêm thành công và danh sách thất bại kèm lý do.
+         * Thêm hoặc mời vào nhóm chat
+         * @description Thêm trực tiếp bạn bè và gửi lời mời cho người theo dõi hoặc đang được theo dõi. Trả về thành viên đã thêm, số lời mời đã gửi và lý do của từng mục thất bại.
          */
         post: operations["addGroupMembers"];
         delete?: never;
@@ -408,7 +508,7 @@ export interface paths {
         post?: never;
         /**
          * Xóa thành viên khỏi nhóm chat
-         * @description Tù trưởng (CHIEF) có quyền xóa Già làng và Dân làng. Già làng (VILLAGE_ELDER) chỉ có quyền xóa Dân làng (VILLAGER).
+         * @description Tù trưởng (CHIEF) có quyền xóa Già làng và Dân làng. Già làng (VILLAGE_ELDER) chỉ có quyền xóa Dân làng (VILLAGER). Sau khi lưu, sự kiện GROUP_MEMBER_REMOVED được gửi tới thành viên còn lại và người bị mời ra.
          */
         delete: operations["removeGroupMember"];
         options?: never;
@@ -426,7 +526,7 @@ export interface paths {
         get?: never;
         /**
          * Cập nhật vai trò thành viên nhóm
-         * @description Chỉ Tù trưởng (CHIEF) mới có quyền đổi vai trò thành viên (bổ nhiệm VILLAGE_ELDER hoặc hạ xuống VILLAGER). Nếu bổ nhiệm CHIEF mới, Tù trưởng cũ sẽ tự động lùi về làm Già làng (VILLAGE_ELDER).
+         * @description Chỉ Tù trưởng (CHIEF) mới có quyền đổi vai trò thành viên. Khi chuyển quyền, Tù trưởng cũ trở thành Già làng (VILLAGE_ELDER). Nếu vai trò thay đổi, GROUP_ROLES_CHANGED được phát sau khi giao dịch hoàn tất.
          */
         put: operations["updateMemberRole"];
         post?: never;
@@ -445,7 +545,7 @@ export interface paths {
         };
         /**
          * Lấy lịch sử tin nhắn trong cuộc hội thoại
-         * @description Đọc tin nhắn theo phân trang con trỏ (cursor pagination). Tự động cập nhật biên nhận đã đọc (Read Receipt) cho người xem.
+         * @description Đọc tin nhắn và dòng hệ thống theo phân trang con trỏ. Thành viên đang hoạt động xem được toàn bộ dòng hệ thống của nhóm. Trang mới nhất cập nhật mốc đã đọc cho người xem.
          */
         get: operations["getMessages"];
         put?: never;
@@ -507,9 +607,89 @@ export interface paths {
         put?: never;
         /**
          * Tạo nhóm chat mới
-         * @description Khởi tạo nhóm trò chuyện mới với số lượng từ 3 đến 200 thành viên (bao gồm người tạo). Người tạo sẽ mặc định mang vai trò Tù trưởng (CHIEF).
+         * @description Chọn 2 đến 199 người. Bạn bè được thêm trực tiếp. Người theo dõi hoặc đang được theo dõi nhận lời mời. Người tạo là Tù trưởng (CHIEF).
          */
         post: operations["createGroupConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/group/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm người có thể thêm hoặc mời vào nhóm
+         * @description Trả về bạn bè, người theo dõi và người đang được theo dõi. Khi có ID nhóm, loại thành viên hiện tại và người đã có lời mời còn hạn.
+         */
+        get: operations["candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/group/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem lời mời vào nhóm gửi tới tài khoản hiện tại
+         * @description Chỉ trả về lời mời còn hiệu lực. Nội dung nhóm chỉ được mở sau khi chấp nhận.
+         */
+        get: operations["incoming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/group/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Từ chối lời mời gửi tới tài khoản hiện tại
+         * @description Xóa lời mời thuộc người đang đăng nhập mà không tham gia nhóm. ID không tồn tại hoặc không thuộc người gọi trả 404; không dùng conversation_id thay invitation ID.
+         */
+        delete: operations["decline"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/group/invitations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chấp nhận lời mời và nhận ID hội thoại
+         * @description Chỉ người nhận được chấp nhận lời mời còn hạn; giới hạn nhóm 200 thành viên. Thêm vào nhóm với vai trò VILLAGER, xóa lời mời và trả conversation_id trong data. Lời mời không còn hợp lệ trả 404.
+         */
+        post: operations["accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -536,6 +716,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations/hidden/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khóa kho trò chuyện ẩn của phiên hiện tại
+         * @description Thu hồi quyền mở kho ẩn của session JWT đang gọi. Không xóa PIN, hội thoại hoặc tin nhắn; sau đó phải unlock bằng PIN để xem lại. Không khóa thay phiên khác của cùng tài khoản.
+         */
+        post: operations["lockHiddenChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/hidden/unlock": {
         parameters: {
             query?: never;
@@ -550,6 +750,26 @@ export interface paths {
          * @description Xác thực mã PIN để truy cập danh sách các cuộc hội thoại đã được ẩn.
          */
         post: operations["unlockHiddenChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lấy trạng thái hoạt động trong chat trực tiếp
+         * @description Trả trạng thái theo lô cho tối đa 100 cuộc hội thoại trực tiếp thường mà người gọi được phép xem.
+         */
+        get: operations["snapshot"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -747,89 +967,9 @@ export interface paths {
         put?: never;
         /**
          * Hủy đăng ký Firebase Installation ID (FID)
-         * @description Vô hiệu hóa thiết bị và xóa FID khi người dùng tắt quyền thông báo hoặc sự kiện onUnregistered xảy ra.
+         * @description Chỉ xóa FID đang khớp trên thiết bị của phiên đăng nhập hiện tại. Giữ nguyên trạng thái thiết bị và phiên đăng nhập.
          */
         post: operations["unregisterFid"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/exams/{examId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Xem chi tiết đề thi
-         * @description Lấy toàn bộ thông tin đề thi bao gồm danh sách câu hỏi theo thứ tự, các phương án đáp án, hình ảnh và thống kê tỷ lệ độ khó.
-         */
-        get: operations["getExamDetail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/exams/{examId}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Xuất file đề thi (PDF / Excel)
-         * @description Biên dịch và kết xuất file đề thi ra định dạng PDF hoặc Excel (tùy chọn kèm bảng đáp án), lưu trữ trên S3/MinIO và trả về presigned URL tải về.
-         */
-        get: operations["exportExam"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/exams/generate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Tự động sinh đề thi từ ngân hàng câu hỏi
-         * @description Dành cho giảng viên: bốc ngẫu nhiên câu hỏi đã được duyệt (APPROVED) theo môn học, số lượng yêu cầu, tỉ lệ độ khó và trọng số chủ đề, đồng thời gán vào các lớp học phần.
-         */
-        post: operations["generateExam"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/exams/my-exams": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Lấy danh sách đề thi của giảng viên
-         * @description Truy vấn danh sách các đề thi do giảng viên hiện tại tạo ra, hỗ trợ lọc theo môn học và phân trang con trỏ cursor.
-         */
-        get: operations["getMyExams"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -951,7 +1091,7 @@ export interface paths {
         put?: never;
         /**
          * Chấp nhận lời mời kết bạn
-         * @description Chấp nhận lời mời kết bạn đang ở trạng thái PENDING do người khác gửi đến.
+         * @description Người nhận chấp nhận lời mời đang chờ của người cùng vai trò và tự động theo dõi người gửi.
          */
         post: operations["acceptFriendRequest"];
         delete?: never;
@@ -991,7 +1131,7 @@ export interface paths {
         put?: never;
         /**
          * Gửi lời mời kết bạn
-         * @description Chỉ người dùng đồng cấp (cùng vai trò Sinh viên hoặc Giảng viên) mới có thể kết bạn. Nếu người kia đã gửi lời mời trước đó, hệ thống sẽ tự động chấp nhận kết bạn.
+         * @description Hai tài khoản phải cùng vai trò. Người gửi tự động theo dõi người nhận. Nếu người kia đã gửi lời mời trước đó, thao tác này chấp nhận lời mời đó.
          */
         post: operations["sendFriendRequest"];
         delete?: never;
@@ -1035,6 +1175,26 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/friendships/requests/sent/{receiverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Rút lời mời kết bạn đã gửi
+         * @description Chỉ người gửi được rút lời mời đang chờ.
+         */
+        delete: operations["cancelSentRequest"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1232,8 +1392,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lấy danh sách lớp học phần trong học kỳ hiện tại
-         * @description Trả về toàn bộ danh sách lớp học phần của học kỳ đang mở (active semester).
+         * Lấy danh sách lớp học phần theo học kỳ
+         * @description Mặc định trả lớp của học kỳ đang hoạt động. Quản trị viên có thể chọn học kỳ bằng semester_id.
          */
         get: operations["getCourseClasses"];
         put?: never;
@@ -1321,11 +1481,219 @@ export interface paths {
         };
         /**
          * Lấy danh sách lớp học phần do tôi phụ trách
-         * @description Trả về danh sách các lớp học phần trong học kỳ hiện tại mà Giảng viên đăng nhập đang phụ trách.
+         * @description Mặc định trả về lớp trong học kỳ hiện tại; hỗ trợ lọc theo học kỳ hoặc lấy toàn bộ lịch sử phân công.
          */
         get: operations["getMyCourseClasses"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/exams/{examId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem chi tiết đề thi
+         * @description Giảng viên tạo đề và Admin có thể xem câu hỏi, phương án, hình ảnh và thống kê độ khó của đề.
+         */
+        get: operations["getExamDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/exams/{examId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xuất file đề thi (PDF / Excel)
+         * @description Giảng viên tạo đề và Admin có thể xuất PDF hoặc Excel, tùy chọn kèm đáp án, và nhận URL tải có thời hạn.
+         */
+        get: operations["exportExam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/exams/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tự động sinh đề thi từ ngân hàng câu hỏi
+         * @description Dành cho giảng viên: bốc ngẫu nhiên câu hỏi đã được duyệt (APPROVED) theo môn học, số lượng yêu cầu, tỉ lệ độ khó và trọng số chủ đề, đồng thời gán vào các lớp học phần.
+         */
+        post: operations["generateExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/exams/my-exams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lấy danh sách đề thi của giảng viên
+         * @description Truy vấn danh sách các đề thi do giảng viên hiện tại tạo ra, hỗ trợ lọc theo môn học và phân trang con trỏ cursor.
+         */
+        get: operations["getMyExams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/exams/question-bank/{subjectId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thống kê ngân hàng câu hỏi có thể dùng để tạo đề
+         * @description Dành cho giảng viên phụ trách môn học và Admin. Đếm câu đã duyệt trong các phiên đã chốt theo độ khó và chủ đề.
+         */
+        get: operations["getBankSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/medias/lecture-uploads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem tiến độ tải video để tiếp tục
+         * @description Đọc các phần đã tồn tại trên R2 và media đã xác minh nếu hoàn tất. Chỉ chủ phiên giảng viên/ADMIN được truy cập; không dùng kết quả local của client làm bằng chứng tải thành công.
+         */
+        get: operations["status"];
+        /**
+         * Khởi tạo hoặc khôi phục phiên tải video
+         * @description Client sinh UUID ổn định cho một tệp. Gọi lại cùng UUID/metadata trả trạng thái hiện có; metadata khác hoặc phiên đã hủy bị từ chối. Nhận MP4/WebM, dung lượng tối đa theo LECTURE_VIDEO_MAX_FILE_SIZE (mặc định 2 GiB); phiên sống 24 giờ, mỗi phần 16 MiB trừ phần cuối. Giữ chỗ quota trước khi cấp quyền ghi; chưa upload binary ở request này.
+         */
+        put: operations["start"];
+        post?: never;
+        /**
+         * Hủy phiên tải video
+         * @description Chủ phiên hủy multipart đang tải; gọi lại an toàn. UUID chưa khởi tạo cũng được đánh dấu hủy để tránh race khi start đến muộn. Không xóa video đã gắn vào bài. Phản hồi không có GlobalResponse/body.
+         */
+        delete: operations["cancel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/medias/lecture-uploads/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghép và xác minh video đã tải đủ
+         * @description Chỉ gọi sau khi tất cả PUT phần thành công. Backend tự đọc manifest/ETag từ R2, kiểm số phần/kích thước rồi hoàn tất và xác minh object. Có thể gọi lại khi đã READY để nhận cùng media. Gắn MediaItem trả về vào bài giảng qua API bài viết; complete chưa đồng nghĩa video đã được gắn vĩnh viễn vào một bài.
+         */
+        post: operations["complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/medias/lecture-uploads/{id}/parts/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xin URL PUT cho một phần video
+         * @description Chủ phiên nhận URL có chữ ký, tối đa 15 phút và không vượt hạn phiên. Client PUT đúng byte của phần trực tiếp lên URL này, không gửi Bearer SQB sang R2; số phần bắt đầu từ 1, phần cuối có thể nhỏ hơn part_size. URL ràng buộc độ dài phần. Có thể xin lại URL để retry phần chưa xong.
+         */
+        post: operations["partUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Giảng viên chỉnh sửa câu hỏi
+         * @description Chỉnh sửa nội dung, đáp án, giải thích và tùy chọn ghi quyết định phê duyệt trước khi chốt phiên.
+         */
+        put: operations["editQuestion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/questions/{questionId}/retry-duplicate-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Yêu cầu dò trùng câu hỏi lại
+         * @description Đưa câu hỏi đang chờ duyệt và đã có lượt dò lỗi trở lại hàng chờ xử lý. Dành cho quản trị viên hoặc giảng viên có quyền duyệt câu hỏi.
+         */
+        post: operations["retryDuplicateCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1340,11 +1708,175 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Giảng viên xuất toàn bộ câu hỏi môn học
-         * @description Xuất danh sách tất cả câu hỏi của một môn học ra định dạng PDF hoặc Excel (có kèm đáp án và lời giải hoặc chỉ đề bài), hỗ trợ cơ chế lưu cache S3/MinIO.
+         * Xuất tài liệu ôn tập theo môn
+         * @description Xuất câu hỏi của môn ở mọi trạng thái và học kỳ ra PDF hoặc Excel, tùy chọn kèm đáp án và lời giải. Giảng viên chỉ xuất được môn được phân công trong học kỳ hiện tại. Admin có thể xuất mọi môn.
          */
         get: operations["exportQuestions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem chi tiết phiên đề xuất để duyệt
+         * @description Mở phiên PENDING sẽ chuyển phiên sang REVIEWING. Phản hồi trả trạng thái phiên và các cảnh báo trùng lặp. Phiên RESOLVED chỉ đọc.
+         */
+        get: operations["getSessionDetailForReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/{sessionId}/complete-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chốt hoàn tất duyệt phiên đề xuất
+         * @description Khóa kết quả và chuyển phiên sang RESOLVED. Các câu còn PENDING bị từ chối. Ghi nhận điểm và thông báo nếu có câu được duyệt. Gọi lại với phiên đã chốt trả thành công mà không ghi nhận lặp.
+         */
+        post: operations["completeSessionReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/{sessionId}/questions/{questionId}/duplicate-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem chi tiết các câu đối sánh khi duyệt
+         * @description Đọc phương án, đáp án đúng và lời giải cho các cảnh báo đã lưu của một câu. Dành cho giảng viên phụ trách phiên hoặc Admin.
+         */
+        get: operations["getDuplicateMatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi quyết định phê duyệt danh sách câu hỏi
+         * @description Giảng viên có thể đổi quyết định đến khi chốt phiên. Chỉ sau khi chốt, câu được duyệt mới được dùng để tạo đề và tính điểm thưởng.
+         */
+        post: operations["approveQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Từ chối danh sách câu hỏi
+         * @description Ghi lý do từ chối. Có thể đổi quyết định cho tới khi chốt phiên.
+         */
+        post: operations["rejectQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/sessions/reviewable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lấy danh sách phiên có thể kiểm duyệt
+         * @description Lấy các phiên PENDING/REVIEWING thuộc đúng lớp học phần được phân công cho giảng viên hiện tại; Admin có thể xem toàn bộ. Hỗ trợ phân trang con trỏ và lọc theo lớp học phần.
+         */
+        get: operations["getReviewableSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/subjects/{subjectId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liệt kê chủ đề để quản lý
+         * @description Trả về cả chủ đề đang dùng và đã ngừng sử dụng theo tên, kèm phiên bản của từng chủ đề.
+         */
+        get: operations["list"];
+        put?: never;
+        /**
+         * Tạo chủ đề cho môn học
+         * @description Tạo chủ đề và trả về phiên bản ban đầu. Chủ đề mới ở trạng thái đang dùng nếu bỏ qua active.
+         */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lecturer/subjects/{subjectId}/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cập nhật chủ đề của môn học
+         * @description Đổi tên hoặc trạng thái sử dụng bằng phiên bản đã đọc. Câu hỏi đã gắn chủ đề vẫn giữ liên kết khi chủ đề ngừng sử dụng.
+         */
+        put: operations["update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1549,8 +2081,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Giảng viên thêm/cập nhật ghi chú chuyên môn
-         * @description Dành riêng cho Giảng viên hoặc Admin để đính kèm nhận xét học thuật, lời khuyên vào bài đăng.
+         * Thêm hoặc sửa ghi chú trên bài vinh danh
+         * @description Chỉ giảng viên phụ trách lớp học phần của phiên gắn với bài QUESTION_APPROVED_NOTIFICATION có thể ghi chú. Mỗi bài lưu một ghi chú và tên giảng viên cập nhật gần nhất.
          */
         put: operations["updateLecturerNote"];
         post?: never;
@@ -1573,26 +2105,6 @@ export interface paths {
          */
         get: operations["getMyPosts"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/questions/{questionId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Giảng viên chỉnh sửa câu hỏi
-         * @description Cho phép giảng viên chỉnh sửa nội dung, đáp án, giải thích của câu hỏi và tùy chọn tự động duyệt ngay vào ngân hàng đề.
-         */
-        put: operations["editQuestion"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1640,6 +2152,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/questions/{questionId}/ai-refine/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhận bản tinh chỉnh AI qua SSE
+         * @description Mỗi sự kiện có một dòng `data:` chứa JSON với hai trường `type` và `data`.
+         *
+         *     - `proposal` gửi bản xem trước khi BTProp hoàn tất kiểm chứng.
+         *     - `complete` gửi kết quả kiểm chứng và bản đề xuất đã lưu.
+         *     - `error` gửi thông báo trong `data.message` nếu lỗi xảy ra sau khi luồng bắt đầu.
+         *
+         *     Lỗi trước khi bắt đầu luồng trả về phản hồi HTTP thông thường.
+         *
+         */
+        post: operations["streamRefinement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/questions/{questionId}/answer": {
         parameters: {
             query?: never;
@@ -1671,7 +2210,7 @@ export interface paths {
         put?: never;
         /**
          * Đánh giá chất lượng câu hỏi
-         * @description Đánh giá câu hỏi theo thang điểm từ 0 đến 4 (0: Hoàn toàn sai/lỗi, 1: LLM bịa, 2: Tác giả chưa vững, 3: Cơ bản, 4: Câu hỏi hay) kèm nhận xét hoặc báo lỗi.
+         * @description Lưu hoặc cập nhật đánh giá sao theo thang điểm từ 0 đến 4, tương ứng từ 1 đến 5 sao. Có thể gửi kèm nhận xét.
          */
         post: operations["rateQuestion"];
         delete?: never;
@@ -1714,6 +2253,26 @@ export interface paths {
          * @description Dành cho Giảng viên: xác nhận câu hỏi có bị sai đề hoặc đáp án theo báo lỗi của sinh viên hay không. Nếu xác nhận lỗi, người báo được cộng điểm và tác giả bị trừ điểm.
          */
         post: operations["reviewErrorGame5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Gửi hoặc cập nhật báo lỗi câu hỏi
+         * @description Lưu một báo lỗi theo cặp người dùng và câu hỏi thuộc phiên đã xét duyệt. Gửi lại sẽ cập nhật nội dung báo lỗi.
+         */
+        put: operations["reportQuestion"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1780,6 +2339,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải một ảnh bằng chứng vào kho riêng tư
+         * @description Người dùng đăng nhập gửi multipart field file, ảnh PNG/JPEG/GIF/WebP hợp lệ, tối đa 5 MiB. Nhận object key thuộc chính tài khoản để gửi evidence_keys khi tạo báo cáo trong 23 giờ; tối đa một ảnh/báo cáo, không gửi đồng thời evidence_keys và evidence_urls. Đây không phải URL xem ảnh công khai. Có giới hạn số lần tải và quota R2.
+         */
+        post: operations["uploadEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/search": {
         parameters: {
             query?: never;
@@ -1813,7 +2392,11 @@ export interface paths {
          */
         get: operations["getSavedAndTrendingSearches"];
         put?: never;
-        post?: never;
+        /**
+         * Ghi nhận một lượt tìm kiếm đã xác nhận
+         * @description Chỉ gọi khi người dùng nhấn Enter, xem toàn bộ kết quả hoặc chọn một kết quả. Live search khi đang gõ không gọi API này.
+         */
+        post: operations["recordConfirmedSearch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1840,46 +2423,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/sessions/{sessionId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Xem chi tiết phiên đề xuất để duyệt
-         * @description Giảng viên mở xem toàn bộ câu hỏi trong phiên để duyệt. Phiên sẽ chuyển sang trạng thái REVIEWING và hệ thống trả về cảnh báo trùng lặp tự động (nếu có).
-         */
-        get: operations["getSessionDetailForReview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sessions/{sessionId}/complete-review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Chốt hoàn tất duyệt phiên đề xuất
-         * @description Giảng viên chốt kết thúc quá trình duyệt phiên. Các câu hỏi chưa được duyệt (còn PENDING) sẽ tự động bị từ chối (REJECTED), phiên chuyển sang RESOLVED và gửi thông báo cho tác giả.
-         */
-        post: operations["completeSessionReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sessions/{sessionId}/questions": {
         parameters: {
             query?: never;
@@ -1900,27 +2443,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/sessions/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Phê duyệt danh sách câu hỏi
-         * @description Phê duyệt các câu hỏi đạt chuẩn vào Ngân hàng câu hỏi chính thức. Tự động thưởng điểm cho tác giả và tự động hoàn tất phiên nếu tất cả câu hỏi đã được xử lý.
-         */
-        post: operations["approveQuestions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sessions/my-enrolled-subjects": {
+    "/sessions/my-enrolled-course-classes": {
         parameters: {
             query?: never;
             header?: never;
@@ -1928,10 +2451,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lấy danh sách môn học người dùng đang tham gia
-         * @description Trả về danh sách các môn học mà sinh viên đang theo học dựa trên các lớp học phần đã tham gia.
+         * Lấy danh sách lớp học phần người dùng đang tham gia
+         * @description Trả về cả lớp của học kỳ hiện tại và lịch sử; chỉ lớp thuộc học kỳ hiện tại có can_propose=true.
          */
-        get: operations["getMyEnrolledSubjects"];
+        get: operations["getMyEnrolledCourseClasses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1988,7 +2511,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/sessions/pending": {
+    "/sessions/practice-catalog": {
         parameters: {
             query?: never;
             header?: never;
@@ -1996,10 +2519,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lấy danh sách phiên đề xuất chờ duyệt
-         * @description Dành cho giảng viên: lấy danh sách các phiên đề xuất câu hỏi đang ở trạng thái PENDING/REVIEWING, hỗ trợ phân trang con trỏ và lọc theo môn học.
+         * Tìm bộ câu hỏi trong kho luyện tập
+         * @description Liệt kê các phiên đã chốt theo môn học. Tìm theo tiêu đề hoặc mã phiên, không trả danh tính người nộp hay kết quả duyệt.
          */
-        get: operations["getPendingSessions"];
+        get: operations["getPracticeCatalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2019,29 +2542,9 @@ export interface paths {
         put?: never;
         /**
          * Đề xuất phiên câu hỏi mới
-         * @description Sinh viên/người dùng đề xuất danh sách câu hỏi trắc nghiệm kèm đáp án và hình ảnh cho một môn học đang theo học.
+         * @description Sinh viên/người dùng đề xuất danh sách câu hỏi trắc nghiệm kèm đáp án và hình ảnh cho một lớp học phần trong học kỳ hiện tại.
          */
         post: operations["proposeSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/sessions/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Từ chối danh sách câu hỏi
-         * @description Từ chối các câu hỏi không đạt chất lượng hoặc trùng lặp. Tự động cập nhật trạng thái phiên nếu tất cả câu hỏi đã được xử lý.
-         */
-        post: operations["rejectQuestions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2084,6 +2587,26 @@ export interface paths {
          * @description Trả về danh mục tất cả môn học trong hệ thống được sắp xếp theo thứ tự bảng chữ cái A-Z. Dành cho mọi người dùng đã đăng nhập (Sinh viên, Giảng viên, Admin).
          */
         get: operations["getAllSubjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subjects/{subjectId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liệt kê chủ đề của môn học
+         * @description Trả về chủ đề đang dùng theo tên để người dùng đã đăng nhập chọn khi gán chủ đề cho câu hỏi.
+         */
+        get: operations["list_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2141,7 +2664,8 @@ export interface paths {
         };
         /**
          * Xem thống kê quan hệ của một người dùng
-         * @description Xem số lượng bạn bè (friends_count), số người theo dõi (followers_count) và số người đang theo dõi (following_count) kèm trạng thái quan hệ với tài khoản hiện tại.
+         * @deprecated
+         * @description Giữ cho client cũ. Tích hợp mới dùng GET /users/{userId} để lấy hồ sơ kèm thống kê quan hệ.
          */
         get: operations["getRelationshipStats"];
         put?: never;
@@ -2160,8 +2684,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lấy danh sách phiên đề xuất của một người dùng
-         * @description Truy vấn danh sách các phiên do một người dùng đề xuất. Nếu xem trang cá nhân của người khác, chỉ các phiên đã được phê duyệt (RESOLVED) mới được hiển thị.
+         * Lấy danh sách phiên đề xuất của chính mình theo ID người dùng
+         * @deprecated
+         * @description API tương thích cho client cũ, chỉ truy cập được khi ID trùng với userId. Dùng GET /sessions/my-submissions để xem phiên của mình hoặc GET /sessions/practice-catalog để tìm bộ câu hỏi luyện tập theo môn.
          */
         get: operations["getUserProposedSessions"];
         put?: never;
@@ -2191,10 +2716,34 @@ export interface paths {
         put: operations["updateMyProfile"];
         post?: never;
         /**
-         * Xóa hồ sơ cá nhân
-         * @description Yêu cầu vô hiệu hóa và xóa dữ liệu hồ sơ tài khoản hiện tại.
+         * Yêu cầu xóa tài khoản sau 30 ngày
+         * @description Tài khoản vẫn hoạt động trong thời gian chờ. Gửi lại yêu cầu giữ nguyên hạn đã đặt.
          */
-        delete: operations["deleteMyProfile"];
+        delete: operations["requestAccountDeletion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Xem lịch xóa tài khoản
+         * @description Thời điểm xóa để trống nếu không có yêu cầu đang chờ.
+         */
+        get: operations["getAccountDeletionStatus"];
+        put?: never;
+        post?: never;
+        /**
+         * Hủy yêu cầu xóa tài khoản
+         * @description Có thể hủy trước hạn xóa. Gọi khi chưa có yêu cầu cũng trả về trạng thái không có lịch xóa.
+         */
+        delete: operations["cancelAccountDeletion"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2229,7 +2778,7 @@ export interface paths {
         };
         /**
          * Lấy danh sách video bài giảng
-         * @description Lấy danh sách các video học tập (LEARNING_VIDEO) đã được Giảng viên đăng tải, có thể lọc theo mã môn học.
+         * @description Trả video của môn người xem đã đăng ký học, video do người xem đăng hoặc toàn bộ video nếu là Admin. Có thể lọc theo ID môn học.
          */
         get: operations["getVideoPosts"];
         put?: never;
@@ -2253,19 +2802,113 @@ export interface components {
              */
             requester_id: number;
         };
+        /** @description Thời điểm dự kiến xóa tài khoản cùng khả năng hủy yêu cầu */
+        AccountDeletionResponse: {
+            /**
+             * @description Yêu cầu xóa tài khoản còn được phép hủy hay không
+             * @example true
+             */
+            can_cancel?: boolean;
+            /**
+             * Format: date-time
+             * @description Thời điểm dự kiến xóa tài khoản
+             * @example 2026-11-19T07:00:00Z
+             */
+            scheduled_for?: string;
+        };
+        /** @description Một biện pháp kiểm duyệt trong lịch sử, gồm quản trị viên và liên kết hoàn tác nếu có */
+        Action: {
+            admin?: components["schemas"]["Person"];
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
+            created_at?: string;
+            /**
+             * Format: int64
+             * @description ID biện pháp kiểm duyệt, dùng khi hoàn tác
+             * @example 42
+             */
+            id?: number;
+            /**
+             * @description Lý do thao tác hoặc lý do thất bại của mục tương ứng
+             * @example Nội dung không phù hợp quy định cộng đồng
+             */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description ID báo cáo liên quan đến biện pháp
+             * @example 42
+             */
+            report_id?: number;
+            /**
+             * Format: int64
+             * @description ID biện pháp gốc được hoàn tác; null nếu đây không phải hành động hoàn tác
+             * @example 42
+             */
+            reversed_action_id?: number;
+            /**
+             * Format: date-time
+             * @description Thời điểm hết đình chỉ, null nếu không áp dụng
+             * @example 2026-11-19T07:00:00Z
+             */
+            suspended_until?: string;
+            /**
+             * @description Loại đối tượng theo enum của schema
+             * @enum {string}
+             */
+            type?: "HIDE_CONTENT" | "WARN_ACCOUNT" | "SUSPEND_ACCOUNT" | "RESTORE_CONTENT" | "LIFT_SUSPENSION";
+        };
+        /** @description Một sự kiện bảng tin; kiểu content phụ thuộc target_type/action_type */
         ActivityFeedItemDto: {
-            /** @enum {string} */
+            /**
+             * @description Loại sự kiện quyết định cách diễn giải content trên bảng tin
+             * @enum {string}
+             */
             action_type?: "CREATED_POST" | "PUBLISHED_LECTURE_VIDEO" | "SESSION_RESOLVED_APPROVED" | "EARNED_BADGE" | "REACHED_MILESTONE";
             actor?: components["schemas"]["AuthorDto"];
+            /**
+             * @description Map metadata theo target_type/action_type, không phải PostResponseDto. Có thể chứa title/description/media_url/badge_name/cosmetic_name/subject_code/subject_name. POST/SESSION/QUESTION bổ sung comment_count/react_count/my_reaction/reacted_by_me; POST có thể thêm visibility/media_urls/lecturer_note; EARNED_BADGE có react_count/reacted_by_me.
+             * @example {
+             *       "title": "Bài viết mới",
+             *       "description": "Cùng trao đổi bài học",
+             *       "comment_count": 2,
+             *       "react_count": 3,
+             *       "my_reaction": "LIKE",
+             *       "reacted_by_me": true,
+             *       "visibility": "PUBLIC"
+             *     }
+             */
             content?: Record<string, never>;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID sự kiện bảng tin, dùng theo cơ chế cursor của feed
+             * @example 42
+             */
             feed_id?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID đối tượng được tham chiếu; diễn giải cùng target_type/type của API
+             * @example 42
+             */
             target_id?: number;
-            target_type?: string;
-            /** Format: int32 */
+            /**
+             * @description Loại đối tượng được tham chiếu; dùng giá trị enum API công bố
+             * @enum {string}
+             */
+            target_type?: "POST" | "QUESTION" | "SESSION" | "BADGE" | "COSMETIC" | "USER" | "SUBJECT";
+            /**
+             * Format: int32
+             * @description Trọng số sự kiện; kết quả mapping hiện trả 1
+             * @example 1
+             */
             weight?: number;
         };
         /** @description Yêu cầu thêm thành viên vào nhóm chat */
@@ -2280,9 +2923,18 @@ export interface components {
              */
             user_ids: number[];
         };
+        /** @description Kết quả thêm thành viên: người thêm trực tiếp, người thất bại và số lời mời đã gửi */
         AddGroupMembersResponseDto: {
+            /** @description Các thành viên đã được thêm trực tiếp vào nhóm */
             added_members?: components["schemas"]["ConversationMemberDto"][];
+            /** @description Các tài khoản không thêm được kèm lý do riêng */
             failed_members?: components["schemas"]["FailedMemberDto"][];
+            /**
+             * Format: int32
+             * @description Số tài khoản được gửi lời mời thay vì thêm trực tiếp
+             * @example 3
+             */
+            invited_member_count?: number;
         };
         /** @description Yêu cầu khôi phục mật khẩu người dùng từ Quản trị viên */
         AdminResetPasswordRequest: {
@@ -2293,8 +2945,8 @@ export interface components {
              */
             email: string;
             /**
-             * @description Mật khẩu mới chỉ định (để trống nếu muốn khôi phục về mật khẩu mặc định của trường)
-             * @example 20224980
+             * @description Mật khẩu mới chỉ định (để trống để sinh mật khẩu tạm ngẫu nhiên 16 ký tự)
+             * @example NewSecurePass@2026
              */
             new_password?: string;
         };
@@ -2305,6 +2957,11 @@ export interface components {
              * @example true
              */
             approve: boolean;
+            /**
+             * @description Xác nhận đã tự rà soát khi BTProp cảnh báo hoặc chưa kiểm chứng được
+             * @example true
+             */
+            audit_acknowledged?: boolean;
             /**
              * Format: int64
              * @description ID nhật ký chỉnh sửa AI cần phê duyệt/hủy bỏ
@@ -2337,97 +2994,6 @@ export interface components {
              */
             status?: string;
         };
-        /** @description Tin nhắn trong lịch sử trò chuyện AI */
-        AiChatHistoryResponse: {
-            /**
-             * @description Nội dung tin nhắn
-             * @example Giải thích giúp tôi về Binary Search Tree
-             */
-            content?: string;
-            /**
-             * Format: date-time
-             * @description Thời điểm gửi tin nhắn
-             * @example 2026-10-06T09:00:00Z
-             */
-            created_at?: string;
-            /**
-             * Format: int64
-             * @description ID tin nhắn
-             * @example 1001
-             */
-            message_id?: number;
-            /**
-             * @description Vai trò (user hoặc assistant)
-             * @example user
-             */
-            role?: string;
-            /**
-             * @description ID phiên trò chuyện
-             * @example session_a1b2c3d4
-             */
-            session_id?: string;
-        };
-        /** @description Yêu cầu trò chuyện tương tác với trợ lý AI */
-        AiChatRequest: {
-            /**
-             * @description ID phiên trò chuyện để tiếp tục ngữ cảnh (để trống nếu tạo phiên mới)
-             * @example session_a1b2c3d4
-             */
-            chat_session_id?: string;
-            context?: components["schemas"]["ChatContextDto"];
-            /** @description Lịch sử 5-10 tin nhắn gần nhất do Frontend lưu giữ và gửi lên (Stateless context) */
-            history?: components["schemas"]["ChatMessageDto"][];
-            /**
-             * @description Câu hỏi hoặc lời nhắc mới của người dùng
-             * @example Giải thích giúp tôi sự khác nhau giữa ArrayList và LinkedList
-             */
-            prompt: string;
-        };
-        /** @description Câu trả lời từ trợ lý AI */
-        AiChatResponse: {
-            ai_metadata?: components["schemas"]["AiMetadataDto"];
-            /**
-             * @description Nội dung phản hồi được định dạng Markdown của AI
-             * @example ArrayList dựa trên mảng động nên truy xuất ngẫu nhiên O(1)...
-             */
-            ai_response?: string;
-            /**
-             * @description ID phiên trò chuyện
-             * @example session_a1b2c3d4
-             */
-            session_id?: string;
-        };
-        /** @description Tóm tắt thông tin phiên hội thoại AI của người dùng */
-        AiChatSessionSummaryResponse: {
-            /**
-             * Format: int64
-             * @description ID bản ghi phiên chat trong CSDL
-             * @example 42
-             */
-            chat_session_id?: number;
-            /**
-             * Format: date-time
-             * @description Thời gian bắt đầu phiên
-             * @example 2026-10-06T08:00:00Z
-             */
-            created_at?: string;
-            /**
-             * Format: date-time
-             * @description Thời gian tương tác gần nhất
-             * @example 2026-10-06T08:35:00Z
-             */
-            last_active_at?: string;
-            /**
-             * @description Mã định danh phiên chat (UUID/String)
-             * @example session_a1b2c3d4
-             */
-            session_id?: string;
-            /**
-             * @description Tiêu đề tóm tắt cuộc trò chuyện do hệ thống tạo
-             * @example Thảo luận về danh sách liên kết
-             */
-            title?: string;
-        };
         /** @description Thông tin kỹ thuật phản hồi từ mô hình AI (Model metadata) */
         AiMetadataDto: {
             /**
@@ -2455,6 +3021,12 @@ export interface components {
              * @example session_xyz123
              */
             chat_session_id?: string;
+            /**
+             * Format: int64
+             * @description ID bản đề xuất trước đó của cùng người duyệt nếu đang tinh chỉnh tiếp
+             * @example 310
+             */
+            previous_edit_log_id?: number;
             /**
              * @description Chỉ thị tinh chỉnh của người dùng (ví dụ: làm rõ câu hỏi, viết lại giải thích, sửa phương án gây nhiễu)
              * @example Hãy viết lại đề bài ngắn gọn và làm phương án gây nhiễu hợp lý hơn
@@ -2523,8 +3095,8 @@ export interface components {
         ApproveQuestionsResponse: {
             /**
              * Format: double
-             * @description Tổng điểm thưởng đã cộng cho tác giả
-             * @example 30
+             * @description Điểm được cộng bởi thao tác này. Luôn bằng 0 vì điểm được ghi nhận khi chốt phiên
+             * @example 0
              */
             points_earned?: number;
         };
@@ -2577,11 +3149,34 @@ export interface components {
              */
             total_enrolled?: number;
         };
+        /** @description Thông tin công khai của tác giả; không bao gồm credential hoặc dữ liệu tài khoản riêng tư */
         AuthorDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** Format: int64 */
+            /**
+             * @description Vai trò hiển thị của tác giả bài viết hoặc sự kiện Bảng tin
+             * @example STUDENT
+             * @enum {string}
+             */
+            role?: "STUDENT" | "LECTURER" | "ADMIN" | "SYSTEM";
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
         /** @description Thông tin phản hồi xác thực và bộ mã truy cập */
@@ -2591,6 +3186,12 @@ export interface components {
              * @example eyJhbGciOiJIUzUxMiJ9...
              */
             access_token?: string;
+            /**
+             * @description Trạng thái thiết lập tài khoản hiện tại
+             * @example ACTIVE
+             * @enum {string}
+             */
+            account_state?: "EMAIL_VERIFICATION_REQUIRED" | "PASSWORD_CHANGE_REQUIRED" | "ACTIVE";
             /**
              * @description Đường dẫn ảnh đại diện
              * @example https://media.sqb.edu.vn/avatar/user101.webp
@@ -2612,8 +3213,8 @@ export interface components {
              */
             profile_completed?: boolean;
             /**
-             * @description Refresh Token dùng để cấp mới Access Token
-             * @example 4fae89b2-3e41-4c77-96a9-e8548981b29d
+             * @description JSON chỉ có RT ở native hoặc nhánh LEGACY_JSON tạm thời khi bật. Luồng cookie WEB luôn null. ONBOARDING không có refresh token.
+             * @example eyJhbGciOiJIUzUxMiJ9...
              */
             refresh_token?: string;
             /**
@@ -2622,6 +3223,12 @@ export interface components {
              * @enum {string}
              */
             role?: "ADMIN" | "LECTURER" | "STUDENT";
+            /**
+             * @description Loại token được cấp: ACCESS hoặc ONBOARDING
+             * @example ACCESS
+             * @enum {string}
+             */
+            token_type?: "ACCESS" | "ONBOARDING" | "REFRESH";
             /**
              * Format: int64
              * @description ID người dùng trong hệ thống
@@ -2639,11 +3246,38 @@ export interface components {
              */
             verified?: boolean;
         };
-        /** @description Tiêu chí điều kiện xét duyệt huy hiệu */
-        BadgeCriteria: {
-            /** @enum {string} */
-            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        /** @description Tài khoản tìm thấy để quản trị viên trao hoặc thu hồi huy hiệu */
+        BadgeAccountResponse: {
+            /**
+             * @description Email tài khoản được ADMIN cấp hoặc quản lý
+             * @example student@example.edu
+             */
+            email?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
+            full_name?: string;
+            /**
+             * @description Vai trò tài khoản quyết định quyền truy cập nghiệp vụ
+             * @enum {string}
+             */
+            role?: "ADMIN" | "LECTURER" | "STUDENT";
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
+            user_id?: number;
         };
+        /** @description Tiêu chí xét huy hiệu có phân loại bằng type; chọn đúng subtype và trigger_event tương ứng */
+        BadgeCriteria: {
+            /**
+             * @description Discriminator bắt buộc trong JSON, tương ứng với subtype tiêu chí
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & (components["schemas"]["CounterThresholdCriteria"] | components["schemas"]["StreakCriteria"] | components["schemas"]["SubjectMasteryCriteria"] | components["schemas"]["LeaderboardRankCriteria"] | components["schemas"]["ManualGrantCriteria"]);
         /** @description Thông tin chi tiết huy hiệu danh hiệu */
         BadgeResponseDto: {
             /**
@@ -2675,7 +3309,7 @@ export interface components {
              * @example 2026-10-01T00:00:00Z
              */
             created_at?: string;
-            criteria?: components["schemas"]["CounterThresholdCriteria"] | components["schemas"]["LeaderboardRankCriteria"] | components["schemas"]["ManualGrantCriteria"] | components["schemas"]["StreakCriteria"] | components["schemas"]["SubjectMasteryCriteria"];
+            criteria?: components["schemas"]["BadgeCriteria"];
             /**
              * @description Mô tả ý nghĩa của huy hiệu
              * @example Duy trì chuỗi điểm danh 7 ngày liên tiếp
@@ -2698,24 +3332,61 @@ export interface components {
              */
             total_earned_users?: number;
         };
+        /** @description Danh sách tài khoản bị người dùng hiện tại chặn, có cursor tiếp trang */
         BlockedListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["BlockedUserDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số tài khoản người dùng hiện tại đã chặn
+             * @example 3
+             */
             total_blocked?: number;
         };
+        /** @description Thông tin tài khoản bị chặn và thời điểm chặn */
         BlockedUserDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tài khoản bị người dùng hiện tại chặn
+             * @example 2026-11-19T07:00:00Z
+             */
             blocked_at?: string;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trạng thái sau khi chặn một tài khoản */
         BlockResponseDto: {
             blocked?: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản vừa bị người gọi chặn
+             * @example 42
+             */
             blocked_user_id?: number;
         };
         /** @description Kết quả đánh giá độ tin cậy và ảo giác (Hallucination Audit) */
@@ -2747,6 +3418,8 @@ export interface components {
         };
         /** @description Kết quả xử lý tạo hàng loạt người dùng */
         BulkImportResult: {
+            /** @description Thông tin đăng nhập tạm bàn giao một lần cho các tài khoản vừa tạo thành công */
+            credentials?: components["schemas"]["IssuedAccountCredential"][];
             /**
              * @description Danh sách chi tiết các thông báo lỗi nếu có
              * @example [
@@ -2780,31 +3453,25 @@ export interface components {
              */
             old_password: string;
         };
-        /** @description Thông tin ngữ cảnh học tập */
-        ChatContextDto: {
+        /** @description Trạng thái hoạt động của người đối thoại trong một cuộc chat trực tiếp */
+        ChatPresenceDto: {
             /**
-             * @description Tên môn học đang học/ôn tập
-             * @example Cấu trúc dữ liệu và giải thuật
+             * @description Người đối thoại có phiên đang hoạt động
+             * @example true
              */
-            subject_name?: string;
+            active?: boolean;
             /**
-             * @description Chủ đề cụ thể
-             * @example Danh sách liên kết
+             * Format: int64
+             * @description ID cuộc hội thoại
+             * @example 42
              */
-            topic?: string;
-        };
-        /** @description Một tin nhắn trong lịch sử trò chuyện */
-        ChatMessageDto: {
+            conversation_id?: number;
             /**
-             * @description Nội dung tin nhắn trong lịch sử
-             * @example Chào bạn, hãy hỗ trợ tôi môn Cấu trúc dữ liệu
+             * Format: int64
+             * @description Thời điểm đo theo mili giây Unix
+             * @example 1795665600000
              */
-            content: string;
-            /**
-             * @description Vai trò người gửi: 'user' hoặc 'assistant'
-             * @example user
-             */
-            role: string;
+            observed_at?: number;
         };
         /** @description Kết quả điểm danh chuyên cần hàng ngày */
         CheckInResponse: {
@@ -2885,6 +3552,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm ghi danh vào lớp học phần
+             * @example 2026-11-19T07:00:00Z
              */
             enrolled_at?: string;
             /**
@@ -2914,65 +3582,198 @@ export interface components {
              */
             user_id?: number;
         };
+        /** @description Bình luận hoặc phản hồi, tác giả và dữ liệu cây phản hồi hiển thị cho người gọi */
         CommentResponseDto: {
             author?: components["schemas"]["AuthorDto"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID bình luận hoặc phản hồi
+             * @example 42
+             */
             comment_id?: number;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
             content?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            hidden?: boolean;
+            /**
+             * @description Bình luận đã xóa, client hiển thị placeholder thay nội dung gốc nếu API giữ nút cây
+             * @example false
+             */
+            deleted?: boolean;
+            /**
+             * @description URL tệp/ảnh đính kèm, có thể null khi không có
+             * @example https://media.example.com/image.png
+             */
             media_url?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID bình luận cha; null với bình luận gốc
+             * @example 42
+             */
             parent_comment_id?: number;
+            /** @description Các phản hồi có sẵn trong kết quả; tải tiếp theo API replies khi cần */
             replies?: components["schemas"]["CommentResponseDto"][];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số phản hồi theo thống kê của bình luận
+             * @example 3
+             */
             reply_count?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID đối tượng được tham chiếu; diễn giải cùng target_type/type của API
+             * @example 42
+             */
             target_id?: number;
+            /**
+             * @description Loại đối tượng được tham chiếu; dùng giá trị enum API công bố
+             * @example POST
+             */
             target_type?: string;
         };
+        /** @description Một câu hỏi được duyệt và phần thưởng được thông báo */
         ConfirmedQuestionDto: {
-            /** Format: double */
+            /**
+             * Format: double
+             * @description Số điểm thưởng cho câu hỏi này
+             * @example 2.5
+             */
             points?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID câu hỏi được duyệt
+             * @example 42
+             */
             question_id?: number;
+            /**
+             * @description Trích đoạn nội dung câu hỏi
+             * @example Khóa chính của một bảng có tính chất nào?
+             */
             question_snippet?: string;
+            /**
+             * @description Tên môn học của câu hỏi
+             * @example Cơ sở dữ liệu
+             */
             subject_name?: string;
         };
+        /** @description Yêu cầu xác thực email của tài khoản đang đăng nhập */
+        ConfirmEmailVerificationRequest: {
+            /**
+             * @description Mã OTP 6 chữ số đã gửi tới email của người dùng
+             * @example 123456
+             */
+            verify_code: string;
+        };
+        /** @description Chi tiết cuộc hội thoại và các thành viên hiện có */
         ConversationDetailDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID cuộc hội thoại mà người gọi là thành viên hoặc được phép truy cập
+             * @example 42
+             */
             conversation_id?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
+            /**
+             * Format: int32
+             * @description Số tài khoản được gửi lời mời thay vì thêm trực tiếp
+             * @example 3
+             */
+            invited_member_count?: number;
+            /** @description Thành viên hiện có của cuộc hội thoại */
             members?: components["schemas"]["ConversationMemberDto"][];
+            /**
+             * @description Tên hiển thị theo ngữ cảnh của schema
+             * @example Nhóm ôn tập Cơ sở dữ liệu
+             */
             name?: string;
-            /** @enum {string} */
+            /**
+             * @description Loại đối tượng theo enum của schema
+             * @enum {string}
+             */
             type?: "DIRECT" | "GROUP";
         };
+        /** @description Tóm tắt hội thoại cho danh sách chat của người dùng hiện tại */
         ConversationDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID cuộc hội thoại mà người gọi là thành viên hoặc được phép truy cập
+             * @example 42
+             */
             conversation_id?: number;
+            /**
+             * @description URL ảnh đại diện hiển thị cho hội thoại theo góc nhìn của người gọi
+             * @example https://media.example.com/group.png
+             */
             display_avatar_url?: string;
+            /**
+             * @description Tên hội thoại hiển thị cho người gọi
+             * @example Nhóm ôn tập Cơ sở dữ liệu
+             */
             display_name?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm ẩn hoặc mốc lịch sử bị ẩn theo ngữ cảnh hội thoại; có thể null
+             * @example 2026-11-19T07:00:00Z
+             */
             hidden_at?: string;
             last_message?: components["schemas"]["LastMessageDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số thành viên của cuộc hội thoại
+             * @example 3
+             */
             member_count?: number;
             muted?: boolean;
-            /** @enum {string} */
+            /**
+             * @description Loại đối tượng theo enum của schema
+             * @enum {string}
+             */
             type?: "DIRECT" | "GROUP";
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số mục chưa đọc của người dùng hiện tại theo ngữ cảnh API
+             * @example 3
+             */
             unread_count?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm cập nhật gần nhất, ISO-8601 UTC; có thể null nếu chưa ghi nhận
+             * @example 2026-11-19T07:00:00Z
+             */
             updated_at?: string;
         };
+        /** @description Trang hội thoại của tài khoản hiện tại với cursor thời gian ổn định */
         ConversationListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["ConversationDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số hội thoại trong phạm vi danh sách
+             * @example 3
+             */
             total_conversations?: number;
         };
         /** @description Thông tin thành viên trong cuộc hội thoại / nhóm chat */
@@ -2985,6 +3786,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm tham gia nhóm chat
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /**
@@ -3049,24 +3851,112 @@ export interface components {
              */
             total_unlocked?: number;
         };
+        /** @description Xét ngưỡng bộ đếm; dùng với sự kiện số câu duyệt/đề xuất, phiên đã duyệt, bạn bè hoặc điểm công khai */
         CounterThresholdCriteria: {
-            type: "CounterThresholdCriteria";
-        } & (Omit<components["schemas"]["BadgeCriteria"], "type"> & {
-            /** @enum {string} */
+            /**
+             * @description Phạm vi vai trò được xét, mặc định ALL
+             * @example ALL
+             * @enum {string}
+             */
             target_role?: "ALL" | "STUDENT" | "LECTURER" | "ADMIN";
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Ngưỡng cần đạt, phải >=1
+             * @example 10
+             */
             threshold?: number;
-        });
+            /**
+             * @description Loại tiêu chí cố định
+             * @example COUNTER_THRESHOLD
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "COUNTER_THRESHOLD";
+        };
+        /** @description Số bạn bè, người theo dõi và người đang theo dõi */
         Counts: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số tài khoản đang theo dõi người dùng này
+             * @example 3
+             */
             followers_count?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số tài khoản người dùng này đang theo dõi
+             * @example 3
+             */
             following_count?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số quan hệ bạn bè đã được chấp nhận
+             * @example 3
+             */
             friends_count?: number;
+        };
+        /** @description Lớp học phần có thể hiển thị trong danh sách đề xuất câu hỏi */
+        CourseClassOptionResponse: {
+            /**
+             * @description Lớp thuộc học kỳ đang hoạt động hay không
+             * @example true
+             */
+            active_semester?: boolean;
+            /**
+             * @description Người gọi được phép đề xuất bộ câu hỏi vào lớp này
+             * @example true
+             */
+            can_propose?: boolean;
+            /**
+             * @description Mã lớp học phần
+             * @example 161234
+             */
+            class_code?: string;
+            /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 42
+             */
+            course_class_id?: number;
+            /**
+             * Format: int64
+             * @description ID học kỳ
+             * @example 42
+             */
+            semester_id?: number;
+            /**
+             * @description Tên học kỳ
+             * @example 2026.1
+             */
+            semester_name?: string;
+            /**
+             * @description Mã môn học
+             * @example IT3290
+             */
+            subject_code?: string;
+            /**
+             * Format: int64
+             * @description ID môn học
+             * @example 42
+             */
+            subject_id?: number;
+            /**
+             * @description Tên môn học
+             * @example Cơ sở dữ liệu
+             */
+            subject_name?: string;
         };
         /** @description Thông tin chi tiết của một lớp học phần */
         CourseClassResponse: {
+            /**
+             * @description Lớp thuộc học kỳ đang kích hoạt
+             * @example true
+             */
+            active_semester?: boolean;
             /**
              * @description Mã lớp học phần
              * @example 171146
@@ -3081,6 +3971,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm khởi tạo lớp học phần
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /**
@@ -3137,12 +4028,12 @@ export interface components {
              */
             badge_tier: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
             /**
-             * @description Sự kiện kích hoạt tự động trao huy hiệu
-             * @example PROPOSE_QUESTION
+             * @description Sự kiện xét thưởng, phải khớp kiểu criteria
+             * @example APPROVED_QUESTIONS
              * @enum {string}
              */
             badge_trigger_event: "APPROVED_QUESTIONS" | "PROPOSED_QUESTIONS" | "REVIEWED_SESSIONS" | "ACCEPTED_FRIENDS" | "PUBLIC_POINTS" | "STUDY_STREAK" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
-            criteria: components["schemas"]["CounterThresholdCriteria"] | components["schemas"]["LeaderboardRankCriteria"] | components["schemas"]["ManualGrantCriteria"] | components["schemas"]["StreakCriteria"] | components["schemas"]["SubjectMasteryCriteria"];
+            criteria: components["schemas"]["BadgeCriteria"];
             /**
              * @description Mô tả ý nghĩa của huy hiệu
              * @example Đề xuất thành công 50 câu hỏi được duyệt vào ngân hàng đề
@@ -3188,7 +4079,7 @@ export interface components {
              * @example POST
              * @enum {string}
              */
-            target_type: "POST" | "SESSION" | "QUESTION";
+            target_type: "POST" | "SESSION" | "QUESTION" | "BADGE_AWARD";
         };
         /** @description Yêu cầu tạo lớp học phần mới */
         CreateCourseClassRequest: {
@@ -3283,6 +4174,13 @@ export interface components {
              */
             description?: string;
             /**
+             * @description Tối đa một object key từ POST /report/evidence của chính người gửi; không gửi đồng thời evidence_urls
+             * @example [
+             *       "report-evidence/7/550e8400-e29b-41d4-a716-446655440000"
+             *     ]
+             */
+            evidence_keys?: string[];
+            /**
              * @description Danh sách URL hình ảnh bằng chứng (nếu có)
              * @example [
              *       "https://sqb.s3.../evidence1.png"
@@ -3315,6 +4213,12 @@ export interface components {
              * @example 20241
              */
             name: string;
+            /**
+             * Format: date
+             * @description Ngày khai giảng của học kỳ, có thể bỏ trống
+             * @example 2026-09-07
+             */
+            start_date?: string;
         };
         /** @description Yêu cầu tạo môn học mới trong hệ thống */
         CreateSubjectRequest: {
@@ -3329,35 +4233,89 @@ export interface components {
              */
             name: string;
         };
+        /** @description Yêu cầu tạo chủ đề thuộc một môn học */
+        CreateTopicRequest: {
+            /**
+             * @description Trạng thái sử dụng, mặc định là true khi bỏ qua
+             * @example true
+             */
+            active?: boolean;
+            /**
+             * @description Tên duy nhất trong môn học khi đối chiếu không phân biệt hoa thường, tối đa 100 ký tự
+             * @example Định thời CPU
+             */
+            name: string;
+        };
+        /** @description Thông tin phân trang ID cursor; giá trị null nghĩa không có mốc theo chiều tương ứng */
         CursorPaginationDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID mốc để lấy trang tiếp theo; bỏ trống ở trang đầu, dùng đúng cursor API trả về
+             * @example 3
+             */
             after?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID mốc để lấy trang trước theo chiều phân trang của endpoint
+             * @example 3
+             */
             before?: number;
+            /**
+             * @description Còn trang theo chiều after hay không
+             * @example true
+             */
             has_next?: boolean;
+            /**
+             * @description Còn trang theo chiều before hay không
+             * @example false
+             */
             has_prev?: boolean;
         };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
         CursorResponseActivityFeedItemDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["ActivityFeedItemDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
-        CursorResponseAiChatHistoryResponse: {
-            items?: components["schemas"]["AiChatHistoryResponse"][];
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
+        CursorResponseBadgeAccountResponse: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
+            items?: components["schemas"]["BadgeAccountResponse"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
-        CursorResponseAiChatSessionSummaryResponse: {
-            items?: components["schemas"]["AiChatSessionSummaryResponse"][];
-            pagination?: components["schemas"]["CursorPaginationDto"];
-        };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
         CursorResponseCommentResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["CommentResponseDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
+        CursorResponseGroupCandidateDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
+            items?: components["schemas"]["GroupCandidateDto"][];
+            pagination?: components["schemas"]["CursorPaginationDto"];
+        };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
+        CursorResponseGroupInvitationDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
+            items?: components["schemas"]["GroupInvitationDto"][];
+            pagination?: components["schemas"]["CursorPaginationDto"];
+        };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
         CursorResponsePostResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["PostResponseDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
+        CursorResponseSummary: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
+            items?: components["schemas"]["Summary"][];
+            pagination?: components["schemas"]["CursorPaginationDto"];
+        };
+        /** @description Một trang kết quả gồm items và pagination; trang trống trả danh sách rỗng */
         CursorResponseVideoPostItemDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["VideoPostItemDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
@@ -3379,15 +4337,32 @@ export interface components {
              */
             scope: "ME" | "EVERYONE";
         };
+        /** @description Kết quả xóa tin nhắn và phạm vi áp dụng */
         DeleteMessageResponseDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tin nhắn
+             * @example 42
+             */
             message_id?: number;
+            /**
+             * @description Thông tin giải thích kết quả thao tác
+             * @example Đã xóa tin nhắn trong phạm vi được chọn
+             */
             note?: string;
-            /** @enum {string} */
+            /**
+             * @description Phạm vi xóa tin nhắn: theo enum API, chỉ phía người gọi hoặc mọi người
+             * @enum {string}
+             */
             scope?: "ME" | "EVERYONE";
         };
+        /** @description ID bài viết vừa được xóa theo quyền của người gọi */
         DeletePostResponseDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID bài viết
+             * @example 42
+             */
             post_id?: number;
         };
         /** @description Kết quả sau khi xóa từ khóa khỏi lịch sử tìm kiếm cá nhân */
@@ -3398,6 +4373,57 @@ export interface components {
              * @example 15
              */
             saved_search_id?: number;
+        };
+        /** @description Chi tiết báo cáo, snapshot, version, hành động hợp lệ và lịch sử kiểm duyệt */
+        Detail: {
+            /**
+             * Format: int64
+             * @description ID biện pháp đang có hiệu lực, dùng khi yêu cầu hoàn tác
+             * @example 42
+             */
+            active_action_id?: number;
+            /** @description Các quyết định resolve hiện được phép theo loại và trạng thái đối tượng */
+            allowed_actions?: ("DISMISS" | "HIDE_CONTENT" | "WARN_ACCOUNT" | "SUSPEND_ACCOUNT")[];
+            current?: components["schemas"]["ReportSnapshot"];
+            /**
+             * @description Mô tả bổ sung do người gửi báo cáo cung cấp
+             * @example Nội dung có dấu hiệu quảng cáo không liên quan.
+             */
+            description?: string;
+            /**
+             * @description Báo cáo có bằng chứng riêng tư để xin URL xem
+             * @example true
+             */
+            has_evidence?: boolean;
+            /** @description Lịch sử các biện pháp kiểm duyệt liên quan */
+            history?: components["schemas"]["Action"][];
+            report?: components["schemas"]["Summary"];
+            reporter?: components["schemas"]["Person"];
+            /**
+             * @description Lý do/kết luận do quản trị viên ghi khi xử lý
+             * @example Đã kiểm tra và xử lý theo quy định.
+             */
+            resolution_note?: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm hoàn tất xem xét, null nếu chưa duyệt
+             * @example 2026-11-19T07:00:00Z
+             */
+            reviewed_at?: string;
+            reviewer?: components["schemas"]["Person"];
+            snapshot?: components["schemas"]["ReportSnapshot"];
+            /**
+             * Format: date-time
+             * @description Thời điểm hết đình chỉ, null nếu không áp dụng
+             * @example 2026-11-19T07:00:00Z
+             */
+            suspended_until?: string;
+            /**
+             * Format: int64
+             * @description Phiên bản hiện tại để kiểm soát xử lý đồng thời; gửi đúng version từ GET detail
+             * @example 0
+             */
+            version?: number;
         };
         /** @description Danh sách các thiết bị người dùng đang đăng nhập */
         DeviceListResponse: {
@@ -3434,6 +4460,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm hoạt động gần nhất
+             * @example 2026-11-19T07:00:00Z
              */
             last_active_at?: string;
             /**
@@ -3481,39 +4508,91 @@ export interface components {
              */
             unclassified?: number;
         };
-        /** @description Cảnh báo trùng lặp câu hỏi được phát hiện bởi hệ thống */
+        /** @description Chi tiết của một câu đối sánh trong cảnh báo trùng khi duyệt */
+        DuplicateMatchResponse: {
+            /**
+             * @description Nội dung câu đối sánh
+             * @example Giao thức HTTP dùng để làm gì?
+             */
+            content?: string;
+            /**
+             * @description Lời giải của câu đối sánh
+             * @example HTTP truyền tải tài nguyên trên Web.
+             */
+            explanation?: string;
+            /**
+             * @description Đường dẫn ảnh của đề bài
+             * @example [
+             *       "https://media.example.com/question.png"
+             *     ]
+             */
+            image_urls?: string[];
+            /** @description Các phương án trả lời, gồm nội dung, ảnh và cờ đúng */
+            options?: components["schemas"]["QuestionOption"][];
+            /**
+             * Format: int64
+             * @description ID câu đối sánh
+             * @example 208
+             */
+            question_id?: number;
+        };
+        /** @description Kết quả đối sánh giữa câu hỏi đang được dò trùng và một câu hỏi khác */
         DuplicateWarning: {
             /**
-             * @description Trích đoạn nội dung bị trùng lặp
-             * @example Thuật toán Round Robin phân chia thời gian CPU như thế nào...
+             * Format: int32
+             * @description Số bit khác nhau giữa hai mã băm cảm nhận của ảnh trong kết quả P_HASH
+             * @example 3
              */
-            matched_snipet?: string;
+            hamming_distance?: number;
             /**
-             * @description URL hình ảnh bị trùng lặp (nếu phát hiện trùng qua ảnh)
-             * @example https://sqb.s3.ap-southeast-1.amazonaws.com/questions/duplicate.png
+             * @description Loại kết quả đối sánh, gồm trùng hoàn toàn, trùng nội dung nhưng khác đáp án đúng hoặc tương tự
+             * @example SIMILAR
+             * @enum {string}
+             */
+            kind?: "EXACT" | "ANSWER_CONFLICT" | "SIMILAR";
+            /**
+             * @description Đoạn đầu nội dung đã chuẩn hóa của câu hỏi đối sánh, tối đa 240 ký tự
+             * @example Thuật toán định thời CPU nào có thể gây đói tiến trình?
+             */
+            matched_snippet?: string;
+            /**
+             * @description URL ảnh của câu hỏi đối sánh trong kết quả P_HASH
+             * @example https://media.sqb.edu.vn/questions/scheduling-diagram.png
              */
             media_url?: string;
             /**
+             * Format: int64
+             * @description ID câu hỏi đang được dò trùng
+             * @example 105
+             */
+            question_id?: number;
+            /**
              * Format: int32
-             * @description Thứ tự của câu hỏi trong phiên nộp
-             * @example 0
+             * @description Vị trí câu hỏi trong phiên nếu có dữ liệu vị trí. Dùng question_id để xác định câu hỏi.
+             * @example 3
              */
             question_index?: number;
             /**
+             * @description Phạm vi của câu đối sánh, trong cùng phiên hoặc trong ngân hàng câu hỏi
+             * @example QUESTION_BANK
+             * @enum {string}
+             */
+            scope?: "SAME_SESSION" | "QUESTION_BANK";
+            /**
              * Format: int64
-             * @description ID của câu hỏi tương đồng đã tồn tại trong ngân hàng đề
-             * @example 1024
+             * @description ID câu hỏi được tìm thấy khi đối sánh
+             * @example 208
              */
             similar_question_id?: number;
             /**
              * Format: double
-             * @description Điểm số tương đồng (0.0 - 1.0)
-             * @example 0.92
+             * @description Điểm tương đồng của phép so sánh trigram hoặc embedding văn bản, điểm cao hơn thể hiện mức tương đồng cao hơn
+             * @example 0.93
              */
             similarity_score?: number;
             /**
-             * @description Tầng phát hiện trùng lặp
-             * @example RULE_BASED
+             * @description Phương pháp phát hiện dùng để tạo kết quả đối sánh này
+             * @example TRIGRAM
              * @enum {string}
              */
             tier?: "RULE_BASED" | "TRIGRAM" | "P_HASH" | "TEXT_EMBEDDING" | "IMAGE_EMBEDDING";
@@ -3521,15 +4600,26 @@ export interface components {
         /** @description Yêu cầu giảng viên chỉnh sửa nội dung câu hỏi */
         EditQuestionRequest: {
             /**
-             * @description Tự động duyệt câu hỏi vào ngân hàng đề sau khi sửa (true: duyệt ngay, false: giữ trạng thái chờ)
+             * @description Quyết định sau khi lưu (true: phê duyệt, false: chuyển về chờ). Câu đã duyệt chỉ dùng để tạo đề sau khi chốt phiên.
              * @example true
              */
             auto_approve?: boolean;
+            /**
+             * @description Đặt true để gỡ chủ đề khi bỏ trống topic_id. Bỏ qua cả hai trường để giữ chủ đề hiện tại.
+             * @example true
+             */
+            clear_topic?: boolean;
             /**
              * @description Nội dung câu hỏi được biên tập lại
              * @example Thuật toán định thời CPU nào sau đây có thể gây hiện tượng đói tiến trình?
              */
             content?: string;
+            /**
+             * @description Độ khó do giảng viên chọn. Bỏ qua để giữ giá trị hiện tại.
+             * @example HARD
+             * @enum {string}
+             */
+            difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
             /**
              * @description Lời giải chi tiết sau khi chỉnh sửa
              * @example SJF ưu tiên tiến trình ngắn, tiến trình dài có thể bị đói tài nguyên CPU.
@@ -3537,6 +4627,12 @@ export interface components {
             explanation?: string;
             /** @description Danh sách đáp án đã được chỉnh sửa */
             options?: components["schemas"]["QuestionOption"][];
+            /**
+             * Format: int64
+             * @description ID chủ đề cần gán. Chủ đề phải thuộc môn học của câu hỏi.
+             * @example 37
+             */
+            topic_id?: number;
         };
         /** @description Kết quả chỉnh sửa câu hỏi của giảng viên */
         EditQuestionResponse: {
@@ -3651,6 +4747,53 @@ export interface components {
              */
             name?: string;
         };
+        /** @description URL GET có chữ ký 120 giây xem bằng chứng riêng tư; không dùng làm URL lưu bền vững */
+        Evidence: {
+            /**
+             * @description URL GET riêng tư có chữ ký, hết hạn sau 120 giây; gọi lại API evidence để lấy URL mới
+             * @example https://r2.example.com/report-evidence/image?signature=example
+             */
+            url?: string;
+        };
+        /** @description Số lượng câu hỏi trong ngân hàng có thể dùng để tạo đề của một môn */
+        ExamBankSummary: {
+            statistic?: components["schemas"]["Statistic"];
+            /**
+             * Format: int64
+             * @description ID môn học
+             * @example 12
+             */
+            subject_id?: number;
+            /** @description Số câu của từng chủ đề đang hoạt động và nhóm câu chưa được phân loại chủ đề */
+            topics?: components["schemas"]["ExamBankTopicStock"][];
+            /**
+             * Format: int32
+             * @description Tổng số câu đã duyệt trong phiên đã chốt
+             * @example 72
+             */
+            total_questions?: number;
+        };
+        /** @description Số lượng câu hỏi trong ngân hàng của một chủ đề */
+        ExamBankTopicStock: {
+            statistic?: components["schemas"]["Statistic"];
+            /**
+             * Format: int64
+             * @description ID chủ đề, để trống cho nhóm câu chưa được phân loại chủ đề
+             * @example 15
+             */
+            topic_id?: number;
+            /**
+             * @description Tên chủ đề
+             * @example Giao thức HTTP
+             */
+            topic_name?: string;
+            /**
+             * Format: int32
+             * @description Tổng số câu của chủ đề
+             * @example 24
+             */
+            total_questions?: number;
+        };
         /** @description Thông tin chi tiết đề thi */
         ExamDetailResponse: {
             /**
@@ -3659,6 +4802,7 @@ export interface components {
              * @example 2026-10-06T09:00:00Z
              */
             created_at?: string;
+            difficulty_matrix?: components["schemas"]["ExamDifficultyMatrix"];
             /**
              * Format: int64
              * @description ID đề thi
@@ -3684,6 +4828,12 @@ export interface components {
              * @example Đề thi Giữa kỳ Hệ điều hành - Kỳ 2024.1
              */
             title?: string;
+            topic_matrix?: components["schemas"]["ExamTopicMatrix"];
+        };
+        /** @description Bản chụp ma trận độ khó khi tạo đề */
+        ExamDifficultyMatrix: {
+            actual?: components["schemas"]["Statistic"];
+            requested?: components["schemas"]["DifficultyDistribution"];
         };
         /** @description Thông tin tóm tắt đề thi */
         ExamItem: {
@@ -3693,7 +4843,10 @@ export interface components {
              * @example 2026-10-06T09:00:00Z
              */
             created_at?: string;
-            /** @description URL tải file PDF đề thi (nếu có) */
+            /**
+             * @description URL tải file PDF đề thi (nếu có)
+             * @example https://r2.example.com/export.pdf?signature=example
+             */
             download_url?: string;
             /**
              * Format: int64
@@ -3737,7 +4890,12 @@ export interface components {
              * @enum {string}
              */
             difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
-            /** @description Danh sách URL hình ảnh minh họa cho câu hỏi */
+            /**
+             * @description Danh sách URL hình ảnh minh họa cho câu hỏi
+             * @example [
+             *       "https://media.example.com/question.png"
+             *     ]
+             */
             image_urls?: string[];
             /** @description Danh sách các lựa chọn đáp án */
             options?: components["schemas"]["OptionDto"][];
@@ -3759,6 +4917,44 @@ export interface components {
              */
             topic?: string;
         };
+        /** @description Bản chụp ma trận chủ đề khi tạo đề */
+        ExamTopicMatrix: {
+            /** @description Tỷ lệ yêu cầu và số câu thực tế của từng chủ đề */
+            rows?: components["schemas"]["ExamTopicMatrixRow"][];
+        };
+        /** @description Hàng chủ đề trong ma trận đề thi */
+        ExamTopicMatrixRow: {
+            actual_by_difficulty?: components["schemas"]["Statistic"];
+            /**
+             * Format: int32
+             * @description Tổng số câu thực tế trong đề của chủ đề
+             * @example 10
+             */
+            actual_count?: number;
+            /**
+             * Format: int32
+             * @description Số câu yêu cầu sau khi làm tròn, nếu áp dụng ma trận chủ đề
+             * @example 10
+             */
+            requested_count?: number;
+            /**
+             * Format: double
+             * @description Tỷ lệ yêu cầu nếu có
+             * @example 0.5
+             */
+            requested_weight?: number;
+            /**
+             * Format: int64
+             * @description ID chủ đề nếu câu có chủ đề
+             * @example 15
+             */
+            topic_id?: number;
+            /**
+             * @description Tên chủ đề tại thời điểm tạo đề
+             * @example Giao thức HTTP
+             */
+            topic_name?: string;
+        };
         /** @description Kết quả import lớp học phần và ghi danh sinh viên từ file Excel */
         ExcelImportClassResult: {
             /**
@@ -3778,6 +4974,8 @@ export interface components {
              * @example 100
              */
             course_class_id?: number;
+            /** @description Thông tin đăng nhập tạm bàn giao một lần cho các tài khoản mới tạo từ file Excel */
+            credentials?: components["schemas"]["IssuedAccountCredential"][];
             /**
              * Format: int32
              * @description Số lượng sinh viên đã tồn tại tài khoản từ trước
@@ -3844,122 +5042,344 @@ export interface components {
              */
             questions_count?: number;
         };
+        /** @description Tài khoản không được thêm vào nhóm và lý do thất bại tương ứng */
         FailedMemberDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
+            /**
+             * @description Lý do thao tác hoặc lý do thất bại của mục tương ứng
+             * @example Nội dung không phù hợp quy định cộng đồng
+             */
             reason?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trang các tài khoản đang theo dõi người dùng hiện tại */
         FollowerListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["FollowerUserDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số tài khoản đang theo dõi người dùng hiện tại
+             * @example 3
+             */
             total_followers?: number;
         };
+        /** @description Một người theo dõi kèm quan hệ hai chiều với người đang đăng nhập */
         FollowerUserDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description Mã sinh viên hoặc giảng viên theo hồ sơ
+             * @example SV20260001
+             */
             code?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tài khoản này bắt đầu theo dõi người gọi
+             * @example 2026-11-19T07:00:00Z
+             */
             followed_me_at?: string;
             following_back?: boolean;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
             friend?: boolean;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** @enum {string} */
+            /**
+             * @description Vai trò tài khoản quyết định quyền truy cập nghiệp vụ
+             * @enum {string}
+             */
             role?: "ADMIN" | "LECTURER" | "STUDENT";
+            /**
+             * @description Tên trường/khoa theo hồ sơ tài khoản
+             * @example Trường Công nghệ thông tin và Truyền thông
+             */
             school_faculty?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trang các tài khoản được người dùng hiện tại theo dõi */
         FollowingListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["FollowingUserDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số tài khoản người dùng hiện tại đang theo dõi
+             * @example 3
+             */
             total_following?: number;
         };
+        /** @description Một tài khoản đang được theo dõi kèm quan hệ với người đang đăng nhập */
         FollowingUserDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description Mã sinh viên hoặc giảng viên theo hồ sơ
+             * @example SV20260001
+             */
             code?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm bắt đầu theo dõi tài khoản
+             * @example 2026-11-19T07:00:00Z
+             */
             followed_at?: string;
             following_me?: boolean;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
             friend?: boolean;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** @enum {string} */
+            /**
+             * @description Vai trò tài khoản quyết định quyền truy cập nghiệp vụ
+             * @enum {string}
+             */
             role?: "ADMIN" | "LECTURER" | "STUDENT";
+            /**
+             * @description Tên trường/khoa theo hồ sơ tài khoản
+             * @example Trường Công nghệ thông tin và Truyền thông
+             */
             school_faculty?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trạng thái và số người theo dõi sau thao tác theo dõi */
         FollowResponseDto: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm bắt đầu theo dõi tài khoản
+             * @example 2026-11-19T07:00:00Z
+             */
             followed_at?: string;
             following?: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng người theo dõi của tài khoản đích sau thao tác
+             * @example 3
+             */
             new_followers_count?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản được thao tác theo dõi/bỏ theo dõi
+             * @example 42
+             */
             target_user_id?: number;
         };
+        /** @description Thông tin một người bạn đã được chấp nhận kết nối */
         FriendDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm hai tài khoản trở thành bạn bè
+             * @example 2026-11-19T07:00:00Z
+             */
             friends_since?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số người bạn chung giữa người gọi và tài khoản này
+             * @example 3
+             */
             mutual_friends_count?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trang danh sách bạn bè được phân trang theo thời gian và ID */
         FriendListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["FriendDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số bạn bè đã được chấp nhận
+             * @example 3
+             */
             total_friends?: number;
         };
+        /** @description Lời mời kết bạn nhận được từ một tài khoản khác */
         FriendRequestReceivedDto: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số người bạn chung giữa người gọi và tài khoản này
+             * @example 3
+             */
             mutual_friends_count?: number;
             requester?: components["schemas"]["AuthorDto"];
-            /** @enum {string} */
+            /**
+             * @description Trạng thái nghiệp vụ hiện tại theo enum của schema
+             * @enum {string}
+             */
             status?: "NONE" | "PENDING" | "ACCEPTED" | "DECLINED";
         };
+        /** @description Trang lời mời kết bạn đến đang chờ xử lý */
         FriendRequestReceivedListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["FriendRequestReceivedDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số lời mời đến đang chờ xử lý
+             * @example 3
+             */
             total_pending?: number;
         };
+        /** @description Lời mời kết bạn do người dùng hiện tại đã gửi */
         FriendRequestSentDto: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số người bạn chung giữa người gọi và tài khoản này
+             * @example 3
+             */
             mutual_friends_count?: number;
             receiver?: components["schemas"]["AuthorDto"];
-            /** @enum {string} */
+            /**
+             * @description Trạng thái nghiệp vụ hiện tại theo enum của schema
+             * @enum {string}
+             */
             status?: "NONE" | "PENDING" | "ACCEPTED" | "DECLINED";
         };
+        /** @description Trang các lời mời kết bạn đã gửi */
         FriendRequestSentListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["FriendRequestSentDto"][];
+            /**
+             * @description Cursor thời gian và ID cho trang tiếp theo; gửi nguyên chuỗi, null khi hết trang
+             * @example 2026-11-19T00:00:00Z|42
+             */
+            next_cursor?: string;
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số lời mời kết bạn đã gửi trong phạm vi danh sách
+             * @example 3
+             */
             total_sent?: number;
         };
+        /** @description Quan hệ kết bạn, hai đầu gửi/nhận và các mốc thời gian */
         FriendshipResponseDto: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm lời mời kết bạn được chấp nhận, null nếu chưa chấp nhận
+             * @example 2026-11-19T07:00:00Z
+             */
             accepted_at?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID người nhận lời mời kết bạn
+             * @example 42
+             */
             addressee_id?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID người gửi lời mời kết bạn
+             * @example 42
+             */
             requester_id?: number;
-            /** @enum {string} */
+            /**
+             * @description Trạng thái nghiệp vụ hiện tại theo enum của schema
+             * @enum {string}
+             */
             status?: "NONE" | "PENDING" | "ACCEPTED" | "DECLINED";
         };
         /** @description Yêu cầu dự đoán Game 1: Số lượng người tham gia nộp câu hỏi ngày mai của lớp học phần */
@@ -4055,9 +5475,17 @@ export interface components {
              * @example Thuật toán định thời nào sau đây có thể dẫn đến hiện tượng đói CPU?
              */
             content?: string;
-            /** @description Lời giải chi tiết câu hỏi */
+            /**
+             * @description Lời giải chi tiết câu hỏi
+             * @example Lựa chọn A đáp ứng đúng điều kiện của câu hỏi.
+             */
             explanation?: string;
-            /** @description Danh sách URL ảnh đính kèm (nếu có) */
+            /**
+             * @description Danh sách URL ảnh đính kèm (nếu có)
+             * @example [
+             *       "https://media.example.com/question.png"
+             *     ]
+             */
             image_urls?: string[];
             /** @description Danh sách các lựa chọn đáp án */
             options?: components["schemas"]["QuestionOption"][];
@@ -4087,11 +5515,11 @@ export interface components {
         };
         /** @description Thông tin chi tiết một lượt dự đoán minigame */
         GamePredictionResponse: {
-            /** @description Dữ liệu kết quả thực tế sau khi tổng kết */
+            /** @description Dữ liệu kết quả thực tế. Game 3 trả outcome (WON, LOST hoặc INSUFFICIENT_RATINGS), matchedQuestions, nonMatchingQuestions và questionEvaluations tại thời điểm resolved_at (questionId, questionCode, displayOrder, declaredConfidence, averageRating, ratingCount, verdict). Lượt chốt trước khi bổ sung chi tiết chỉ có kết quả và số câu tổng hợp. */
             actual_data?: Record<string, never>;
             /**
              * Format: date-time
-             * @description Thời điểm đặt dự đoán
+             * @description Thời điểm đặt dự đoán. Với Game 3, đây là thời điểm chốt phiên đề xuất.
              * @example 2026-10-06T15:00:00Z
              */
             created_at?: string;
@@ -4102,7 +5530,7 @@ export interface components {
              */
             game_type?: "GAME_1_PARTICIPANTS" | "GAME_2_APPROVED_QUESTIONS" | "GAME_3_AUTHOR_CONFIDENCE" | "GAME_4_SUBJECT_BANK_SIZE" | "GAME_5_REPORT_ERROR" | "GAME_6_LLM_IDENTIFICATION";
             /**
-             * @description Dự đoán chính xác hay không
+             * @description Dự đoán chính xác hay không. Với Game 3, đọc outcome để phân biệt thua và chưa đủ đánh giá.
              * @example false
              */
             is_correct?: boolean;
@@ -4121,11 +5549,17 @@ export interface components {
              */
             resolved_at?: string;
             /**
-             * @description Trạng thái lượt dự đoán
+             * @description Trạng thái lượt dự đoán. Game 3 chuyển sang RESOLVED khi đã ghi kết quả.
              * @example PENDING
              * @enum {string}
              */
             status?: "PENDING" | "RESOLVED";
+            /**
+             * Format: date-time
+             * @description Ngày mục tiêu của Game 1 (bắt đầu ngày theo giờ Việt Nam) hoặc thời điểm đến hạn xét của Game 3.
+             * @example 2026-10-06T17:00:00Z
+             */
+            target_date?: string;
             /**
              * Format: int64
              * @description ID đối tượng dự đoán
@@ -4178,470 +5612,1578 @@ export interface components {
              */
             title?: string;
             /**
-             * @description Trọng số các chủ đề/chương (tùy chọn)
+             * @description Trọng số theo ID chủ đề đang hoạt động cùng môn. Dùng khóa untagged cho câu chưa được phân loại chủ đề. Tổng bằng 1.0 nếu có.
              * @example {
-             *       "Chương 1 - Tổng quan": 0.2,
-             *       "Chương 2 - Quản lý tiến trình": 0.5,
-             *       "Chương 3 - Định thời CPU": 0.3
+             *       "12": 0.2,
+             *       "13": 0.5,
+             *       "untagged": 0.3
              *     }
              */
             topic_weights?: {
                 [key: string]: number;
             };
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseAccountDeletionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["AccountDeletionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAddGroupMembersResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AddGroupMembersResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAiApplyResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AiApplyResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponseAiChatResponse: {
-            code?: string;
-            data?: components["schemas"]["AiChatResponse"];
-            message?: string;
-        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAiRefineResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AiRefineResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAnswerQuestionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AnswerQuestionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseApproveQuestionsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ApproveQuestionsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAssignStudentsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AssignStudentsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseAuthResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["AuthResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseBadgeResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["BadgeResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseBlockedListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["BlockedListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseBlockResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["BlockResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseBulkImportResult: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["BulkImportResult"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCheckInResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CheckInResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCheckInStatusResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CheckInStatusResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCommentResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CommentResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseConversationDetailDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ConversationDetailDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseConversationListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ConversationListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCosmeticShopResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CosmeticShopResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCourseClassResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CourseClassResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCursorResponseActivityFeedItemDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CursorResponseActivityFeedItemDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponseCursorResponseAiChatHistoryResponse: {
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseCursorResponseBadgeAccountResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
-            data?: components["schemas"]["CursorResponseAiChatHistoryResponse"];
+            data?: components["schemas"]["CursorResponseBadgeAccountResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponseCursorResponseAiChatSessionSummaryResponse: {
-            code?: string;
-            data?: components["schemas"]["CursorResponseAiChatSessionSummaryResponse"];
-            message?: string;
-        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCursorResponseCommentResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CursorResponseCommentResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseCursorResponseGroupCandidateDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["CursorResponseGroupCandidateDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseCursorResponseGroupInvitationDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["CursorResponseGroupInvitationDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCursorResponsePostResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CursorResponsePostResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseCursorResponseSummary: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["CursorResponseSummary"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseCursorResponseVideoPostItemDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["CursorResponseVideoPostItemDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseDeleteMessageResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["DeleteMessageResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseDeletePostResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["DeletePostResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseDeleteSavedSearchResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["DeleteSavedSearchResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseDetail: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["Detail"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseDeviceListResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["DeviceListResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseEditQuestionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["EditQuestionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseEquipCosmeticResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["EquipCosmeticResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseEvidence: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["Evidence"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseExamBankSummary: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["ExamBankSummary"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseExamDetailResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ExamDetailResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseExamListResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ExamListResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseExcelImportClassResult: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ExcelImportClassResult"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseExportResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ExportResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFollowerListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FollowerListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFollowingListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FollowingListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFollowResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FollowResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFriendListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FriendListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFriendRequestReceivedListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FriendRequestReceivedListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFriendRequestSentListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FriendRequestSentListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseFriendshipResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["FriendshipResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseGame6ActiveSessionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["Game6ActiveSessionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseGamePredictionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["GamePredictionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseGlobalSearchResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["GlobalSearchResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseHiddenChatUnlockDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["HiddenChatUnlockDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseIssuedAccountCredential: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["IssuedAccountCredential"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseLeaderboardResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["LeaderboardResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseLeaveGroupResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["LeaveGroupResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListBadgeResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["BadgeResponseDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListChatPresenceDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["ChatPresenceDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListClassStudentResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["ClassStudentResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListConversationMemberDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["ConversationMemberDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListCourseClassOptionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["CourseClassOptionResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListCourseClassResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["CourseClassResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListDuplicateMatchResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["DuplicateMatchResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListLecturerSummaryResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["LecturerSummaryResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListManagedTopicResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["ManagedTopicResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListMyCourseClassPredictionDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["MyCourseClassPredictionDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListSemesterResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["SemesterResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListSubjectResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: components["schemas"]["SubjectResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponseListUserBadgeResponseDto: {
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListTopicResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
-            data?: components["schemas"]["UserBadgeResponseDto"][];
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["TopicResponse"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListUserBadgeResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["UserBadgeResponseDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseLong: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /**
+             * Format: int64
+             * @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu
+             */
+            data?: number;
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseManagedTopicResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["ManagedTopicResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseMapStringString: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: {
+                [key: string]: string;
+            };
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseMediaItem: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["MediaItem"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMediaUploadResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MediaUploadResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMediaVerifyResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MediaVerifyResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMessageListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MessageListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMyInventoryResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MyInventoryResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMyPredictionsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MyPredictionsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseMySubmissionDetailResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["MySubmissionDetailResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseNewFeedCountResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["NewFeedCountResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseNotificationListResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["NotificationListResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponsePendingSessionsResponse: {
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponsePartUrl: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
-            data?: components["schemas"]["PendingSessionsResponse"];
+            data?: components["schemas"]["PartUrl"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponsePostResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["PostResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponsePracticeCatalogResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["PracticeCatalogResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponsePresignMediaResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["PresignMediaResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseProfileResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ProfileResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseProposeSessionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ProposeSessionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponsePushSettingsResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["PushSettingsResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseQuestionRatingsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["QuestionRatingsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseQuestionStatisticsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["QuestionStatisticsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseRateQuestionResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["RateQuestionResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseReactResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ReactResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseReadNotificationResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ReadNotificationResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseRefreshTokenResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["RefreshTokenResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseRelationshipStatsResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["RelationshipStatsResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseReportResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ReportResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseReviewableSessionsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["ReviewableSessionsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSavedAndTrendingSearchesResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SavedAndTrendingSearchesResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSemesterResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SemesterResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSessionDetailReviewResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SessionDetailReviewResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSessionQuestionsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SessionQuestionsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseShopItemDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["ShopItemDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
-        GlobalResponseString: {
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseStatus: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
-            data?: string;
+            data?: components["schemas"]["Status"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseString: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: string;
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSubjectResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SubjectResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseSubmissionsResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["SubmissionsResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseUnblockResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["UnblockResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseUnequipCosmeticResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["UnequipCosmeticResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseUnfollowResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["UnfollowResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseUpdatePostResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
             data?: components["schemas"]["UpdatePostResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseVoid: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
             code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
             data?: Record<string, never>;
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
             message?: string;
         };
         /** @description Kết quả tìm kiếm toàn cục đa thực thể */
@@ -4656,6 +7198,79 @@ export interface components {
              */
             total_hits?: number;
         };
+        /** @description Ứng viên thêm/mời nhóm từ quan hệ bạn bè hoặc theo dõi */
+        GroupCandidateDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
+            avatar_url?: string;
+            /**
+             * @description Tài khoản này đang theo dõi người gọi
+             * @example true
+             */
+            follower?: boolean;
+            /**
+             * @description Người gọi đang theo dõi tài khoản này
+             * @example true
+             */
+            following?: boolean;
+            /**
+             * @description Tài khoản này là bạn bè của người gọi
+             * @example true
+             */
+            friend?: boolean;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
+            full_name?: string;
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
+            user_id?: number;
+        };
+        /** @description Lời mời tham gia nhóm còn hiệu lực của người dùng hiện tại */
+        GroupInvitationDto: {
+            /**
+             * Format: date-time
+             * @description Thời điểm quyền/lời mời hết hiệu lực, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
+            expires_at?: string;
+            /**
+             * @description URL ảnh đại diện nhóm, có thể null nếu nhóm chưa có ảnh
+             * @example https://media.example.com/group.png
+             */
+            group_avatar_url?: string;
+            /**
+             * @description Tên nhóm trò chuyện
+             * @example Nhóm ôn tập Cơ sở dữ liệu
+             */
+            group_name?: string;
+            /**
+             * Format: int64
+             * @description ID lời mời tham gia nhóm; dùng để chấp nhận hoặc từ chối
+             * @example 42
+             */
+            invitation_id?: number;
+            /**
+             * @description Tên người đã gửi lời mời nhóm
+             * @example Nguyễn Minh Anh
+             */
+            inviter_name?: string;
+        };
+        /** @description Kết quả mở kho chat ẩn của phiên JWT hiện tại */
+        HiddenChatUnlockDto: {
+            /**
+             * Format: date-time
+             * @description Thời điểm quyền mở kho ẩn hết hạn
+             * @example 2026-11-19T07:00:00Z
+             */
+            expires_at?: string;
+        };
         /** @description Các trường chỉ tiết lộ sau khi trả lời */
         HiddenFieldsDto: {
             /**
@@ -4668,6 +7283,18 @@ export interface components {
              * @example SJF ưu tiên tiến trình ngắn, tiến trình dài có thể bị đói tài nguyên CPU.
              */
             explanation?: string;
+            /**
+             * @description Câu hỏi đã thay đổi kể từ lần trả lời đang hiển thị
+             * @example false
+             */
+            question_updated_since_answer?: boolean;
+            /** @description Các lựa chọn người dùng đã nộp, gồm nội dung tại thời điểm trả lời */
+            selected_options?: components["schemas"]["SubmittedOptionDto"][];
+            /**
+             * @description Lần trả lời đã nộp đúng hay sai; có thể null nếu chưa có kết quả
+             * @example true
+             */
+            was_correct?: boolean;
         };
         /** @description Thông tin chi tiết một vật phẩm trong túi đồ của người dùng */
         InventoryItemDto: {
@@ -4685,6 +7312,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời hạn sở hữu hoặc thời hạn sự kiện (null nếu vĩnh viễn)
+             * @example 2026-12-31T23:59:59Z
              */
             available_until?: string;
             /**
@@ -4722,14 +7350,64 @@ export interface components {
              */
             unlocked_at?: string;
         };
+        /** @description Mật khẩu tạm bàn giao một lần cho ADMIN sau khi tạo/reset thành công; không lưu dạng rõ */
+        IssuedAccountCredential: {
+            /**
+             * @description Email đăng nhập của tài khoản
+             * @example an.nv20211234@sis.hust.edu.vn
+             */
+            email?: string;
+            /**
+             * @description Họ và tên người nhận tài khoản
+             * @example Nguyễn Văn An
+             */
+            full_name?: string;
+            /**
+             * @description Mã số sinh viên hoặc giảng viên
+             * @example 20211234
+             */
+            student_lecturer_code?: string;
+            /**
+             * @description Mật khẩu tạm chỉ bàn giao một lần cho ADMIN sau khi cấp thành công
+             * @example Q7!vR2@kT9#pL4&x
+             */
+            temporary_password?: string;
+            /**
+             * Format: int64
+             * @description ID tài khoản được cấp mật khẩu tạm
+             * @example 7
+             */
+            user_id?: number;
+        };
+        /** @description Tin nhắn gần nhất được phép hiển thị trong bản tóm tắt hội thoại */
         LastMessageDto: {
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
             content?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tin nhắn
+             * @example 42
+             */
             message_id?: number;
-            /** @enum {string} */
-            message_type?: "TEXT" | "IMAGE" | "VIDEO" | "GIF";
+            /**
+             * @description Loại nội dung tin nhắn: TEXT, IMAGE, VIDEO hoặc GIF
+             * @enum {string}
+             */
+            message_type?: "TEXT" | "IMAGE" | "VIDEO" | "GIF" | "SYSTEM";
+            /**
+             * @description Tin nhắn đã bị thu hồi với mọi người hay chưa
+             * @example false
+             */
+            revoked?: boolean;
         };
         /** @description Mục xếp hạng trên Bảng vinh danh */
         LeaderboardEntryDto: {
@@ -4777,17 +7455,33 @@ export interface components {
              */
             user_id?: number;
         };
+        /** @description Huy hiệu thứ hạng toàn trường theo học kỳ; ghép với trigger_event LEADERBOARD_RANK */
         LeaderboardRankCriteria: {
-            type: "LeaderboardRankCriteria";
-        } & (Omit<components["schemas"]["BadgeCriteria"], "type"> & {
             /**
              * @description Phạm vi bảng xếp hạng
+             * @example SEMESTER
              * @enum {string}
              */
             period?: "SUBJECT" | "SEMESTER";
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Top cần đạt trong 1..10
+             * @example 3
+             */
             target_rank?: number;
-        });
+            /**
+             * @description Loại tiêu chí cố định
+             * @example LEADERBOARD_RANK
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "LEADERBOARD_RANK";
+        };
         /** @description Phản hồi Bảng xếp hạng vinh danh sinh viên */
         LeaderboardResponse: {
             /** @description Danh sách người dùng trên bảng xếp hạng */
@@ -4882,11 +7576,36 @@ export interface components {
              */
             password: string;
             /**
-             * @description Nền tảng thiết bị đang đăng nhập
+             * @description Metadata thiết bị: WEB cho cookie; ANDROID/IOS/DESKTOP cho /auth/native/login. /auth/login còn nhận non-WEB qua nhánh JSON tạm thời khi AUTH_LEGACY_JSON_ENABLED=true. Không xác thực danh tính ứng dụng.
              * @example WEB
              * @enum {string}
              */
             platform: "IOS" | "ANDROID" | "DESKTOP" | "WEB";
+        };
+        /** @description Chủ đề kèm phiên bản để quản trị viên và giảng viên quản lý */
+        ManagedTopicResponse: {
+            /**
+             * @description Chủ đề đang được sử dụng
+             * @example true
+             */
+            active?: boolean;
+            /**
+             * Format: int64
+             * @description ID của chủ đề
+             * @example 37
+             */
+            id?: number;
+            /**
+             * @description Tên hiển thị của chủ đề
+             * @example Định thời CPU
+             */
+            name?: string;
+            /**
+             * Format: int64
+             * @description Phiên bản hiện tại, cần gửi lại khi cập nhật chủ đề
+             * @example 2
+             */
+            version?: number;
         };
         /** @description Yêu cầu cấp phát huy hiệu thủ công cho người dùng (Dành cho Quản trị viên) */
         ManualGrantBadgeRequestDto: {
@@ -4905,70 +7624,235 @@ export interface components {
              */
             user_ids: number[];
         };
+        /** @description Huy hiệu trao thủ công bởi ADMIN, ghép với trigger_event MANUAL_GRANT */
         ManualGrantCriteria: {
-            type: "ManualGrantCriteria";
-        } & (Omit<components["schemas"]["BadgeCriteria"], "type"> & {
+            /**
+             * @description Ghi chú tùy chọn cho tiêu chí trao thủ công
+             * @example Trao cho đóng góp nổi bật trong học kỳ
+             */
             description?: string;
-        });
-        /** @description Danh sách tệp tin đính kèm mới (thay thế danh sách cũ) */
+            /**
+             * @description Loại tiêu chí cố định
+             * @example MANUAL_GRANT
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "MANUAL_GRANT";
+        };
+        /** @description Metadata tệp đính kèm; key là object key, url để hiển thị, các kích thước có thể null khi không áp dụng */
         MediaItem: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Metadata thời lượng tùy chọn; không dùng trường này để xác minh dung lượng multipart
+             * @example 300
+             */
             duration?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Chiều cao ảnh/video theo pixel, null khi không áp dụng
+             * @example 720
+             */
             height?: number;
+            /**
+             * @description Object key trong bucket; dùng key do API upload trả về để tham chiếu media
+             * @example lecture-videos/550e8400-e29b-41d4-a716-446655440000/video.mp4
+             */
             key?: string;
+            /**
+             * @description Tên tệp gốc, có thể null
+             * @example bai-giang-01.mp4
+             */
             name?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Dung lượng media theo byte
+             * @example 1048576
+             */
             size?: number;
+            /**
+             * @description URL ảnh xem trước video/ảnh, có thể null khi không có
+             * @example https://media.example.com/thumbnail.jpg
+             */
             thumbnail_url?: string;
-            /** @enum {string} */
+            /**
+             * @description Loại media: IMAGE, VIDEO hoặc DOCUMENT
+             * @enum {string}
+             */
             type?: "IMAGE" | "VIDEO" | "DOCUMENT";
+            /**
+             * @description URL tài nguyên hoặc đích điều hướng theo schema
+             * @example https://media.example.com/document.pdf
+             */
             url?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Chiều rộng ảnh/video theo pixel, null khi không áp dụng
+             * @example 1280
+             */
             width?: number;
         };
+        /** @description Kết quả tải tệp qua backend, gồm object key và metadata đã nhận diện */
         MediaUploadResponse: {
+            /**
+             * @description MIME type thực tế của tệp đã tải lên
+             * @example image/png
+             */
             content_type?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Dung lượng tệp đã tải lên tính bằng byte
+             * @example 1048576
+             */
             file_size?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Chiều cao ảnh/video theo pixel, null khi không áp dụng
+             * @example 720
+             */
             height?: number;
-            /** @enum {string} */
+            /**
+             * @description Loại media được nhận diện, theo enum API
+             * @enum {string}
+             */
             media_type?: "IMAGE" | "VIDEO" | "DOCUMENT";
+            /**
+             * @description Object key trong bucket để tham chiếu tệp, không phải đường dẫn filesystem
+             * @example documents/550e8400-e29b-41d4-a716-446655440000.pdf
+             */
             object_key?: string;
+            /**
+             * @description URL tài nguyên hoặc đích điều hướng theo schema
+             * @example https://media.example.com/document.pdf
+             */
             url?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Chiều rộng ảnh/video theo pixel, null khi không áp dụng
+             * @example 1280
+             */
             width?: number;
         };
+        /** @description Danh sách URL media cần kiểm tra tồn tại */
         MediaVerifyRequest: {
+            /**
+             * @description Các URL media cần kiểm tra tồn tại trong kho lưu trữ
+             * @example [
+             *       "https://media.example.com/image.png"
+             *     ]
+             */
             urls: string[];
         };
+        /** @description Các URL trong yêu cầu không tìm thấy trong kho lưu trữ */
         MediaVerifyResponse: {
+            /**
+             * @description Các URL được yêu cầu nhưng không tìm thấy
+             * @example [
+             *       "https://media.example.com/missing.png"
+             *     ]
+             */
             missing_urls?: string[];
         };
+        /** @description Tin nhắn hoặc dòng hệ thống trong lịch sử hội thoại */
         MessageDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
             content?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
             edited?: boolean;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
+            /**
+             * @description Các tệp đính kèm; kiểu phần tử theo schema của endpoint
+             * @example [
+             *       "https://media.example.com/image.png"
+             *     ]
+             */
             media_urls?: string[];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tin nhắn
+             * @example 42
+             */
             message_id?: number;
-            /** @enum {string} */
-            message_type?: "TEXT" | "IMAGE" | "VIDEO" | "GIF";
+            /**
+             * @description Loại nội dung tin nhắn: TEXT, IMAGE, VIDEO, GIF hoặc SYSTEM
+             * @enum {string}
+             */
+            message_type?: "TEXT" | "IMAGE" | "VIDEO" | "GIF" | "SYSTEM";
             reply_to_message?: components["schemas"]["ReplyMessagePreviewDto"];
+            /**
+             * @description Tin nhắn đã bị thu hồi với mọi người hay chưa
+             * @example false
+             */
             revoked?: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản gửi tin nhắn, null với dòng hệ thống
+             * @example 42
+             */
             sender_id?: number;
+            /**
+             * @description Tên hiển thị người gửi tin nhắn, null với dòng hệ thống
+             * @example Nguyễn Minh Anh
+             */
             sender_name?: string;
         };
+        /** @description Trang lịch sử tin nhắn mà thành viên hiện tại được phép xem */
         MessageListResponseDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID cuộc hội thoại mà người gọi là thành viên hoặc được phép truy cập
+             * @example 42
+             */
             conversation_id?: number;
-            /** @enum {string} */
+            /**
+             * @description Loại cuộc hội thoại theo enum API
+             * @enum {string}
+             */
             conversation_type?: "DIRECT" | "GROUP";
+            /**
+             * @description URL ảnh đại diện nhóm, có thể null nếu nhóm chưa có ảnh
+             * @example https://media.example.com/group.png
+             */
+            group_avatar_url?: string;
+            /**
+             * @description Tên nhóm trò chuyện
+             * @example Nhóm ôn tập Cơ sở dữ liệu
+             */
+            group_name?: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm ẩn hoặc mốc lịch sử bị ẩn theo ngữ cảnh hội thoại; có thể null
+             * @example 2026-11-19T07:00:00Z
+             */
+            hidden_at?: string;
+            /**
+             * Format: int64
+             * @description ID tin nhắn đã đọc gần nhất của người gọi
+             * @example 120
+             */
+            last_read_message_id?: number;
+            /** @description Tin nhắn và dòng hệ thống trong trang lịch sử hiện tại, dùng chung con trỏ */
             messages?: components["schemas"]["MessageDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
@@ -5026,10 +7910,32 @@ export interface components {
              */
             answered?: boolean;
             /**
+             * Format: double
+             * @description Điểm đánh giá chất lượng của người gọi; có thể null khi chưa đánh giá
+             * @example 4
+             */
+            my_rating?: number;
+            /**
+             * @description Cảm xúc hiện tại của người dùng, nếu đã tương tác
+             * @example LIKE
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
+            /**
              * @description Người dùng đã đánh giá câu hỏi này chưa
              * @example false
              */
             rated?: boolean;
+            /**
+             * @description Nhận xét đi kèm đánh giá chất lượng
+             * @example Câu hỏi rõ ràng, có lời giải dễ hiểu.
+             */
+            rating_comment?: string;
+            /**
+             * @description Người gọi đã báo cáo câu hỏi này hay chưa
+             * @example false
+             */
+            reported?: boolean;
         };
         /** @description Kết quả truy vấn túi đồ và bộ sưu tập vật phẩm của người dùng */
         MyInventoryResponseDto: {
@@ -5102,6 +8008,11 @@ export interface components {
         /** @description Chi tiết phiên đề xuất câu hỏi của người dùng */
         MySubmissionDetailResponse: {
             /**
+             * @description Mã lớp học phần
+             * @example 171146
+             */
+            class_code?: string;
+            /**
              * Format: int32
              * @description Số lượng bình luận
              * @example 4
@@ -5113,8 +8024,15 @@ export interface components {
              */
             content?: string;
             /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 100
+             */
+            course_class_id?: number;
+            /**
              * Format: date-time
              * @description Thời điểm tạo phiên
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /** @description Danh sách câu hỏi trong phiên */
@@ -5128,6 +8046,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm giảng viên hoàn tất duyệt phiên
+             * @example 2026-11-19T07:00:00Z
              */
             reviewed_at?: string;
             /**
@@ -5135,6 +8054,17 @@ export interface components {
              * @example TS. Nguyễn Văn B
              */
             reviewed_by_lecturer?: string;
+            /**
+             * Format: int64
+             * @description ID học kỳ
+             * @example 2
+             */
+            semester_id?: number;
+            /**
+             * @description Tên học kỳ
+             * @example 20261
+             */
+            semester_name?: string;
             /**
              * @description Mã phiên nộp duy nhất
              * @example IT3180_A7B2C1_1728200000000_101
@@ -5146,6 +8076,12 @@ export interface components {
              * @example 101
              */
             session_id?: number;
+            /**
+             * @description Trạng thái thực tế của phiên đề xuất
+             * @example PENDING
+             * @enum {string}
+             */
+            status?: "PENDING" | "REVIEWING" | "RESOLVED";
             /**
              * @description Mã môn học
              * @example IT3180
@@ -5187,7 +8123,16 @@ export interface components {
              * @example Pattern nào sau đây giải quyết bài toán phân tán giao dịch?
              */
             content?: string;
-            /** @description Lời giải thích chi tiết cho đáp án */
+            /**
+             * @description Độ khó hiện tại của câu hỏi
+             * @example MEDIUM
+             * @enum {string}
+             */
+            difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
+            /**
+             * @description Lời giải thích chi tiết cho đáp án
+             * @example Lựa chọn A đáp ứng đúng điều kiện của câu hỏi.
+             */
             explanation?: string;
             /**
              * @description Danh sách URL ảnh đính kèm câu hỏi
@@ -5217,46 +8162,127 @@ export interface components {
              */
             react_count?: number;
             /**
+             * @description Mã lý do từ chối chuẩn hóa
+             * @example DUPLICATE
+             * @enum {string}
+             */
+            rejection_code?: "DUPLICATE" | "INCORRECT_ANSWER" | "AMBIGUOUS_OR_INCOMPLETE" | "OUT_OF_SCOPE" | "LOW_QUALITY" | "OTHER" | "UNSPECIFIED" | "AUTO_REJECTED_ON_COMPLETION";
+            /**
+             * @description Ghi chú từ chối cụ thể của giảng viên
+             * @example Thiếu lời giải hoặc nguồn tham khảo.
+             */
+            rejection_reason?: string;
+            /**
              * @description Nguồn gốc câu hỏi (HOMO_SAPIENS hoặc LLM)
              * @example HOMO_SAPIENS
              * @enum {string}
              */
             source?: "LLM" | "HOMO_SAPIENS";
+            /**
+             * @description Trạng thái kiểm duyệt của câu hỏi
+             * @example REJECTED
+             * @enum {string}
+             */
+            status?: "PENDING" | "APPROVED" | "REJECTED";
+            /**
+             * Format: int64
+             * @description ID chủ đề đã gắn với câu hỏi, nếu có
+             * @example 37
+             */
+            topic_id?: number;
+            /**
+             * @description Tên chủ đề đã gắn với câu hỏi, nếu có
+             * @example Định thời CPU
+             */
+            topic_name?: string;
         };
+        /** @description Số sự kiện mới để frontend quyết định làm mới bảng tin */
         NewFeedCountResponseDto: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số sự kiện mới kể từ mốc client đã cung cấp
+             * @example 3
+             */
             new_count?: number;
         };
+        /** @description Thông báo của người nhận hiện tại; actor/target/metadata có thể không có tùy loại thông báo */
         NotificationDto: {
             actor?: components["schemas"]["UserSummaryDto"];
+            /**
+             * @description Nội dung hiển thị của thông báo
+             * @example Bộ câu hỏi của bạn đã được duyệt.
+             */
             body?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
+            /**
+             * @description URL biểu tượng thông báo khi có
+             * @example https://media.example.com/notification.png
+             */
             icon_url?: string;
             metadata?: components["schemas"]["NotificationMetadata"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID thông báo thuộc người nhận hiện tại
+             * @example 42
+             */
             notification_id?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm đánh dấu đã đọc, null nếu chưa đọc
+             * @example 2026-11-19T07:00:00Z
+             */
             read_at?: string;
             target?: components["schemas"]["NotificationTargetDto"];
+            /**
+             * @description Tiêu đề hiển thị
+             * @example Bộ câu hỏi ôn tập chương 1
+             */
             title?: string;
-            /** @enum {string} */
-            type?: "FRIEND_REQUEST" | "NEW_COMMENT" | "QUESTION_APPROVED" | "EARNED_BADGE" | "QUESTION_ERROR_PENALTY" | "GAME5_SEMESTER_RECAP" | "LEADERBOARD_HONOR";
+            /**
+             * @description Loại đối tượng theo enum của schema
+             * @enum {string}
+             */
+            type?: "FRIEND_REQUEST" | "NEW_COMMENT" | "QUESTION_APPROVED" | "EARNED_BADGE" | "BADGE_REVOKED" | "QUESTION_ERROR_PENALTY" | "GAME5_SEMESTER_RECAP" | "LEADERBOARD_HONOR" | "REPORT_REVIEWED" | "MODERATION_NOTICE";
         };
+        /** @description Trang thông báo và tổng số thông báo chưa đọc */
         NotificationListResponseDto: {
+            /** @description Các mục thuộc trang hiện tại; danh sách rỗng khi không có kết quả */
             items?: components["schemas"]["NotificationDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số mục chưa đọc của người dùng hiện tại theo ngữ cảnh API
+             * @example 3
+             */
             unread_count?: number;
         };
+        /** @description Metadata thông báo; các trường được dùng tùy notification type */
         NotificationMetadata: {
+            /** @description Các câu hỏi được xác nhận kèm thông tin cộng điểm trong thông báo tương ứng */
             confirmed_questions?: components["schemas"]["ConfirmedQuestionDto"][];
         };
+        /** @description Đích điều hướng của thông báo, phân biệt bằng type */
         NotificationTargetDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID đối tượng được tham chiếu; diễn giải cùng target_type/type của API
+             * @example 42
+             */
             target_id?: number;
-            /** @enum {string} */
+            /**
+             * @description Loại đích điều hướng của thông báo
+             * @enum {string}
+             */
             type?: "BADGE" | "SESSION" | "POST" | "QUESTION" | "USER" | "CONVERSATION";
+            /**
+             * @description Đường dẫn điều hướng nội bộ nếu thông báo dùng đích URL
+             * @example /posts/42
+             */
             url?: string;
         };
         /** @description Chi tiết phương án lựa chọn */
@@ -5271,7 +8297,10 @@ export interface components {
              * @example A
              */
             key?: string;
-            /** @description URL hình ảnh đáp án (nếu có) */
+            /**
+             * @description URL hình ảnh đáp án (nếu có)
+             * @example https://media.example.com/image.png
+             */
             media_url?: string;
             /**
              * @description Nội dung phương án
@@ -5279,76 +8308,126 @@ export interface components {
              */
             text?: string;
         };
-        /** @description Thông tin tóm tắt phiên đề xuất chờ duyệt */
-        PendingSessionItemDto: {
+        /** @description URL PUT có chữ ký dành cho đúng một phần của phiên multipart video */
+        PartUrl: {
+            /**
+             * @description URL có chữ ký để PUT binary trực tiếp lên R2; không gửi Bearer SQB tới URL này
+             * @example https://r2.example.com/upload?signature=example
+             */
+            upload_url?: string;
+        };
+        /** @description Thông tin rút gọn người tham gia xử lý báo cáo */
+        Person: {
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
+            full_name?: string;
+            /**
+             * Format: int64
+             * @description ID tài khoản người gửi/người duyệt/quản trị viên
+             * @example 7
+             */
+            id?: number;
+        };
+        /** @description Bài viết đầy đủ cùng media, tác giả và trạng thái tương tác của người đang đăng nhập */
+        PostResponseDto: {
             author?: components["schemas"]["AuthorDto"];
             /**
-             * @description Mô tả nội dung phiên
-             * @example Bộ câu hỏi trắc nghiệm về giải thuật điều phối CPU
+             * @description Người gọi được phép chỉnh sửa ghi chú giảng viên trên bài này
+             * @example true
+             */
+            can_edit_lecturer_note?: boolean;
+            /**
+             * Format: int32
+             * @description Tổng số bình luận hiển thị theo thống kê của đối tượng
+             * @example 3
+             */
+            comment_count?: number;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
              */
             content?: string;
             /**
              * Format: date-time
-             * @description Thời gian tạo phiên đề xuất
-             * @example 2026-10-06T08:30:00Z
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
+            /**
+             * @description Ghi chú nhận xét của giảng viên; có thể null khi chưa có
+             * @example Cần bổ sung dẫn chứng và kiểm tra lại lời giải.
+             */
+            lecturer_note?: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm ghi nhận ghi chú giảng viên
+             * @example 2026-11-19T07:00:00Z
+             */
+            lecturer_note_added_at?: string;
+            /** @description Các tệp đính kèm; kiểu phần tử theo schema của endpoint */
+            media_urls?: components["schemas"]["MediaItem"][];
+            /**
+             * @description Cảm xúc hiện tại của người gọi; null nếu chưa thả cảm xúc
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
+            noted_lecturer?: components["schemas"]["AuthorDto"];
             /**
              * Format: int64
-             * @description ID của phiên đề xuất
-             * @example 12
+             * @description ID bài viết
+             * @example 42
              */
-            session_id?: number;
-            /**
-             * @description Trạng thái phiên đề xuất
-             * @example PENDING
-             */
-            status?: string;
-            /**
-             * @description Tiêu đề phiên đề xuất
-             * @example Đề xuất câu hỏi trắc nghiệm Chương 3
-             */
-            title?: string;
-            /**
-             * @description Tên môn học / học phần
-             * @example Hệ điều hành
-             */
-            topic?: string;
-        };
-        /** @description Phản hồi danh sách các phiên đề xuất câu hỏi đang chờ duyệt */
-        PendingSessionsResponse: {
-            /** @description Danh sách các phiên chờ duyệt */
-            items?: components["schemas"]["PendingSessionItemDto"][];
-            pagination?: components["schemas"]["CursorPaginationDto"];
-        };
-        PostResponseDto: {
-            author?: components["schemas"]["AuthorDto"];
-            /** Format: int32 */
-            comment_count?: number;
-            content?: string;
-            /** Format: date-time */
-            created_at?: string;
-            lecturer_note?: string;
-            /** Format: date-time */
-            lecturer_note_added_at?: string;
-            media_urls?: components["schemas"]["MediaItem"][];
-            noted_lecturer?: components["schemas"]["AuthorDto"];
-            /** Format: int64 */
             post_id?: number;
-            /** @enum {string} */
+            /**
+             * @description Loại bài viết, quyết định các trường nghiệp vụ liên quan
+             * @enum {string}
+             */
             post_type?: "LEARNING_VIDEO" | "SOCIAL_POST" | "QUESTION_APPROVED_NOTIFICATION" | "LEADERBOARD_HONOR";
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số lượt cảm xúc
+             * @example 3
+             */
             react_count?: number;
+            /**
+             * @description Người gọi đã thả cảm xúc vào đối tượng này
+             * @example true
+             */
             reacted_by_me?: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID phiên/bộ câu hỏi được liên kết, có thể null nếu không áp dụng
+             * @example 42
+             */
             session_id?: number;
+            /**
+             * @description Mã môn học
+             * @example IT3290
+             */
             subject_code?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID môn học
+             * @example 42
+             */
             subject_id?: number;
+            /**
+             * @description Tên môn học
+             * @example Cơ sở dữ liệu
+             */
             subject_name?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm cập nhật gần nhất, ISO-8601 UTC; có thể null nếu chưa ghi nhận
+             * @example 2026-11-19T07:00:00Z
+             */
             updated_at?: string;
-            /** @enum {string} */
+            /**
+             * @description Phạm vi hiển thị bài viết theo enum API
+             * @enum {string}
+             */
             visibility?: "PUBLIC" | "ONLY_ME" | "FRIENDS";
         };
         /** @description Kết quả tìm kiếm bài viết */
@@ -5391,7 +8470,12 @@ export interface components {
              * @example 2026-10-05T14:30:00Z
              */
             created_at?: string;
-            /** @description Danh sách URL hình ảnh đính kèm bài viết */
+            /**
+             * @description Danh sách URL hình ảnh đính kèm bài viết
+             * @example [
+             *       "https://media.example.com/image.png"
+             *     ]
+             */
             media_urls?: string[];
             /**
              * Format: int64
@@ -5401,7 +8485,7 @@ export interface components {
             post_id?: number;
             /**
              * @description Loại bài viết
-             * @example QUESTION_SHARING
+             * @example SOCIAL_POST
              * @enum {string}
              */
             post_type?: "LEARNING_VIDEO" | "SOCIAL_POST" | "QUESTION_APPROVED_NOTIFICATION" | "LEADERBOARD_HONOR";
@@ -5411,6 +8495,12 @@ export interface components {
              * @example 12
              */
             react_count?: number;
+        };
+        /** @description Bộ câu hỏi có thể luyện tập sau khi chốt phiên, kèm phân trang con trỏ */
+        PracticeCatalogResponse: {
+            /** @description Các bộ câu hỏi trong trang danh mục luyện tập */
+            contents?: components["schemas"]["PracticeSetDto"][];
+            pagination?: components["schemas"]["CursorPaginationDto"];
         };
         /** @description Thông tin câu hỏi luyện tập */
         PracticeQuestionDto: {
@@ -5432,7 +8522,12 @@ export interface components {
              */
             created_at?: string;
             hidden_fields?: components["schemas"]["HiddenFieldsDto"];
-            /** @description Danh sách URL hình ảnh minh họa cho câu hỏi */
+            /**
+             * @description Danh sách URL hình ảnh minh họa cho câu hỏi
+             * @example [
+             *       "https://media.example.com/question.png"
+             *     ]
+             */
             image_urls?: string[];
             my_interaction?: components["schemas"]["MyInteractionDto"];
             /** @description Danh sách các lựa chọn đáp án (đã ẩn trường is_correct nếu chưa trả lời) */
@@ -5473,6 +8568,69 @@ export interface components {
              */
             updated_at?: string;
         };
+        /** @description Thông tin bộ câu hỏi công khai cho người dùng đã đăng nhập */
+        PracticeSetDto: {
+            /**
+             * Format: int32
+             * @description Tổng số bình luận hiển thị theo thống kê của đối tượng
+             * @example 3
+             */
+            comment_count?: number;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
+            content?: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
+            created_at?: string;
+            /**
+             * @description Cảm xúc hiện tại của người gọi; null nếu chưa thả cảm xúc
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
+            /**
+             * Format: int32
+             * @description Số câu hỏi thuộc bộ câu hỏi
+             * @example 3
+             */
+            question_counts?: number;
+            /**
+             * Format: int32
+             * @description Tổng số lượt cảm xúc
+             * @example 3
+             */
+            react_count?: number;
+            /**
+             * @description Mã bộ câu hỏi/phiên đóng góp
+             * @example SQB-2026-001
+             */
+            session_code?: string;
+            /**
+             * Format: int64
+             * @description ID phiên/bộ câu hỏi được liên kết, có thể null nếu không áp dụng
+             * @example 42
+             */
+            session_id?: number;
+            /**
+             * @description Mã môn học
+             * @example IT3290
+             */
+            subject_code?: string;
+            /**
+             * @description Tên môn học
+             * @example Cơ sở dữ liệu
+             */
+            subject_name?: string;
+            /**
+             * @description Tiêu đề hiển thị
+             * @example Bộ câu hỏi ôn tập chương 1
+             */
+            title?: string;
+        };
         /** @description Thông tin chi tiết đường dẫn tải lên cho một tệp */
         PresignedUrlItem: {
             /**
@@ -5505,14 +8663,14 @@ export interface components {
              */
             content_type: string;
             /**
-             * @description Tên gốc của tệp tin
-             * @example de_thi_cuoi_ky.pdf
+             * @description Tên gốc của tệp tin, phần mở rộng phù hợp content_type
+             * @example avatar.webp
              */
             file_name: string;
             /**
              * Format: int64
-             * @description Kích thước tệp tính bằng byte (tối đa 15MB)
-             * @example 2048576
+             * @description Kích thước tệp tính bằng byte (trần DTO 15 MiB, còn chịu giới hạn riêng theo purpose)
+             * @example 204800
              */
             file_size: number;
             /**
@@ -5520,7 +8678,7 @@ export interface components {
              * @example AVATAR
              * @enum {string}
              */
-            purpose: "AVATAR" | "COVER" | "QUESTION" | "POST" | "COMMENT" | "CHAT" | "DOCUMENT";
+            purpose: "AVATAR" | "COVER" | "BADGE_ICON" | "QUESTION" | "POST" | "COMMENT" | "CHAT" | "DOCUMENT";
         };
         /** @description Yêu cầu cấp URL ký trước (Presigned URL) để tải media trực tiếp lên Cloudflare R2 */
         PresignMediaRequest: {
@@ -5563,6 +8721,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm khởi tạo tài khoản
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /**
@@ -5611,11 +8770,16 @@ export interface components {
              */
             gamification_points?: number;
             /**
-             * @description Giới tính
+             * @description Giới tính. PREFER_NOT_TO_SAY chỉ trả về khi xem hồ sơ của chính mình.
              * @example MALE
              * @enum {string}
              */
-            gender?: "MALE" | "FEMALE";
+            gender?: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
+            /**
+             * @description Đã thiết lập mã PIN kho trò chuyện ẩn (chỉ trả khi xem chính mình)
+             * @example false
+             */
+            hidden_chat_pin_configured?: boolean;
             /**
              * @description Chuyên ngành
              * @example Khoa học máy tính
@@ -5673,6 +8837,12 @@ export interface components {
              * @example Bao gồm 5 câu hỏi phân loại Design Patterns và Microservice patterns
              */
             content?: string;
+            /**
+             * Format: int64
+             * @description ID lớp học phần mà sinh viên đang theo học trong học kỳ hiện tại
+             * @example 100
+             */
+            course_class_id: number;
             /** @description Danh sách các câu hỏi đề xuất trong phiên */
             questions: components["schemas"]["QuestionProposeDto"][];
             /**
@@ -5680,12 +8850,6 @@ export interface components {
              * @example https://microservices.io/patterns
              */
             source_url?: string;
-            /**
-             * Format: int64
-             * @description ID môn học trong hệ thống mà sinh viên đang theo học
-             * @example 10
-             */
-            subject_id: number;
             /**
              * @description Tiêu đề của phiên đề xuất
              * @example Bộ câu hỏi ôn tập Chương 3 - Thiết kế phần mềm kiến trúc Microservices
@@ -5695,8 +8859,15 @@ export interface components {
         /** @description Kết quả sau khi nộp đề xuất phiên câu hỏi */
         ProposeSessionResponse: {
             /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 100
+             */
+            course_class_id?: number;
+            /**
              * Format: date-time
              * @description Thời điểm khởi tạo phiên
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /**
@@ -5705,6 +8876,11 @@ export interface components {
              * @example 5
              */
             question_count?: number;
+            /**
+             * @description Tên học kỳ
+             * @example 20261
+             */
+            semester_name?: string;
             /**
              * @description Mã phiên nộp duy nhất
              * @example IT3180_A7B2C1_1728200000000_101
@@ -5855,12 +9031,18 @@ export interface components {
              * @description Mức độ tự tin của tác giả [0.0; 4.0]: 0-Quá tệ/sai hoàn toàn, 1-LLM bịa ra, 2-Chưa nắm vững, 3-Cơ bản, 4-Câu hỏi hay
              * @example 3.5
              */
-            confidence?: number;
+            confidence: number;
             /**
              * @description Nội dung câu hỏi
              * @example Pattern nào sau đây giải quyết bài toán phân tán giao dịch trong kiến trúc Microservices?
              */
             content: string;
+            /**
+             * @description Độ khó do sinh viên đề xuất. Mặc định UNCLASSIFIED.
+             * @example MEDIUM
+             * @enum {string}
+             */
+            difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
             /**
              * @description Lời giải thích chi tiết cho đáp án đúng
              * @example Saga Pattern chia transaction phân tán thành chuỗi các local transaction với các compensating transaction để rollback.
@@ -5880,6 +9062,12 @@ export interface components {
             media_urls?: string[];
             /** @description Danh sách các lựa chọn đáp án */
             options: components["schemas"]["QuestionOption"][];
+            /**
+             * Format: int64
+             * @description ID chủ đề đang dùng thuộc môn học của lớp được chọn. Bỏ qua nếu câu hỏi chưa có chủ đề.
+             * @example 37
+             */
+            topic_id?: number;
         };
         /** @description Phản hồi danh sách đánh giá của câu hỏi */
         QuestionRatingsResponse: {
@@ -5918,9 +9106,12 @@ export interface components {
              * @enum {string}
              */
             difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
-            /** @description Giải thích chi tiết cho câu hỏi */
-            explanation?: string;
-            /** @description Danh sách URL hình ảnh minh họa trong câu hỏi */
+            /**
+             * @description Danh sách URL hình ảnh minh họa trong câu hỏi
+             * @example [
+             *       "https://media.example.com/question.png"
+             *     ]
+             */
             image_urls?: string[];
             /** @description Danh sách các lựa chọn đáp án */
             options?: components["schemas"]["QuestionOptionDto"][];
@@ -5948,11 +9139,11 @@ export interface components {
              */
             react_count?: number;
             /**
-             * @description Trạng thái câu hỏi
-             * @example APPROVED
-             * @enum {string}
+             * Format: int64
+             * @description ID phiên luyện tập công khai chứa câu hỏi
+             * @example 42
              */
-            status?: "PENDING" | "APPROVED" | "REJECTED";
+            session_id?: number;
             /**
              * Format: int64
              * @description ID môn học
@@ -6007,6 +9198,11 @@ export interface components {
         /** @description Thông tin câu hỏi cập nhật trong phiên */
         QuestionUpdateDto: {
             /**
+             * @description Đặt true để gỡ chủ đề khi bỏ trống topic_id. Nếu bỏ qua cả hai trường khi đổi môn học, chủ đề cũ sẽ được gỡ.
+             * @example true
+             */
+            clear_topic?: boolean;
+            /**
              * Format: double
              * @description Mức độ tự tin của tác giả [0.0; 4.0] (0: sai hoàn toàn, 1: LLM bịa, 2: chưa vững, 3: cơ bản, 4: câu hỏi hay)
              * @example 3.5
@@ -6017,6 +9213,12 @@ export interface components {
              * @example Thuật toán định thời nào sau đây có thể dẫn đến hiện tượng đói CPU (starvation)?
              */
             content?: string;
+            /**
+             * @description Độ khó đề xuất. Bỏ qua để giữ giá trị hiện tại, gửi UNCLASSIFIED để bỏ phân loại.
+             * @example MEDIUM
+             * @enum {string}
+             */
+            difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
             /**
              * @description Lời giải chi tiết cho câu hỏi
              * @example SJF ưu tiên tiến trình ngắn hơn, các tiến trình dài có thể bị đói CPU nếu tiến trình ngắn liên tục tới.
@@ -6043,6 +9245,12 @@ export interface components {
              * @enum {string}
              */
             source?: "LLM" | "HOMO_SAPIENS";
+            /**
+             * Format: int64
+             * @description ID chủ đề cần gán, thuộc môn học của lớp sau khi cập nhật phiên
+             * @example 37
+             */
+            topic_id?: number;
         };
         /** @description Cấu hình khung giờ yên tĩnh */
         QuietHoursDto: {
@@ -6070,13 +9278,8 @@ export interface components {
              */
             comment?: string;
             /**
-             * @description Đánh dấu câu hỏi bị sai đề hoặc lỗi kiến thức (nếu true, điểm đánh giá tự động là 0)
-             * @example false
-             */
-            is_error?: boolean;
-            /**
              * Format: int32
-             * @description Mức điểm đánh giá [0; 4] (0: sai hoàn toàn, 1: LLM bịa, 2: người hỏi chưa vững kiến thức, 3: kiến thức cơ bản, 4: câu hỏi hay)
+             * @description Mức điểm từ 0 đến 4, tương ứng 1 đến 5 sao
              * @example 4
              */
             rating: number;
@@ -6110,16 +9313,16 @@ export interface components {
              */
             created_at?: string;
             /**
-             * @description Có gắn cờ báo lỗi nội dung câu hỏi hay không
-             * @example false
-             */
-            is_error?: boolean;
-            /**
              * Format: double
              * @description Điểm số đánh giá [0; 4]
              * @example 4
              */
             rating?: number;
+            /**
+             * @description Tên hiển thị của người đánh giá
+             * @example Nguyễn An
+             */
+            reviewer_name?: string;
             /**
              * Format: int64
              * @description ID người đánh giá
@@ -6174,23 +9377,53 @@ export interface components {
              * @example POST
              * @enum {string}
              */
-            target_type: "POST" | "SESSION" | "QUESTION";
+            target_type: "POST" | "SESSION" | "QUESTION" | "BADGE_AWARD";
         };
+        /** @description Tổng hợp cảm xúc theo loại và cảm xúc hiện tại của người gọi */
         ReactResponseDto: {
+            /**
+             * @description Cảm xúc hiện tại của người gọi; null nếu chưa thả cảm xúc
+             * @example LIKE
+             */
             my_reaction?: string;
+            /**
+             * @description Bản đồ LIKE/LOVE/WOW tới số lượt tương ứng
+             * @example {
+             *       "LIKE": 3,
+             *       "LOVE": 1,
+             *       "WOW": 0
+             *     }
+             */
             reaction_counts?: {
                 [key: string]: number;
             };
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số lượt cảm xúc trên đối tượng
+             * @example 3
+             */
             total_count?: number;
         };
+        /** @description Kết quả đánh dấu đã đọc và số chưa đọc còn lại */
         ReadNotificationResponseDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID thông báo thuộc người nhận hiện tại
+             * @example 42
+             */
             notification_id?: number;
             read?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm đánh dấu đã đọc, null nếu chưa đọc
+             * @example 2026-11-19T07:00:00Z
+             */
             read_at?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số mục chưa đọc của người dùng hiện tại theo ngữ cảnh API
+             * @example 3
+             */
             unread_count?: number;
         };
         /** @description Yêu cầu tái xây dựng lại Bảng xếp hạng trong Redis */
@@ -6206,7 +9439,15 @@ export interface components {
              * @example SEMESTER
              * @enum {string}
              */
-            type?: "SUBJECT" | "SEMESTER";
+            type: "SUBJECT" | "SEMESTER";
+        };
+        /** @description Từ khóa người dùng đã chủ động xác nhận tìm kiếm */
+        RecordSearchRequest: {
+            /**
+             * @description Từ khóa hoàn chỉnh cần lưu vào lịch sử và thống kê thịnh hành
+             * @example Đồng Văn Hiếu
+             */
+            query: string;
         };
         /** @description Yêu cầu cấp mới Access Token bằng Refresh Token */
         RefreshTokenRequest: {
@@ -6224,18 +9465,38 @@ export interface components {
              */
             access_token?: string;
             /**
-             * @description Refresh Token mới
-             * @example 6cba92d1-4e12-4d88-87a1-f76123456789
+             * @description JWT RT mới cho native/LEGACY_JSON tạm thời; cookie WEB trả null và nhận RT qua Set-Cookie
+             * @example eyJhbGciOiJIUzUxMiJ9...
              */
             refresh_token?: string;
         };
+        /** @description ADMIN tạo một tài khoản và gửi OTP email; tài khoản còn phải hoàn tất onboarding */
         RegisterRequest: {
+            /**
+             * @description Định danh ổn định của thiết bị/cài đặt; không dùng chung UUID mẫu giữa nhiều thiết bị
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
             device_id: string;
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Email tài khoản được ADMIN cấp hoặc quản lý
+             * @example student@example.edu
+             */
             email: string;
+            /**
+             * @description Mật khẩu cho tài khoản; không ghi vào log hoặc lưu dạng rõ trên client
+             * @example Example!Password123
+             */
             password: string;
-            /** @enum {string} */
+            /**
+             * @description Vai trò tài khoản quyết định quyền truy cập nghiệp vụ
+             * @enum {string}
+             */
             role: "LECTURER" | "STUDENT";
+            /**
+             * @description Múi giờ IANA dùng để hiển thị và tính hoạt động theo ngày
+             * @example Asia/Ho_Chi_Minh
+             */
             timezone?: string;
         };
         /** @description Yêu cầu từ chối phê duyệt danh sách câu hỏi đề xuất */
@@ -6253,36 +9514,96 @@ export interface components {
              * @example Câu hỏi bị trùng lặp hoặc đáp án chưa chính xác
              */
             reason?: string;
+            /**
+             * @description Mã lý do từ chối chuẩn hóa
+             * @example DUPLICATE
+             * @enum {string}
+             */
+            rejection_code?: "DUPLICATE" | "INCORRECT_ANSWER" | "AMBIGUOUS_OR_INCOMPLETE" | "OUT_OF_SCOPE" | "LOW_QUALITY" | "OTHER" | "UNSPECIFIED" | "AUTO_REJECTED_ON_COMPLETION";
         };
-        /** @description Quan hệ xã hội giữa người xem và tài khoản này (bạn bè, theo dõi...) */
+        /** @description Quan hệ bạn bè/theo dõi giữa người gọi và hồ sơ đang xem */
         Relationship: {
-            /** @enum {string} */
+            /**
+             * @description Trạng thái lời mời kết bạn giữa hai tài khoản; null nếu không có
+             * @enum {string}
+             */
             friend_request_status?: "NONE" | "PENDING" | "ACCEPTED" | "DECLINED";
+            /**
+             * @description Người đăng nhập đang theo dõi người được xem hồ sơ
+             * @example true
+             */
             is_followed?: boolean;
+            /**
+             * @description Người được xem hồ sơ đang theo dõi người đăng nhập
+             * @example true
+             */
             is_following?: boolean;
+            /**
+             * @description Hai tài khoản đã là bạn bè được chấp nhận
+             * @example true
+             */
             is_friend?: boolean;
         };
+        /** @description Thống kê quan hệ của một tài khoản và trạng thái quan hệ với người gọi */
         RelationshipStatsResponseDto: {
             counts?: components["schemas"]["Counts"];
             relationship_with_me?: components["schemas"]["RelationshipWithMe"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description Trạng thái quan hệ giữa người gọi và tài khoản đang xem */
         RelationshipWithMe: {
             blocked?: boolean;
             followed_by?: boolean;
             following?: boolean;
             friend?: boolean;
-            /** @enum {string} */
+            /**
+             * @description Trạng thái lời mời kết bạn giữa hai tài khoản; null nếu không có
+             * @enum {string}
+             */
             friend_request_status?: "NONE" | "PENDING" | "ACCEPTED" | "DECLINED";
         };
+        /** @description Bản trích dẫn tin nhắn gốc; unavailable=true khi tin gốc không còn được phép hiển thị */
         ReplyMessagePreviewDto: {
+            /**
+             * @description Nội dung trích dẫn rút gọn của tin nhắn gốc
+             * @example Nội dung tin nhắn được trả lời
+             */
             content_preview?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tin nhắn
+             * @example 42
+             */
             message_id?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản gửi tin nhắn
+             * @example 42
+             */
             sender_id?: number;
+            /**
+             * @description Tên hiển thị người gửi tin nhắn
+             * @example Nguyễn Minh Anh
+             */
             sender_name?: string;
+            /**
+             * @description Tin nhắn gốc đã bị xóa/ẩn/không còn được người gọi xem
+             * @example false
+             */
+            unavailable?: boolean;
+        };
+        /** @description Nội dung báo lỗi câu hỏi */
+        ReportQuestionRequest: {
+            /**
+             * @description Mô tả lỗi trong câu hỏi
+             * @example Đề bài thiếu dữ kiện để tính kết quả.
+             */
+            description: string;
         };
         /** @description Kết quả ghi nhận đơn báo cáo vi phạm */
         ReportResponseDto: {
@@ -6317,9 +9638,167 @@ export interface components {
              */
             target_type?: "POST" | "COMMENT" | "USER";
         };
+        /** @description Bản chụp nội dung/nguồn tác giả tại một thời điểm phục vụ đối chiếu báo cáo */
+        ReportSnapshot: {
+            /**
+             * Format: int64
+             * @description ID tác giả nội dung tại thời điểm chụp snapshot
+             * @example 42
+             */
+            author_id?: number;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
+            content?: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm cập nhật gần nhất, ISO-8601 UTC; có thể null nếu chưa ghi nhận
+             * @example 2026-11-19T07:00:00Z
+             */
+            updated_at?: string;
+        };
+        /** @description Email tài khoản cần cấp lại OTP kích hoạt trong luồng quản trị */
         ResendOtpRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Email tài khoản được ADMIN cấp hoặc quản lý
+             * @example student@example.edu
+             */
             email: string;
+        };
+        /** @description Quyết định đóng báo cáo PENDING; gửi version hiện tại để phát hiện xử lý đồng thời */
+        ResolveRequest: {
+            /**
+             * @description Quyết định kiểm duyệt; chỉ chọn trong allowed_actions của báo cáo
+             * @example SUSPEND_ACCOUNT
+             * @enum {string}
+             */
+            action: "DISMISS" | "HIDE_CONTENT" | "WARN_ACCOUNT" | "SUSPEND_ACCOUNT";
+            /**
+             * @description Lý do thao tác hoặc lý do thất bại của mục tương ứng
+             * @example Nội dung không phù hợp quy định cộng đồng
+             */
+            reason: string;
+            /**
+             * Format: int32
+             * @description Chỉ gửi khi SUSPEND_ACCOUNT, nhận 1/7/30 ngày; các action khác phải bỏ trống
+             * @example 7
+             */
+            suspension_days?: number;
+            /**
+             * Format: int64
+             * @description Phiên bản hiện tại để kiểm soát xử lý đồng thời; gửi đúng version từ GET detail
+             * @example 0
+             */
+            version: number;
+        };
+        /** @description Lý do hoàn tác một biện pháp kiểm duyệt đang có hiệu lực */
+        ReverseRequest: {
+            /**
+             * @description Lý do thao tác hoặc lý do thất bại của mục tương ứng
+             * @example Nội dung không phù hợp quy định cộng đồng
+             */
+            reason: string;
+        };
+        /** @description Thông tin ẩn danh của tác giả đề xuất; khác thông tin tác giả công khai của bài viết */
+        ReviewableSessionAuthor: {
+            /**
+             * @description URL ảnh đại diện
+             * @example https://sqb.s3.ap-southeast-1.amazonaws.com/avatars/user42.png
+             */
+            avatar_url?: string;
+            /**
+             * @description URL khung viền đại diện
+             * @example https://sqb.s3.ap-southeast-1.amazonaws.com/frames/top1.png
+             */
+            frame_url?: string;
+            /**
+             * @description Tên hiển thị ẩn danh của học viên
+             * @example A8F2C1
+             */
+            full_name?: string;
+            /**
+             * Format: int64
+             * @description ID tác giả
+             * @example 42
+             */
+            user_id?: number;
+        };
+        /** @description Thông tin tóm tắt phiên có thể kiểm duyệt */
+        ReviewableSessionItemDto: {
+            author?: components["schemas"]["ReviewableSessionAuthor"];
+            /**
+             * @description Mã lớp học phần
+             * @example 171146
+             */
+            class_code?: string;
+            /**
+             * @description Mô tả nội dung phiên
+             * @example Bộ câu hỏi trắc nghiệm về giải thuật điều phối CPU
+             */
+            content?: string;
+            /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 100
+             */
+            course_class_id?: number;
+            /**
+             * Format: date-time
+             * @description Thời gian tạo phiên đề xuất
+             * @example 2026-10-06T08:30:00Z
+             */
+            created_at?: string;
+            /**
+             * Format: int64
+             * @description ID học kỳ
+             * @example 61
+             */
+            semester_id?: number;
+            /**
+             * @description Tên học kỳ
+             * @example 20261
+             */
+            semester_name?: string;
+            /**
+             * Format: int64
+             * @description ID của phiên đề xuất
+             * @example 12
+             */
+            session_id?: number;
+            /**
+             * @description Trạng thái phiên đề xuất
+             * @example REVIEWING
+             */
+            status?: string;
+            /**
+             * @description Mã môn học
+             * @example IT4788
+             */
+            subject_code?: string;
+            /**
+             * Format: int64
+             * @description ID môn học
+             * @example 10
+             */
+            subject_id?: number;
+            /**
+             * @description Tiêu đề phiên đề xuất
+             * @example Đề xuất câu hỏi trắc nghiệm Chương 3
+             */
+            title?: string;
+            /**
+             * @description Tên môn học / học phần
+             * @example Hệ điều hành
+             */
+            topic?: string;
+        };
+        /** @description Phản hồi danh sách phiên đề xuất có thể kiểm duyệt */
+        ReviewableSessionsResponse: {
+            /** @description Danh sách phiên ở trạng thái PENDING hoặc REVIEWING */
+            items?: components["schemas"]["ReviewableSessionItemDto"][];
+            pagination?: components["schemas"]["CursorPaginationDto"];
         };
         /** @description Yêu cầu giảng viên/quản trị viên thẩm định báo lỗi câu hỏi (Game 5) */
         ReviewErrorRequest: {
@@ -6333,6 +9812,17 @@ export interface components {
              * @example Đã kiểm tra, câu hỏi thiếu dữ kiện ở phương án C.
              */
             notes?: string;
+        };
+        /** @description Danh sách tài khoản cần thu hồi huy hiệu được chọn */
+        RevokeBadgeRequest: {
+            /**
+             * @description Danh sách ID tài khoản cần xử lý; không phải ID huy hiệu
+             * @example [
+             *       7,
+             *       8
+             *     ]
+             */
+            user_ids: number[];
         };
         /** @description Lịch sử tìm kiếm cá nhân và danh sách từ khóa thịnh hành */
         SavedAndTrendingSearchesResponseDto: {
@@ -6399,6 +9889,7 @@ export interface components {
             /**
              * Format: date-time
              * @description Thời điểm khởi tạo học kỳ
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
             /**
@@ -6417,6 +9908,12 @@ export interface components {
              * @example 1
              */
             semester_id?: number;
+            /**
+             * Format: date
+             * @description Ngày khai giảng của học kỳ, nếu đã được nhập
+             * @example 2026-09-07
+             */
+            start_date?: string;
         };
         /** @description Yêu cầu gửi lời mời kết bạn */
         SendFriendRequestDto: {
@@ -6433,9 +9930,31 @@ export interface components {
             duplicate_warnings?: components["schemas"]["DuplicateWarning"][];
             /** @description Danh sách câu hỏi cần duyệt trong phiên */
             items?: components["schemas"]["SessionQuestionReviewDto"][];
+            /**
+             * @description Cảnh báo cấp phiên khi đáp án đúng tập trung vào một vị trí trong các câu có bốn lựa chọn
+             * @example Vị trí B là đáp án đúng ở 7/10 câu có bốn lựa chọn.
+             */
+            quality_warning?: string;
+            /**
+             * @description Trạng thái phiên. RESOLVED là phiên đã chốt và chỉ đọc
+             * @example REVIEWING
+             * @enum {string}
+             */
+            session_status?: "PENDING" | "REVIEWING" | "RESOLVED";
+            /**
+             * Format: int64
+             * @description ID môn học của lớp gắn với phiên đề xuất
+             * @example 12
+             */
+            subject_id?: number;
         };
         /** @description Chi tiết câu hỏi để duyệt */
         SessionQuestionReviewDto: {
+            /**
+             * @description Có thể yêu cầu dò trùng lại vì câu hỏi đang chờ duyệt và đã có lượt dò lỗi
+             * @example true
+             */
+            can_retry_duplicate_check?: boolean;
             /**
              * @description Nội dung câu hỏi (hỗ trợ LaTeX/Markdown)
              * @example Thuật toán định thời nào sau đây có thể dẫn đến hiện tượng đói CPU (starvation)?
@@ -6446,6 +9965,18 @@ export interface components {
              * @example B
              */
             correct_answer?: string;
+            /**
+             * @description Độ khó hiện tại của câu hỏi
+             * @example MEDIUM
+             * @enum {string}
+             */
+            difficulty?: "UNCLASSIFIED" | "EASY" | "MEDIUM" | "HARD";
+            /**
+             * @description Trạng thái xử lý dò trùng. PENDING đang chờ, RETRY đã lên lịch thử lại, COMPLETE hoàn tất, NEEDS_REVIEW cần người duyệt xem xét.
+             * @example RETRY
+             * @enum {string}
+             */
+            duplicate_check_status?: "PENDING" | "RETRY" | "COMPLETE" | "NEEDS_REVIEW";
             edit_log?: components["schemas"]["QuestionEditLogDto"];
             /**
              * @description Lời giải thích đáp án
@@ -6462,16 +9993,43 @@ export interface components {
             /** @description Danh sách các lựa chọn đáp án */
             options?: components["schemas"]["QuestionOption"][];
             /**
+             * @description Cảnh báo cấp câu hỏi khi đáp án đúng dài nổi bật so với các lựa chọn còn lại
+             * @example Đáp án đúng dài nổi bật so với các lựa chọn còn lại.
+             */
+            quality_warning?: string;
+            /**
              * Format: int64
              * @description ID câu hỏi
              * @example 105
              */
             question_id?: number;
             /**
+             * @description Mã lý do từ chối chuẩn hóa
+             * @example DUPLICATE
+             * @enum {string}
+             */
+            rejection_code?: "DUPLICATE" | "INCORRECT_ANSWER" | "AMBIGUOUS_OR_INCOMPLETE" | "OUT_OF_SCOPE" | "LOW_QUALITY" | "OTHER" | "UNSPECIFIED" | "AUTO_REJECTED_ON_COMPLETION";
+            /**
+             * @description Ghi chú từ chối cụ thể của giảng viên
+             * @example Thiếu lời giải hoặc nguồn tham khảo.
+             */
+            rejection_reason?: string;
+            /**
              * @description Trạng thái câu hỏi (PENDING, APPROVED, REJECTED)
              * @example PENDING
              */
             status?: string;
+            /**
+             * Format: int64
+             * @description ID chủ đề đã gắn với câu hỏi, nếu có
+             * @example 37
+             */
+            topic_id?: number;
+            /**
+             * @description Tên chủ đề đã gắn với câu hỏi, nếu có
+             * @example Định thời CPU
+             */
+            topic_name?: string;
         };
         /** @description Phản hồi danh sách câu hỏi trong phiên phục vụ luyện tập */
         SessionQuestionsResponse: {
@@ -6486,8 +10044,20 @@ export interface components {
              * @example 2026-10-06T08:30:00Z
              */
             created_at?: string;
+            /**
+             * @description Cảm xúc của người gọi trên bộ câu hỏi, null nếu chưa thả cảm xúc
+             * @example LIKE
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
             /** @description Danh sách câu hỏi luyện tập */
             questions?: components["schemas"]["PracticeQuestionDto"][];
+            /**
+             * Format: int32
+             * @description Tổng số lượt cảm xúc của bộ câu hỏi
+             * @example 12
+             */
+            react_count?: number;
             /**
              * @description Mã định danh phiên
              * @example IT3080_A8F2C1_1728211000_12
@@ -6559,6 +10129,11 @@ export interface components {
              */
             react_count?: number;
             /**
+             * @description Mã phiên khi tìm chính xác bằng mã
+             * @example IT4409_4E7Xer_1794274070936_452
+             */
+            session_code?: string;
+            /**
              * Format: int64
              * @description ID phiên đóng góp
              * @example 14
@@ -6566,7 +10141,7 @@ export interface components {
             session_id?: number;
             /**
              * @description Trạng thái phiên
-             * @example ACTIVE
+             * @example RESOLVED
              * @enum {string}
              */
             status?: "PENDING" | "REVIEWING" | "RESOLVED";
@@ -6590,7 +10165,7 @@ export interface components {
         /** @description Yêu cầu cài đặt hoặc thay đổi mã PIN kho ẩn trò chuyện */
         SetHiddenChatPinDto: {
             /**
-             * @description Mã PIN cũ (bắt buộc nếu đã từng cài mã PIN trước đó)
+             * @description Mã PIN cũ gồm đúng 6 chữ số (bắt buộc khi đổi PIN)
              * @example 000000
              */
             old_pin?: string;
@@ -6680,19 +10255,19 @@ export interface components {
              */
             full_name: string;
             /**
-             * @description Giới tính (chỉ nhận MALE hoặc FEMALE)
+             * @description Giới tính của người dùng, có thể bỏ trống
              * @example MALE
              * @enum {string}
              */
-            gender?: "MALE" | "FEMALE";
+            gender?: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
             /**
              * @description Chuyên ngành đào tạo
              * @example Khoa học Máy tính
              */
             major?: string;
             /**
-             * @description Mật khẩu ban đầu (bỏ trống để tự sinh theo ngày sinh ddMMyyyy hoặc mã số)
-             * @example 123456789
+             * @description Mật khẩu ban đầu (bỏ trống để sinh ngẫu nhiên 16 ký tự)
+             * @example NewSecurePass@2026
              */
             password?: string;
             /**
@@ -6716,6 +10291,25 @@ export interface components {
              * @example Asia/Ho_Chi_Minh
              */
             timezone?: string;
+        };
+        /** @description Metadata khởi tạo phiên video MP4/WebM; payload video được PUT trực tiếp lên R2 */
+        StartRequest: {
+            /**
+             * @description MIME video, chỉ video/mp4 hoặc video/webm
+             * @example video/mp4
+             */
+            content_type: string;
+            /**
+             * @description Tên tệp gốc do người dùng chọn, gồm phần mở rộng
+             * @example bai-giang-01.mp4
+             */
+            file_name: string;
+            /**
+             * Format: int64
+             * @description Kích thước tệp byte, >0 và không vượt cấu hình LECTURE_VIDEO_MAX_FILE_SIZE (mặc định 2 GiB)
+             * @example 104857600
+             */
+            file_size?: number;
         };
         /** @description Thống kê số lượng câu hỏi theo độ khó */
         Statistic: {
@@ -6744,21 +10338,83 @@ export interface components {
              */
             unclassified_count?: number;
         };
+        /** @description Trạng thái phiên multipart; media chỉ có sau khi object hoàn tất và được xác minh */
+        Status: {
+            /**
+             * Format: uuid
+             * @description UUID do client sinh để định danh và tiếp tục phiên multipart
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
+            id?: string;
+            media?: components["schemas"]["MediaItem"];
+            /**
+             * Format: int64
+             * @description Kích thước chuẩn mỗi phần video theo byte; phần cuối có thể nhỏ hơn
+             * @example 16777216
+             */
+            part_size?: number;
+            /**
+             * @description Các số thứ tự phần đã tồn tại trên R2, bắt đầu từ 1
+             * @example [
+             *       1,
+             *       2
+             *     ]
+             */
+            uploaded_parts?: number[];
+        };
+        /** @description Tiêu chí chuỗi học liên tiếp, ghép với trigger_event STUDY_STREAK */
         StreakCriteria: {
-            type: "StreakCriteria";
-        } & (Omit<components["schemas"]["BadgeCriteria"], "type"> & {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số ngày liên tiếp cần đạt, >=1
+             * @example 7
+             */
             streak_days?: number;
-        });
+            /**
+             * @description Loại tiêu chí cố định
+             * @example STREAK
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "STREAK";
+        };
+        /** @description Ngưỡng câu hỏi được duyệt trong một môn, ghép với trigger_event APPROVED_QUESTIONS */
         SubjectMasteryCriteria: {
-            type: "SubjectMasteryCriteria";
-        } & (Omit<components["schemas"]["BadgeCriteria"], "type"> & {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Số câu hỏi được duyệt cần đạt, >=1
+             * @example 10
+             */
             approved_questions_count?: number;
-            subject_code?: string;
-            /** Format: int64 */
+            /**
+             * @description Mã môn do server lấy từ subject_id, không dùng giá trị client để quyết định môn
+             * @example IT3290
+             */
+            readonly subject_code?: string;
+            /**
+             * Format: int64
+             * @description ID môn học đang tồn tại; bắt buộc cho tiêu chí này
+             * @example 42
+             */
             subject_id?: number;
-        });
+            /**
+             * @description Loại tiêu chí cố định
+             * @example SUBJECT_MASTERY
+             * @enum {string}
+             */
+            type?: "COUNTER_THRESHOLD" | "STREAK" | "SUBJECT_MASTERY" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "SUBJECT_MASTERY";
+        };
         /** @description Thông tin môn học trong hệ thống */
         SubjectResponse: {
             /**
@@ -6800,6 +10456,17 @@ export interface components {
         /** @description Thông tin tóm tắt của một phiên nộp đề xuất */
         SubmissionSessionSummaryDto: {
             /**
+             * Format: int64
+             * @description Số câu được duyệt, chỉ trả cho người nộp sau khi xét duyệt
+             * @example 10
+             */
+            approved_question_count?: number;
+            /**
+             * @description Mã lớp học phần
+             * @example 171146
+             */
+            class_code?: string;
+            /**
              * Format: int32
              * @description Số lượng bình luận trao đổi trong phiên
              * @example 4
@@ -6811,10 +10478,23 @@ export interface components {
              */
             content?: string;
             /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 100
+             */
+            course_class_id?: number;
+            /**
              * Format: date-time
              * @description Thời điểm khởi tạo phiên nộp
+             * @example 2026-11-19T07:00:00Z
              */
             created_at?: string;
+            /**
+             * @description Cảm xúc của người gọi trên phiên, null nếu chưa thả cảm xúc
+             * @example LIKE
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
             /**
              * Format: int32
              * @description Số lượng câu hỏi trong phiên
@@ -6828,6 +10508,17 @@ export interface components {
              */
             react_count?: number;
             /**
+             * Format: int64
+             * @description ID học kỳ
+             * @example 2
+             */
+            semester_id?: number;
+            /**
+             * @description Tên học kỳ
+             * @example 20261
+             */
+            semester_name?: string;
+            /**
              * @description Mã phiên nộp duy nhất
              * @example IT3180_A7B2C1_1728200000000_101
              */
@@ -6838,6 +10529,12 @@ export interface components {
              * @example 101
              */
             session_id?: number;
+            /**
+             * @description Trạng thái thực tế của phiên đề xuất
+             * @example PENDING
+             * @enum {string}
+             */
+            status?: "PENDING" | "REVIEWING" | "RESOLVED";
             /**
              * @description Mã môn học
              * @example IT3180
@@ -6866,6 +10563,19 @@ export interface components {
             contents?: components["schemas"]["SubmissionSessionSummaryDto"][];
             pagination?: components["schemas"]["CursorPaginationDto"];
         };
+        /** @description Một lựa chọn đã nộp, lưu key và nội dung để so sánh khi câu hỏi được sửa */
+        SubmittedOptionDto: {
+            /**
+             * @description Khóa phương án đã nộp, ví dụ A/B/C/D
+             * @example A
+             */
+            key?: string;
+            /**
+             * @description Nội dung phương án tại thời điểm người dùng trả lời
+             * @example Lựa chọn thứ nhất
+             */
+            text?: string;
+        };
         /** @description Chi tiết câu hỏi do AI đề xuất */
         SuggestedQuestionDto: {
             /**
@@ -6886,6 +10596,64 @@ export interface components {
              */
             refusal_reason?: string;
         };
+        /** @description Tóm tắt báo cáo và trạng thái hiện tại của đối tượng bị báo cáo */
+        Summary: {
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
+            created_at?: string;
+            /**
+             * Format: int64
+             * @description ID báo cáo vi phạm
+             * @example 120
+             */
+            id?: number;
+            /**
+             * @description Kết quả xử lý báo cáo, null nếu chưa được đóng
+             * @enum {string}
+             */
+            outcome?: "DISMISSED" | "TARGET_UNAVAILABLE" | "ALREADY_MODERATED" | "ACTION_TAKEN";
+            /**
+             * Format: int64
+             * @description Số báo cáo PENDING cùng đối tượng
+             * @example 3
+             */
+            pending_count?: number;
+            /**
+             * @description Trích đoạn nội dung báo cáo, tối đa 160 code point trước dấu rút gọn
+             * @example Nội dung bị báo cáo cần được xem xét.
+             */
+            preview?: string;
+            /**
+             * @description Trạng thái nghiệp vụ hiện tại theo enum của schema
+             * @enum {string}
+             */
+            status?: "PENDING" | "RESOLVED";
+            /**
+             * Format: int64
+             * @description ID đối tượng được tham chiếu; diễn giải cùng target_type/type của API
+             * @example 42
+             */
+            target_id?: number;
+            /**
+             * @description Tình trạng hiện tại của đối tượng bị báo cáo
+             * @enum {string}
+             */
+            target_state?: "AVAILABLE" | "HIDDEN" | "SUSPENDED" | "UNAVAILABLE";
+            /**
+             * @description Loại đối tượng được tham chiếu; dùng giá trị enum API công bố
+             * @example POST
+             */
+            target_type?: string;
+            /**
+             * @description Loại vi phạm người dùng chọn theo enum API
+             * @enum {string}
+             */
+            violation_type?: "HARASSMENT" | "HATE_STATEMENT" | "SPAM" | "OTHER";
+        };
+        /** @description Đồng bộ Firebase Installation ID vào thiết bị của phiên hiện tại */
         SyncFidRequest: {
             /**
              * @description Firebase Installation ID (FID) cần đồng bộ hoặc cập nhật
@@ -6893,9 +10661,33 @@ export interface components {
              */
             fid: string;
         };
+        /** @description Chủ đề trong danh mục của một môn học */
+        TopicResponse: {
+            /**
+             * @description Chủ đề đang được sử dụng và có thể gán cho câu hỏi
+             * @example true
+             */
+            active?: boolean;
+            /**
+             * Format: int64
+             * @description ID của chủ đề
+             * @example 37
+             */
+            id?: number;
+            /**
+             * @description Tên hiển thị của chủ đề
+             * @example Định thời CPU
+             */
+            name?: string;
+        };
+        /** @description Trạng thái sau khi bỏ chặn một tài khoản */
         UnblockResponseDto: {
             blocked?: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản vừa được người gọi bỏ chặn
+             * @example 42
+             */
             unblocked_user_id?: number;
         };
         /** @description Yêu cầu tháo vật phẩm trang trí đang dùng */
@@ -6934,11 +10726,20 @@ export interface components {
                 [key: string]: Record<string, never>;
             };
         };
+        /** @description Trạng thái và số người theo dõi sau thao tác bỏ theo dõi */
         UnfollowResponseDto: {
             following?: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng người theo dõi của tài khoản đích sau thao tác
+             * @example 3
+             */
             new_followers_count?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản được thao tác theo dõi/bỏ theo dõi
+             * @example 42
+             */
             target_user_id?: number;
         };
         /** @description Yêu cầu mở khóa kho ẩn trò chuyện */
@@ -6949,6 +10750,7 @@ export interface components {
              */
             pin: string;
         };
+        /** @description Gỡ Firebase Installation ID khỏi thiết bị của chính tài khoản */
         UnregisterFidRequest: {
             /**
              * @description Firebase Installation ID (FID) cần hủy đăng ký
@@ -6970,12 +10772,12 @@ export interface components {
              */
             badge_tier?: "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
             /**
-             * @description Sự kiện kích hoạt trao huy hiệu
-             * @example PROPOSE_QUESTION
+             * @description Sự kiện kích hoạt trao huy hiệu, phải khớp kiểu criteria
+             * @example APPROVED_QUESTIONS
              * @enum {string}
              */
             badge_trigger_event?: "APPROVED_QUESTIONS" | "PROPOSED_QUESTIONS" | "REVIEWED_SESSIONS" | "ACCEPTED_FRIENDS" | "PUBLIC_POINTS" | "STUDY_STREAK" | "LEADERBOARD_RANK" | "MANUAL_GRANT";
-            criteria?: components["schemas"]["CounterThresholdCriteria"] | components["schemas"]["LeaderboardRankCriteria"] | components["schemas"]["ManualGrantCriteria"] | components["schemas"]["StreakCriteria"] | components["schemas"]["SubjectMasteryCriteria"];
+            criteria?: components["schemas"]["BadgeCriteria"];
             /**
              * @description Mô tả ý nghĩa của huy hiệu
              * @example Đề xuất thành công 100 câu hỏi được duyệt vào ngân hàng đề
@@ -7051,10 +10853,19 @@ export interface components {
              */
             visibility: "PUBLIC" | "ONLY_ME" | "FRIENDS";
         };
+        /** @description ID bài viết và thời điểm cập nhật thành công */
         UpdatePostResponseDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID bài viết
+             * @example 42
+             */
             post_id?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm cập nhật gần nhất, ISO-8601 UTC; có thể null nếu chưa ghi nhận
+             * @example 2026-11-19T07:00:00Z
+             */
             updated_at?: string;
         };
         /** @description Thông tin yêu cầu cập nhật hồ sơ cá nhân */
@@ -7086,11 +10897,11 @@ export interface components {
              */
             full_name?: string;
             /**
-             * @description Giới tính (chỉ nhận MALE hoặc FEMALE)
+             * @description Giới tính do người dùng chọn. PREFER_NOT_TO_SAY giữ lựa chọn này riêng tư.
              * @example MALE
              * @enum {string}
              */
-            gender?: "MALE" | "FEMALE";
+            gender?: "MALE" | "FEMALE" | "OTHER" | "PREFER_NOT_TO_SAY";
             /**
              * @description Múi giờ người dùng
              * @example Asia/Ho_Chi_Minh
@@ -7120,6 +10931,15 @@ export interface components {
              */
             vibration_enabled?: boolean;
         };
+        /** @description Ngày bắt đầu học kỳ cần cập nhật bởi quản trị viên */
+        UpdateSemesterStartDateRequest: {
+            /**
+             * Format: date
+             * @description Ngày khai giảng mới
+             * @example 2026-09-07
+             */
+            start_date: string;
+        };
         /** @description Yêu cầu cập nhật phiên đề xuất câu hỏi */
         UpdateSubmissionSessionRequest: {
             /**
@@ -7127,6 +10947,12 @@ export interface components {
              * @example Bổ sung câu hỏi về giải thuật định thời CPU Round Robin
              */
             content?: string;
+            /**
+             * Format: int64
+             * @description ID lớp học phần
+             * @example 100
+             */
+            course_class_id?: number;
             /** @description Danh sách câu hỏi cần cập nhật hoặc thêm mới */
             questions?: components["schemas"]["QuestionUpdateDto"][];
             /**
@@ -7135,19 +10961,37 @@ export interface components {
              */
             source_url?: string;
             /**
-             * Format: int64
-             * @description ID môn học
-             * @example 10
-             */
-            subject_id?: number;
-            /**
              * @description Tiêu đề phiên đề xuất
              * @example Đề xuất trắc nghiệm Hệ điều hành Chương 3 (Đã sửa lỗi)
              */
             title?: string;
         };
+        /** @description Yêu cầu cập nhật chủ đề dựa trên phiên bản đã đọc */
+        UpdateTopicRequest: {
+            /**
+             * @description Trạng thái sử dụng. Bỏ qua để giữ trạng thái hiện tại.
+             * @example false
+             */
+            active?: boolean;
+            /**
+             * @description Tên duy nhất trong môn học khi đối chiếu không phân biệt hoa thường, tối đa 100 ký tự
+             * @example Định thời CPU
+             */
+            name: string;
+            /**
+             * Format: int64
+             * @description Phiên bản chủ đề nhận được khi đọc danh mục quản lý hoặc lưu lần trước
+             * @example 2
+             */
+            version: number;
+        };
         /** @description Thông tin huy hiệu mà người dùng đã sở hữu */
         UserBadgeResponseDto: {
+            /**
+             * @description Huy hiệu còn được trao hay đã ngừng trao
+             * @example true
+             */
+            active?: boolean;
             /**
              * Format: int64
              * @description ID huy hiệu
@@ -7255,38 +11099,119 @@ export interface components {
              */
             user_id?: number;
         };
+        /** @description Thông tin công khai rút gọn của một tài khoản */
         UserSummaryDto: {
+            /**
+             * @description URL ảnh đại diện công khai; có thể null/rỗng khi chưa đặt ảnh
+             * @example https://media.example.com/avatar.png
+             */
             avatar_url?: string;
+            /**
+             * @description URL khung trang trí avatar, null/rỗng khi không có
+             * @example https://media.example.com/frame.png
+             */
             frame_url?: string;
+            /**
+             * @description Tên hiển thị của tài khoản
+             * @example Nguyễn Minh Anh
+             */
             full_name?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID tài khoản trong SQB
+             * @example 42
+             */
             user_id?: number;
         };
+        /** @description ADMIN xác nhận OTP email; chỉ tài khoản ACTIVE mới nhận phiên đầy đủ */
         VerifyOtpRequest: {
+            /**
+             * @description Định danh ổn định của thiết bị/cài đặt; không dùng chung UUID mẫu giữa nhiều thiết bị
+             * @example 550e8400-e29b-41d4-a716-446655440000
+             */
             device_id: string;
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Email tài khoản được ADMIN cấp hoặc quản lý
+             * @example student@example.edu
+             */
             email: string;
+            /**
+             * @description Mã OTP 6 chữ số được gửi đến email tài khoản
+             * @example 123456
+             */
             verify_code: string;
         };
+        /** @description Bài video trong feed, gồm metadata media và trạng thái tương tác hiện tại */
         VideoPostItemDto: {
             author?: components["schemas"]["AuthorDto"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số bình luận hiển thị theo thống kê của đối tượng
+             * @example 3
+             */
             comment_count?: number;
+            /**
+             * @description Nội dung văn bản theo ngữ cảnh của đối tượng
+             * @example Nội dung trao đổi về bài học
+             */
             content?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm tạo dữ liệu, ISO-8601 UTC
+             * @example 2026-11-19T07:00:00Z
+             */
             created_at?: string;
+            /** @description Các tệp đính kèm; kiểu phần tử theo schema của endpoint */
             media_urls?: components["schemas"]["MediaItem"][];
-            /** Format: int64 */
+            /**
+             * @description Cảm xúc hiện tại của người gọi; null nếu chưa thả cảm xúc
+             * @enum {string}
+             */
+            my_reaction?: "LIKE" | "LOVE" | "WOW";
+            /**
+             * Format: int64
+             * @description ID bài viết
+             * @example 42
+             */
             post_id?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tổng số lượt cảm xúc
+             * @example 3
+             */
             react_count?: number;
+            /**
+             * @description Người gọi đã thả cảm xúc vào đối tượng này
+             * @example true
+             */
+            reacted_by_me?: boolean;
+            /**
+             * @description Mã môn học
+             * @example IT3290
+             */
             subject_code?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description ID môn học
+             * @example 42
+             */
             subject_id?: number;
+            /**
+             * @description Tên môn học
+             * @example Cơ sở dữ liệu
+             */
             subject_name?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm cập nhật gần nhất, ISO-8601 UTC; có thể null nếu chưa ghi nhận
+             * @example 2026-11-19T07:00:00Z
+             */
             updated_at?: string;
-            /** @enum {string} */
+            /**
+             * @description Phạm vi hiển thị bài viết theo enum API
+             * @enum {string}
+             */
             visibility?: "PUBLIC" | "ONLY_ME" | "FRIENDS";
         };
         /** @description Thông tin vi phạm logic được phát hiện */
@@ -7365,10 +11290,10 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Mốc thời gian epoch milliseconds
+                 * @description Mốc thời gian epoch milliseconds; tạm hỗ trợ thêm ISO-8601 để tương thích client cũ
                  * @example 1728200000000
                  */
-                since?: number;
+                since?: string;
             };
             header?: never;
             path?: never;
@@ -7378,6 +11303,15 @@ export interface operations {
         responses: {
             /** @description Đếm số hoạt động mới thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseNewFeedCountResponseDto"];
+                };
+            };
+            /** @description Mốc thời gian since không hợp lệ */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7438,7 +11372,69 @@ export interface operations {
             };
         };
     };
-    login: {
+    confirmEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmEmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Xác thực email thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description OTP không đúng hoặc đã hết hạn */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    requestEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã gửi mã OTP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Email đã xác thực hoặc đang trong thời gian chờ gửi lại */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    login_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -7451,7 +11447,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Đăng nhập thành công, trả về thông tin user và cặp token */
+            /** @description WEB: RT cookie, JSON RT null. Luồng tương thích non-WEB khi bật: RT JSON + message cảnh báo. ONBOARDING không RT. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7469,7 +11465,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseAuthResponse"];
                 };
             };
-            /** @description Tài khoản bị khóa (ACCOUNT_NOT_ACTIVE) hoặc chưa kích hoạt (USER_NOT_VERIFIED) */
+            /** @description Tài khoản bị khóa (ACCOUNT_NOT_ACTIVE) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7480,7 +11476,7 @@ export interface operations {
             };
         };
     };
-    logout: {
+    logout_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -7505,6 +11501,128 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description AT/RT JSON cho ACTIVE; ONBOARDING chỉ có AT giới hạn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAuthResponse"];
+                };
+            };
+            /** @description Sai credential, platform hoặc thiếu trường bắt buộc */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAuthResponse"];
+                };
+            };
+            /** @description Tài khoản bị khóa/đình chỉ */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAuthResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã thu hồi RT/thiết bị; data null, client bỏ token đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description AT hết hạn/sai kênh hoặc chưa đăng nhập */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Cặp AT/RT mới, RT cũ không được dùng lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseRefreshTokenResponse"];
+                };
+            };
+            /** @description Thiếu hoặc rỗng refresh_token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseRefreshTokenResponse"];
+                };
+            };
+            /** @description RT hết hạn, sai kênh, đã xoay/thu hồi hoặc phiên không còn hợp lệ */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseRefreshTokenResponse"];
+                };
+            };
+            /** @description Tài khoản không còn được phép dùng phiên đầy đủ */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseRefreshTokenResponse"];
                 };
             };
         };
@@ -7669,6 +11787,11 @@ export interface operations {
                  * @example 1728200000000
                  */
                 after?: number;
+                /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
                 /**
                  * @description Số lượng mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
@@ -7839,7 +11962,7 @@ export interface operations {
                  * @description Loại đối tượng (POST, SESSION, QUESTION)
                  * @example POST
                  */
-                target_type?: "POST" | "SESSION" | "QUESTION";
+                target_type?: "POST" | "SESSION" | "QUESTION" | "BADGE_AWARD";
             };
             header?: never;
             path?: never;
@@ -7874,7 +11997,16 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseCursorResponseCommentResponseDto"];
                 };
             };
-            /** @description Không tìm thấy đối tượng mục tiêu (POST_NOT_FOUND / RESOURCE_NOT_FOUND) */
+            /** @description Không có quyền xem thảo luận của bộ câu hỏi (ACCESS_DENIED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseCommentResponseDto"];
+                };
+            };
+            /** @description Không tìm thấy đối tượng mục tiêu hoặc bình luận cha (POST_NOT_FOUND / RESOURCE_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7907,7 +12039,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseCommentResponseDto"];
                 };
             };
-            /** @description Bình luận phải có nội dung chữ hoặc hình ảnh đính kèm (MISSING_REQUIRED_PARAMETER) */
+            /** @description Thiếu nội dung hoặc bình luận cha thuộc đối tượng khác */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7918,6 +12050,15 @@ export interface operations {
             };
             /** @description Chưa xác thực hoặc token hết hạn */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCommentResponseDto"];
+                };
+            };
+            /** @description Không có quyền thảo luận về bộ câu hỏi (ACCESS_DENIED) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8063,6 +12204,11 @@ export interface operations {
                  * @example 1728200000000
                  */
                 after?: number;
+                /**
+                 * @description Con trỏ đầy đủ từ next_cursor của trang trước
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
                 /**
                  * @description Số lượng hội thoại mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
@@ -8295,7 +12441,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseListConversationMemberDto"];
                 };
             };
-            /** @description Bạn không tham gia cuộc hội thoại này (ACTION_NOT_ALLOWED) */
+            /** @description Không có quyền xem, kho ẩn đang khóa hoặc tư cách thành viên đã kết thúc (ACTION_NOT_ALLOWED / HIDDEN_CHAT_LOCKED / GROUP_MEMBER_REMOVED / GROUP_MEMBER_INACTIVE) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8490,7 +12636,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
-            /** @description Thành viên không tồn tại trong nhóm (RESOURCE_NOT_FOUND) */
+            /** @description Không tìm thấy nhóm hoặc thành viên đang hoạt động (CONVERSATION_NOT_FOUND / RESOURCE_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8545,7 +12691,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseMessageListResponseDto"];
                 };
             };
-            /** @description Bạn không tham gia cuộc hội thoại này (ACTION_NOT_ALLOWED) */
+            /** @description Không có quyền đọc, kho ẩn đang khóa hoặc tư cách thành viên đã kết thúc (ACTION_NOT_ALLOWED / HIDDEN_CHAT_LOCKED / GROUP_MEMBER_REMOVED / GROUP_MEMBER_INACTIVE) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8691,7 +12837,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseConversationDetailDto"];
                 };
             };
-            /** @description Quy mô nhóm không hợp lệ (phải từ 3 đến 200 thành viên - CONSTRAINTS_UNSATISFIED) */
+            /** @description Số người được chọn không hợp lệ (CONSTRAINTS_UNSATISFIED) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8709,7 +12855,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseConversationDetailDto"];
                 };
             };
-            /** @description Chứa thành viên đang có quan hệ chặn với người tạo (USER_IS_BLOCKED) */
+            /** @description Có người bị chặn hoặc không đủ điều kiện để thêm hay mời */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8729,6 +12875,211 @@ export interface operations {
             };
         };
     };
+    candidates: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Con trỏ ID người dùng từ trang trước
+                 * @example 0
+                 */
+                after?: number;
+                /**
+                 * @description ID nhóm hiện có. Bỏ qua khi tạo nhóm.
+                 * @example 42
+                 */
+                conversation_id?: number;
+                /**
+                 * @description Số người mỗi trang, tối đa 50
+                 * @example 20
+                 */
+                limit?: number;
+                /**
+                 * @description Từ khóa tìm theo tên
+                 * @example Anh
+                 */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy danh sách người phù hợp thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupCandidateDto"];
+                };
+            };
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupCandidateDto"];
+                };
+            };
+            /** @description Không có quyền truy cập nhóm */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupCandidateDto"];
+                };
+            };
+            /** @description Không tìm thấy nhóm */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupCandidateDto"];
+                };
+            };
+        };
+    };
+    incoming: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Con trỏ ID lời mời từ trang trước
+                 * @example 0
+                 */
+                after?: number;
+                /**
+                 * @description Số lời mời mỗi trang, tối đa 50
+                 * @example 20
+                 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy lời mời thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupInvitationDto"];
+                };
+            };
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseCursorResponseGroupInvitationDto"];
+                };
+            };
+        };
+    };
+    decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID lời mời
+                 * @example 42
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã từ chối lời mời */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Không tìm thấy lời mời của người dùng hiện tại */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID lời mời
+                 * @example 42
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã tham gia nhóm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseLong"];
+                };
+            };
+            /** @description Nhóm đã đạt giới hạn thành viên */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseLong"];
+                };
+            };
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseLong"];
+                };
+            };
+            /** @description Không tìm thấy lời mời còn hiệu lực của người dùng hiện tại */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseLong"];
+                };
+            };
+        };
+    };
     getHiddenConversations: {
         parameters: {
             query?: {
@@ -8737,6 +13088,11 @@ export interface operations {
                  * @example 1728200000000
                  */
                 after?: number;
+                /**
+                 * @description Con trỏ đầy đủ từ next_cursor của trang trước
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
                 /**
                  * @description Số lượng hội thoại mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
@@ -8767,6 +13123,44 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseConversationListResponseDto"];
                 };
             };
+            /** @description Phiên hiện tại chưa mở kho ẩn hoặc quyền đã hết hạn (HIDDEN_CHAT_LOCKED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseConversationListResponseDto"];
+                };
+            };
+        };
+    };
+    lockHiddenChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã khóa kho ẩn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
         };
     };
     unlockHiddenChat: {
@@ -8788,7 +13182,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseHiddenChatUnlockDto"];
                 };
             };
             /** @description Chưa cài mã PIN hoặc mã PIN không đúng (PIN_NOT_SET / INVALID_PIN) */
@@ -8797,7 +13191,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseHiddenChatUnlockDto"];
                 };
             };
             /** @description Chưa xác thực hoặc token hết hạn */
@@ -8806,7 +13200,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseHiddenChatUnlockDto"];
                 };
             };
             /** @description Không tìm thấy người dùng (USER_NOT_FOUND) */
@@ -8815,7 +13209,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseHiddenChatUnlockDto"];
+                };
+            };
+            /** @description Đã vượt giới hạn số lần thử PIN */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseHiddenChatUnlockDto"];
+                };
+            };
+        };
+    };
+    snapshot: {
+        parameters: {
+            query: {
+                /**
+                 * @description ID hội thoại, phân cách bằng dấu phẩy
+                 * @example 42,75
+                 */
+                conversation_ids: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái hoạt động của người đối thoại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListChatPresenceDto"];
                 };
             };
         };
@@ -8927,7 +13356,10 @@ export interface operations {
     getMyInventory: {
         parameters: {
             query?: {
-                /** @description Con trỏ phân trang (ID vật phẩm cuối cùng của trang trước) */
+                /**
+                 * @description Con trỏ phân trang (ID vật phẩm cuối cùng của trang trước)
+                 * @example 42
+                 */
                 after?: number;
                 /**
                  * @description Số lượng bản ghi mỗi trang (tối đa 50)
@@ -8973,7 +13405,10 @@ export interface operations {
     getShop: {
         parameters: {
             query?: {
-                /** @description Con trỏ phân trang (ID vật phẩm) */
+                /**
+                 * @description Con trỏ phân trang (ID vật phẩm)
+                 * @example 42
+                 */
                 after?: number;
                 /**
                  * @description Số lượng bản ghi mỗi trang
@@ -9106,6 +13541,15 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
+            /** @description Thiết bị đích là thiết bị đang gửi yêu cầu */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
             /** @description Không tìm thấy thiết bị (DEVICE_NOT_FOUND) */
             404: {
                 headers: {
@@ -9143,6 +13587,15 @@ export interface operations {
             };
             /** @description Chưa xác thực hoặc token hết hạn */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Thiết bị đích là thiết bị đang gửi yêu cầu */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9192,6 +13645,24 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
+            /** @description Thiết bị hiện tại không hoạt động hoặc không tồn tại */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description FID đã gắn với thiết bị khác (FID_ALREADY_BOUND) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
         };
     };
     unregisterFid: {
@@ -9207,7 +13678,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Hủy đăng ký FID thành công */
+            /** @description Đã xử lý yêu cầu, kể cả khi FID không còn khớp */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9216,168 +13687,13 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
-        };
-    };
-    getExamDetail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description ID của đề thi
-                 * @example 5
-                 */
-                examId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Lấy chi tiết đề thi thành công */
-            200: {
+            /** @description Chưa xác thực hoặc token hết hạn */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
-                };
-            };
-            /** @description Không tìm thấy đề thi */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
-                };
-            };
-        };
-    };
-    exportExam: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Định dạng file xuất (pdf hoặc excel/xlsx)
-                 * @example pdf
-                 */
-                format?: string;
-                /**
-                 * @description Có xuất kèm bảng đáp án đúng hay không
-                 * @example false
-                 */
-                include_answer_key?: boolean;
-                /**
-                 * @description Khổ giấy in
-                 * @example A4
-                 */
-                paper_size?: string;
-            };
-            header?: never;
-            path: {
-                /**
-                 * @description ID của đề thi
-                 * @example 5
-                 */
-                examId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Xuất file đề thi thành công và trả về URL tải về */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
-                };
-            };
-            /** @description Không tìm thấy đề thi */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
-                };
-            };
-        };
-    };
-    generateExam: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateExamRequest"];
-            };
-        };
-        responses: {
-            /** @description Tạo đề thi thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
-                };
-            };
-            /** @description Tham số không hợp lệ: Chưa chọn lớp học phần, không tìm thấy môn học hoặc ngân hàng đề trống */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
-                };
-            };
-            /** @description Từ chối truy cập: Sinh viên không có quyền tạo đề thi */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
-                };
-            };
-        };
-    };
-    getMyExams: {
-        parameters: {
-            query?: {
-                /**
-                 * @description ID đề thi cuối cùng của trang trước (cursor)
-                 * @example 20
-                 */
-                after?: number;
-                /**
-                 * @description Số lượng bản ghi tối đa mỗi trang (mặc định 10, tối đa 20)
-                 * @example 10
-                 */
-                limit?: number;
-                /**
-                 * @description Lọc theo ID môn học
-                 * @example 1
-                 */
-                subject_id?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Lấy danh sách đề thi thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseExamListResponse"];
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
         };
@@ -9497,6 +13813,11 @@ export interface operations {
                  */
                 after?: number;
                 /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
+                /**
                  * @description Số lượng mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
                  */
@@ -9537,6 +13858,11 @@ export interface operations {
                  */
                 after?: number;
                 /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
+                /**
                  * @description Số lượng mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
                  */
@@ -9576,6 +13902,11 @@ export interface operations {
                  * @example 1728200000000
                  */
                 after?: number;
+                /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
                 /**
                  * @description Số lượng bạn bè mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
@@ -9794,7 +14125,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseFriendshipResponseDto"];
                 };
             };
-            /** @description Mối quan hệ bị chặn hoặc không cùng vai trò đào tạo (USER_IS_BLOCKED / ACTION_NOT_ALLOWED) */
+            /** @description Mối quan hệ bị chặn hoặc hai tài khoản khác vai trò (USER_IS_BLOCKED / ACTION_NOT_ALLOWED) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9831,6 +14162,11 @@ export interface operations {
                  * @example 1728200000000
                  */
                 after?: number;
+                /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
                 /**
                  * @description Số lượng lời mời mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
@@ -9872,6 +14208,11 @@ export interface operations {
                  */
                 after?: number;
                 /**
+                 * @description Cursor thời gian|ID từ next_cursor; gửi nguyên chuỗi, ưu tiên hơn after legacy
+                 * @example 2026-11-19T00:00:00Z|42
+                 */
+                cursor?: string;
+                /**
                  * @description Số lượng lời mời mỗi trang (mặc định 20, tối đa 50)
                  * @example 20
                  */
@@ -9899,6 +14240,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseFriendRequestSentListResponseDto"];
+                };
+            };
+        };
+    };
+    cancelSentRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID tài khoản nhận lời mời kết bạn đang chờ do người gọi đã gửi
+                 * @example 42
+                 */
+                receiverId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã rút lời mời */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Không tìm thấy lời mời đang chờ của người gửi */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Lời mời đã được chấp nhận (ALREADY_FRIENDS) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
         };
@@ -10024,6 +14409,11 @@ export interface operations {
                  * @example 1050
                  */
                 after?: number;
+                /**
+                 * @description ID cursor cho chiều before; dùng pagination.before, trang đầu bỏ trống
+                 * @example 42
+                 */
+                before?: number;
                 /**
                  * @description Số lượng bản ghi tối đa mỗi trang (mặc định 10, tối đa 50)
                  * @example 10
@@ -10293,7 +14683,13 @@ export interface operations {
     };
     getCourseClasses: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description ID học kỳ (tùy chọn, chỉ quản trị viên)
+                 * @example 2
+                 */
+                semester_id?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10311,6 +14707,15 @@ export interface operations {
             };
             /** @description Chưa xác thực hoặc token hết hạn */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListCourseClassResponse"];
+                };
+            };
+            /** @description Chỉ quản trị viên được lọc danh sách lớp chung theo học kỳ */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10547,7 +14952,18 @@ export interface operations {
     };
     getMyCourseClasses: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Lấy cả lớp trong lịch sử nếu không chọn semester_id; mặc định false chỉ học kỳ đang hoạt động
+                 * @example false
+                 */
+                include_history?: boolean;
+                /**
+                 * @description Lọc lớp theo học kỳ cụ thể; bỏ trống để dùng phạm vi mặc định/include_history
+                 * @example 42
+                 */
+                semester_id?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10570,6 +14986,649 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseListCourseClassResponse"];
+                };
+            };
+        };
+    };
+    getExamDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID của đề thi
+                 * @example 5
+                 */
+                examId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy chi tiết đề thi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+            /** @description Không tìm thấy đề thi */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+            /** @description Không có quyền xem đề thi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+        };
+    };
+    exportExam: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Định dạng file xuất (pdf hoặc excel/xlsx)
+                 * @example pdf
+                 */
+                format?: string;
+                /**
+                 * @description Có xuất kèm bảng đáp án đúng hay không
+                 * @example false
+                 */
+                include_answer_key?: boolean;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description ID của đề thi
+                 * @example 5
+                 */
+                examId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Xuất file đề thi thành công và trả về URL tải về */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
+                };
+            };
+            /** @description Không tìm thấy đề thi */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
+                };
+            };
+            /** @description Không có quyền xuất đề thi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
+                };
+            };
+        };
+    };
+    generateExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateExamRequest"];
+            };
+        };
+        responses: {
+            /** @description Tạo đề thi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+            /** @description Tham số không hợp lệ hoặc ngân hàng thiếu câu đáp ứng ma trận */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+            /** @description Từ chối truy cập: Sinh viên không có quyền tạo đề thi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamDetailResponse"];
+                };
+            };
+        };
+    };
+    getMyExams: {
+        parameters: {
+            query?: {
+                /**
+                 * @description ID đề thi cuối cùng của trang trước (cursor)
+                 * @example 20
+                 */
+                after?: number;
+                /**
+                 * @description ID cursor cho chiều before; dùng pagination.before, trang đầu bỏ trống
+                 * @example 42
+                 */
+                before?: number;
+                /**
+                 * @description Số lượng bản ghi tối đa mỗi trang (mặc định 10, tối đa 20)
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description Lọc theo ID môn học
+                 * @example 1
+                 */
+                subject_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy danh sách đề thi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamListResponse"];
+                };
+            };
+        };
+    };
+    getBankSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID môn học cần xem thống kê ngân hàng
+                 * @example 12
+                 */
+                subjectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExamBankSummary"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description UUID phiên tải cần kiểm tra
+                 * @example 550e8400-e29b-41d4-a716-446655440000
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái upload; uploaded_parts dùng số thứ tự từ 1 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description UUID, metadata, số phần hoặc trạng thái tải không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Thiếu/sai/hết hạn Bearer AT */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Không có quyền giảng viên/ADMIN hoặc phiên thuộc người khác */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Quota chưa sẵn sàng (1018) hoặc kho lưu trữ không khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Vượt quota ghi R2 toàn tài khoản (1017) */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description UUID do client sinh cho phiên; giữ lại để resume
+                 * @example 550e8400-e29b-41d4-a716-446655440000
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartRequest"];
+            };
+        };
+        responses: {
+            /** @description Trạng thái phiên gồm part_size theo byte, uploaded_parts đã có và media nếu hoàn tất */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description UUID, metadata, số phần hoặc trạng thái tải không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Thiếu/sai/hết hạn Bearer AT */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Không có quyền giảng viên/ADMIN hoặc phiên thuộc người khác */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Quota chưa sẵn sàng (1018) hoặc kho lưu trữ không khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+            /** @description Vượt quota ghi R2 toàn tài khoản (1017) */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseStatus"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description UUID phiên cần hủy
+                 * @example 550e8400-e29b-41d4-a716-446655440000
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã hủy hoặc không còn việc cần hủy; body rỗng */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UUID, metadata, số phần hoặc trạng thái tải không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Thiếu/sai/hết hạn Bearer AT */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Không có quyền giảng viên/ADMIN hoặc phiên thuộc người khác */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quota chưa sẵn sàng (1018) hoặc kho lưu trữ không khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vượt quota ghi R2 toàn tài khoản (1017) */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description UUID phiên cần hoàn tất
+                 * @example 550e8400-e29b-41d4-a716-446655440000
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MediaItem video đã xác minh để gắn vào bài giảng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+            /** @description UUID, metadata, số phần hoặc trạng thái tải không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+            /** @description Thiếu/sai/hết hạn Bearer AT */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+            /** @description Không có quyền giảng viên/ADMIN hoặc phiên thuộc người khác */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+            /** @description Quota chưa sẵn sàng (1018) hoặc kho lưu trữ không khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+            /** @description Vượt quota ghi R2 toàn tài khoản (1017) */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMediaItem"];
+                };
+            };
+        };
+    };
+    partUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description UUID phiên tải
+                 * @example 550e8400-e29b-41d4-a716-446655440000
+                 */
+                id: string;
+                /**
+                 * @description Số thứ tự phần từ 1 đến ceil(file_size/part_size)
+                 * @example 1
+                 */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data.upload_url dùng PUT binary trực tiếp R2 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+            /** @description UUID, metadata, số phần hoặc trạng thái tải không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+            /** @description Thiếu/sai/hết hạn Bearer AT */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+            /** @description Không có quyền giảng viên/ADMIN hoặc phiên thuộc người khác */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+            /** @description Quota chưa sẵn sàng (1018) hoặc kho lưu trữ không khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+            /** @description Vượt quota ghi R2 toàn tài khoản (1017) */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePartUrl"];
+                };
+            };
+        };
+    };
+    editQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID câu hỏi cần sửa
+                 * @example 105
+                 */
+                questionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Chỉnh sửa câu hỏi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
+                };
+            };
+            /** @description Từ chối truy cập: Chỉ giảng viên mới có quyền sửa câu hỏi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
+                };
+            };
+            /** @description Không tìm thấy câu hỏi */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
+                };
+            };
+            /** @description Phiên đã chốt (SESSION_REVIEW_FINALIZED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
+                };
+            };
+        };
+    };
+    retryDuplicateCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID câu hỏi cần dò trùng lại
+                 * @example 105
+                 */
+                questionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
         };
@@ -10615,6 +15674,378 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseExportResponse"];
+                };
+            };
+            /** @description Giảng viên không được phân công môn này trong học kỳ hiện tại */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseExportResponse"];
+                };
+            };
+        };
+    };
+    getSessionDetailForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID của phiên đề xuất
+                 * @example 12
+                 */
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy chi tiết phiên để duyệt thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
+                };
+            };
+            /** @description Từ chối truy cập: Sinh viên không có quyền duyệt câu hỏi */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
+                };
+            };
+            /** @description Không tìm thấy phiên đề xuất */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
+                };
+            };
+        };
+    };
+    completeSessionReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID phiên đề xuất
+                 * @example 12
+                 */
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chốt hoàn tất duyệt phiên thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Phiên chưa có câu hỏi */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Từ chối truy cập: Chỉ giảng viên mới có quyền hoàn tất duyệt */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Không tìm thấy phiên đề xuất */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    getDuplicateMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID câu có cảnh báo trùng
+                 * @example 105
+                 */
+                questionId: number;
+                /**
+                 * @description ID phiên đang duyệt
+                 * @example 30
+                 */
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListDuplicateMatchResponse"];
+                };
+            };
+        };
+    };
+    approveQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveQuestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã ghi quyết định phê duyệt, điểm cộng bằng 0 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseApproveQuestionsResponse"];
+                };
+            };
+            /** @description Danh sách câu hỏi trống hoặc không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseApproveQuestionsResponse"];
+                };
+            };
+            /** @description Phiên đã chốt (SESSION_REVIEW_FINALIZED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseApproveQuestionsResponse"];
+                };
+            };
+        };
+    };
+    rejectQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectQuestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Từ chối câu hỏi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Danh sách câu hỏi trống hoặc không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Phiên đã chốt (SESSION_REVIEW_FINALIZED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    getReviewableSessions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description ID phiên cuối cùng của trang trước (cursor)
+                 * @example 50
+                 */
+                after?: number;
+                /**
+                 * @description ID cursor cho chiều before; dùng pagination.before, trang đầu bỏ trống
+                 * @example 42
+                 */
+                before?: number;
+                /**
+                 * @description Lọc theo ID lớp học phần được phân công
+                 * @example 100
+                 */
+                course_class_id?: number;
+                /**
+                 * @description Số lượng phiên tối đa mỗi trang (mặc định 10, tối đa 50)
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description Lọc tiêu đề/mã bộ câu hỏi, môn học, mã lớp, tên học kỳ hoặc ID phiên; bỏ trống để không lọc
+                 * @example Cơ sở dữ liệu
+                 */
+                q?: string;
+                /**
+                 * @description Tiêu chí sắp xếp
+                 * @example created_at
+                 */
+                sort_by?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lấy danh sách phiên có thể kiểm duyệt thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseReviewableSessionsResponse"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID môn học cần quản lý chủ đề
+                 * @example 12
+                 */
+                subjectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListManagedTopicResponse"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID môn học sẽ chứa chủ đề mới
+                 * @example 12
+                 */
+                subjectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTopicRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseManagedTopicResponse"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID môn học chứa chủ đề
+                 * @example 12
+                 */
+                subjectId: number;
+                /**
+                 * @description ID chủ đề cần cập nhật
+                 * @example 37
+                 */
+                topicId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTopicRequest"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu chủ đề và trả về phiên bản hiện tại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseManagedTopicResponse"];
+                };
+            };
+            /** @description Phiên bản đã thay đổi. Tải lại danh mục trước khi cập nhật. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseManagedTopicResponse"];
                 };
             };
         };
@@ -10674,7 +16105,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Mục đích sử dụng media (AVATAR, COVER, POST, QUESTION, CHAT...) */
-                purpose: "AVATAR" | "COVER" | "QUESTION" | "POST" | "COMMENT" | "CHAT" | "DOCUMENT";
+                purpose: "AVATAR" | "COVER" | "BADGE_ICON" | "QUESTION" | "POST" | "COMMENT" | "CHAT" | "DOCUMENT";
             };
             header?: never;
             path?: never;
@@ -10809,7 +16240,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseDeleteMessageResponseDto"];
                 };
             };
-            /** @description Không có quyền thu hồi tin nhắn của người khác hoặc không thuộc hội thoại (NOT_MESSAGE_OWNER / ACTION_NOT_ALLOWED) */
+            /** @description Không có quyền với tin nhắn hoặc kho ẩn đang khóa (NOT_MESSAGE_OWNER / ACTION_NOT_ALLOWED / HIDDEN_CHAT_LOCKED) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11229,7 +16660,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
-            /** @description Chỉ Giảng viên hoặc Admin mới có quyền (ACCESS_DENIED) */
+            /** @description Bài không phải bài vinh danh hợp lệ hoặc giảng viên không phụ trách lớp học phần của phiên (ACCESS_DENIED) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11238,7 +16669,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
-            /** @description Không tìm thấy bài viết hoặc tài khoản (POST_NOT_FOUND / USER_NOT_FOUND) */
+            /** @description Không tìm thấy bài viết (POST_NOT_FOUND) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11289,54 +16720,6 @@ export interface operations {
             };
         };
     };
-    editQuestion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description ID câu hỏi cần sửa
-                 * @example 105
-                 */
-                questionId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditQuestionRequest"];
-            };
-        };
-        responses: {
-            /** @description Chỉnh sửa câu hỏi thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
-                };
-            };
-            /** @description Từ chối truy cập: Chỉ giảng viên mới có quyền sửa câu hỏi */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
-                };
-            };
-            /** @description Không tìm thấy câu hỏi */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseEditQuestionResponse"];
-                };
-            };
-        };
-    };
     applyAiRefinement: {
         parameters: {
             query?: never;
@@ -11374,7 +16757,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseAiApplyResponse"];
                 };
             };
-            /** @description Không có quyền thực hiện thao tác này (ACCESS_DENIED) */
+            /** @description Không có quyền duyệt lớp */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11385,6 +16768,33 @@ export interface operations {
             };
             /** @description Câu hỏi liên kết không tồn tại (QUESTION_NOT_FOUND) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAiApplyResponse"];
+                };
+            };
+            /** @description Phiên đã chốt hoặc bản AI đã được xử lý */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAiApplyResponse"];
+                };
+            };
+            /** @description Câu hỏi đã thay đổi sau khi yêu cầu tinh chỉnh */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAiApplyResponse"];
+                };
+            };
+            /** @description Cần xác nhận đã tự rà soát cảnh báo BTProp */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11431,7 +16841,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseAiRefineResponse"];
                 };
             };
-            /** @description Lời nhắc vi phạm chính sách hoặc chứa dấu hiệu Prompt Injection (CONTENT_VIOLATES_POLICY) */
+            /** @description Không có quyền duyệt lớp hoặc lời nhắc vi phạm chính sách */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11447,6 +16857,45 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseAiRefineResponse"];
+                };
+            };
+            /** @description Phiên đã chốt kết quả duyệt */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAiRefineResponse"];
+                };
+            };
+        };
+    };
+    streamRefinement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID của câu hỏi cần tinh chỉnh
+                 * @example 42
+                 */
+                questionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiRefineRequest"];
+            };
+        };
+        responses: {
+            /** @description Luồng sự kiện của lượt tinh chỉnh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
         };
@@ -11545,8 +16994,17 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseRateQuestionResponse"];
                 };
             };
-            /** @description Dữ liệu đánh giá không hợp lệ (điểm ngoài khoảng 0-4) */
+            /** @description Dữ liệu đánh giá không hợp lệ */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseRateQuestionResponse"];
+                };
+            };
+            /** @description Câu hỏi thuộc phiên chưa xét duyệt hoặc người gọi không có quyền */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11664,6 +17122,72 @@ export interface operations {
             };
         };
     };
+    reportQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID câu hỏi cần báo lỗi
+                 * @example 105
+                 */
+                questionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Lưu báo lỗi thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Mô tả lỗi bị bỏ trống hoặc dài quá 500 ký tự */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Phiên đăng nhập thiếu hoặc hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Câu hỏi thuộc phiên chưa xét duyệt hoặc người gọi không có quyền */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Không tìm thấy câu hỏi */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
     getQuestionStatistics: {
         parameters: {
             query?: never;
@@ -11763,6 +17287,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Đã có báo cáo đang chờ của bạn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseReportResponseDto"];
+                };
+            };
             /** @description Gửi báo cáo thành công */
             201: {
                 headers: {
@@ -11792,10 +17325,88 @@ export interface operations {
             };
         };
     };
+    uploadEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Binary ảnh bằng chứng, >0 và <=5 MiB, đúng MIME và chữ ký tệp
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Ảnh staging đã tải; dùng data.key trong evidence_keys */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": unknown;
+                };
+            };
+            /** @description Sai định dạng/nội dung ảnh hoặc dung lượng */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMapStringString"];
+                };
+            };
+            /** @description Chưa đăng nhập hoặc AT hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMapStringString"];
+                };
+            };
+            /** @description Quá số lần tải bằng chứng cho phép */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMapStringString"];
+                };
+            };
+            /** @description Kho lưu trữ hoặc quota chưa khả dụng */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMapStringString"];
+                };
+            };
+            /** @description Vượt quota lưu trữ R2 */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseMapStringString"];
+                };
+            };
+        };
+    };
     search: {
         parameters: {
             query?: {
-                /** @description Vị trí bắt đầu tìm kiếm (from offset) */
+                /**
+                 * @description Vị trí bắt đầu tìm kiếm (from offset)
+                 * @example 42
+                 */
                 after?: number;
                 /**
                  * @description Số lượng bản ghi mỗi trang (tối đa 50)
@@ -11856,6 +17467,48 @@ export interface operations {
             };
         };
     };
+    recordConfirmedSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Ghi nhận lượt tìm kiếm thành công */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Từ khóa không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Chưa xác thực người dùng */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
     deleteSavedSearch: {
         parameters: {
             query?: never;
@@ -11887,94 +17540,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseDeleteSavedSearchResponseDto"];
-                };
-            };
-        };
-    };
-    getSessionDetailForReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description ID của phiên đề xuất
-                 * @example 12
-                 */
-                sessionId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Lấy chi tiết phiên để duyệt thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
-                };
-            };
-            /** @description Từ chối truy cập: Sinh viên không có quyền duyệt câu hỏi */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
-                };
-            };
-            /** @description Không tìm thấy phiên đề xuất */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseSessionDetailReviewResponse"];
-                };
-            };
-        };
-    };
-    completeSessionReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description ID phiên đề xuất
-                 * @example 12
-                 */
-                sessionId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Chốt hoàn tất duyệt phiên thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
-                };
-            };
-            /** @description Từ chối truy cập: Chỉ giảng viên mới có quyền hoàn tất duyệt */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
-                };
-            };
-            /** @description Không tìm thấy phiên đề xuất */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
         };
@@ -12023,40 +17588,7 @@ export interface operations {
             };
         };
     };
-    approveQuestions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApproveQuestionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Phê duyệt câu hỏi thành công và trả về số điểm thưởng */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseApproveQuestionsResponse"];
-                };
-            };
-            /** @description Danh sách câu hỏi trống hoặc không hợp lệ */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseApproveQuestionsResponse"];
-                };
-            };
-        };
-    };
-    getMyEnrolledSubjects: {
+    getMyEnrolledCourseClasses: {
         parameters: {
             query?: never;
             header?: never;
@@ -12071,7 +17603,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseListSubjectResponse"];
+                    "*/*": components["schemas"]["GlobalResponseListCourseClassOptionResponse"];
                 };
             };
         };
@@ -12089,6 +17621,11 @@ export interface operations {
                  * @example 10
                  */
                 limit?: number;
+                /**
+                 * @description Tìm theo mã phiên, tiêu đề, nội dung hoặc môn học
+                 * @example IT4409
+                 */
+                q?: string;
                 /**
                  * @description Lọc theo trạng thái phiên đề xuất (PENDING: Chờ duyệt, REVIEWING: Đang duyệt, RESOLVED: Đã xử lý)
                  * @example PENDING
@@ -12262,26 +17799,26 @@ export interface operations {
             };
         };
     };
-    getPendingSessions: {
+    getPracticeCatalog: {
         parameters: {
             query?: {
                 /**
-                 * @description ID phiên cuối cùng của trang trước (cursor)
-                 * @example 50
+                 * @description ID của phiên cuối trang trước
+                 * @example 45
                  */
                 after?: number;
                 /**
-                 * @description Số lượng phiên tối đa mỗi trang (mặc định 10, tối đa 50)
+                 * @description Số bộ mỗi trang (mặc định 10, tối đa 50)
                  * @example 10
                  */
                 limit?: number;
                 /**
-                 * @description Tiêu chí sắp xếp
-                 * @example created_at
+                 * @description Một phần tiêu đề hoặc mã phiên, tối đa 120 ký tự
+                 * @example IT4409
                  */
-                sort_by?: string;
+                q?: string;
                 /**
-                 * @description Lọc theo ID môn học
+                 * @description ID môn học
                  * @example 1
                  */
                 subject_id?: number;
@@ -12292,13 +17829,31 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Lấy danh sách phiên chờ duyệt thành công */
+            /** @description Lấy danh sách bộ câu hỏi thành công */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponsePendingSessionsResponse"];
+                    "*/*": components["schemas"]["GlobalResponsePracticeCatalogResponse"];
+                };
+            };
+            /** @description Tham số không hợp lệ */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePracticeCatalogResponse"];
+                };
+            };
+            /** @description Phiên đăng nhập thiếu hoặc hết hạn */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponsePracticeCatalogResponse"];
                 };
             };
         };
@@ -12325,7 +17880,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseProposeSessionResponse"];
                 };
             };
-            /** @description Dữ liệu không hợp lệ hoặc môn học không tồn tại */
+            /** @description Dữ liệu không hợp lệ hoặc lớp học phần không thuộc học kỳ hiện tại */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12334,7 +17889,7 @@ export interface operations {
                     "*/*": components["schemas"]["GlobalResponseProposeSessionResponse"];
                 };
             };
-            /** @description Từ chối truy cập: Sinh viên chưa đăng ký lớp học phần thuộc môn này */
+            /** @description Từ chối truy cập: Người dùng không có quyền đề xuất cho lớp học phần này */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12350,39 +17905,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseProposeSessionResponse"];
-                };
-            };
-        };
-    };
-    rejectQuestions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RejectQuestionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Từ chối câu hỏi thành công */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
-                };
-            };
-            /** @description Danh sách câu hỏi trống hoặc không hợp lệ */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
                 };
             };
         };
@@ -12492,6 +18014,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseListSubjectResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description ID môn học cần tra cứu chủ đề
+                 * @example 12
+                 */
+                subjectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListTopicResponse"];
                 };
             };
         };
@@ -12653,7 +18201,7 @@ export interface operations {
                  */
                 limit?: number;
                 /**
-                 * @description Lọc theo trạng thái phiên (chỉ có tác dụng khi xem chính mình)
+                 * @description Lọc theo trạng thái phiên
                  * @example RESOLVED
                  */
                 status?: "PENDING" | "REVIEWING" | "RESOLVED";
@@ -12677,6 +18225,15 @@ export interface operations {
         responses: {
             /** @description Lấy danh sách phiên thành công */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseSubmissionsResponse"];
+                };
+            };
+            /** @description Không được xem danh sách phiên của tài khoản khác */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12766,7 +18323,7 @@ export interface operations {
             };
         };
     };
-    deleteMyProfile: {
+    requestAccountDeletion: {
         parameters: {
             query?: never;
             header?: never;
@@ -12775,13 +18332,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Xóa hồ sơ thành công */
+            /** @description Trả về thời điểm xóa đã lên lịch */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseAccountDeletionResponse"];
                 };
             };
             /** @description Chưa xác thực hoặc token hết hạn (TOKEN_INVALID_OR_EXPIRED) */
@@ -12790,7 +18347,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseAccountDeletionResponse"];
                 };
             };
             /** @description Tài khoản đã bị khóa (ACCOUNT_NOT_ACTIVE) */
@@ -12799,7 +18356,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                    "*/*": components["schemas"]["GlobalResponseAccountDeletionResponse"];
+                };
+            };
+        };
+    };
+    getAccountDeletionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAccountDeletionResponse"];
+                };
+            };
+        };
+    };
+    cancelAccountDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã hết thời hạn hủy yêu cầu xóa */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseAccountDeletionResponse"];
                 };
             };
         };
@@ -12846,6 +18443,15 @@ export interface operations {
             };
             /** @description Không tìm thấy hồ sơ người dùng (USER_NOT_FOUND) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+            /** @description Đã vượt giới hạn số lần thử PIN */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

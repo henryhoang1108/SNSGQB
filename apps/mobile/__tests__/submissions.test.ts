@@ -44,6 +44,19 @@ test("empty page remains empty; absent/null optional fields are safe", () => {
   expect(submissionDetail.parse({ questions: null, status: null }).questions).toBeNull();
   expect(nextSubmissionCursor(submissionsPage.parse({ pagination: { has_next: true, after: null } }))).toBeUndefined();
 });
+test("filters travel with the cursor and all filtered lists invalidate together", async () => {
+  const owner = questionBankScope()!;
+  const filters = { subject_id: 8, status: "REVIEWING" as const, q: "Systems" };
+  jest.mocked(api.get).mockResolvedValue({ contents: [] });
+  await getMySubmissions(owner, 70, undefined, filters);
+  expect(api.get).toHaveBeenCalledWith("/sessions/my-submissions", { ...filters, after: 70, limit: 10 }, { signal: undefined });
+  const key = submissionKeys.filtered(owner, filters);
+  queryClient.setQueryData(key, {});
+  expect(queryClient.getQueryData(submissionKeys.filtered(owner, { status: "PENDING" }))).toBeUndefined();
+  await invalidateSubmissions(owner);
+  expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  await expect(getMySubmissions(owner, undefined, undefined, { q: "x".repeat(201) })).rejects.toThrow();
+});
 test("malformed response and unknown status do not become empty success", async () => {
   jest.mocked(api.get).mockResolvedValue({ contents: [{ status: "APPROVED" }] });
   await expect(getMySubmissions(questionBankScope()!)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
@@ -80,6 +93,35 @@ test("deletion/reordering retains correct question IDs; new question uses null I
   const payload = mapSubmissionUpdate(draft);
   expect(payload.questions.map(q => q.question_id)).toEqual([10002, 10001, null]);
   expect(payload.questions.map(q => q.question_id)).not.toContain(first.question_id);
+});
+test("difficulty survives editing and the undisclosed source URL changes only on explicit input", () => {
+  const row = detail();
+  row.questions![0]!.difficulty = "HARD";
+  const draft = prefillSubmission(row);
+  expect(mapSubmissionUpdate(draft).questions[0]?.difficulty).toBe("HARD");
+  expect(mapSubmissionUpdate(draft)).not.toHaveProperty("source_url");
+  draft.questions[0]!.difficulty = "UNCLASSIFIED";
+  draft.source_url = "https://example.org/new";
+  expect(mapSubmissionUpdate(draft)).toMatchObject({ source_url: draft.source_url });
+  expect(mapSubmissionUpdate(draft).questions[0]?.difficulty).toBe("UNCLASSIFIED");
+});
+
+test("editing a question preserves a retired topic until explicitly replaced or cleared", () => {
+  const row = detail();
+  Object.assign(row.questions![0]!, { topic_id: 42, topic_name: "Legacy" });
+  const draft = prefillSubmission(row);
+  const question = draft.questions[0]!;
+  expect(question.topic_id).toBe(42);
+  question.content = "Updated";
+  const unchanged = mapSubmissionUpdate(draft).questions[0];
+  expect(unchanged).not.toHaveProperty("topic_id");
+  expect(unchanged).not.toHaveProperty("clear_topic");
+  expect(unchanged).not.toHaveProperty("originalTopic");
+  question.topic_id = 43;
+  expect(mapSubmissionUpdate(draft).questions[0]).toMatchObject({ topic_id: 43 });
+  delete question.topic_id;
+  expect(mapSubmissionUpdate(draft).questions[0]).toMatchObject({ clear_topic: true });
+  expect(mapSubmissionUpdate(draft).questions[0]).not.toHaveProperty("topic_id");
 });
 test("incomplete detail cannot silently fabricate source/IDs/correctness", () => {
   const row = detail(); row.questions![0]!.source = null;

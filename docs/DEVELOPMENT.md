@@ -19,7 +19,7 @@ PowerShell nếu `npm.ps1`/`npx.ps1` bị execution policy chặn, dùng `npm.cm
 
 ## Mobile
 
-Copy `apps/mobile/.env.example` thành `apps/mobile/.env`; mặc định kết nối server HTTPS/WSS được cung cấp. Không gọi API admin. Các route `chat`, `question`, `exam`, `game`, `settings` có placeholder; route riêng tư có guard, đề thi chỉ cho giảng viên.
+Sao chép `apps/mobile/.env.example` thành `apps/mobile/.env`. Mặc định ứng dụng kết nối server HTTPS/WSS được cung cấp. Mobile không gọi API admin. Các route `chat`, `question`, `game`, `settings` có placeholder. Các route riêng tư yêu cầu đăng nhập. Giảng viên mở tab **Đề thi** để tạo đề và xuất tệp PDF/XLSX. [Hướng dẫn Module 20](../apps/mobile/README.md#module-20--đề-thi-và-xuất-tài-liệu)
 
 ```sh
 npm --workspace sqb-mobile run android

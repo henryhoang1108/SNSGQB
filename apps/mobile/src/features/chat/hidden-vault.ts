@@ -51,6 +51,7 @@ export function isKnownHiddenConversation(owner: string, id: number) {
   return state.owner === owner && state.knownHidden[id] === true;
 }
 function purgeRoom(owner: string, id: number) {
+  queryClient.removeQueries({ queryKey: ["chat", owner, "direct-peer", id] });
   queryClient.removeQueries({ queryKey: ["chat", owner, "messages", id] });
   queryClient.removeQueries({ queryKey: ["chat", owner, "members", id] });
   queryClient.removeQueries({ queryKey: ["chat", owner, "room-access", id] });

@@ -16,7 +16,7 @@ import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { answerRequestSchema, mapAnswer, practiceQuestionSchema, rateRequestSchema, reportRequestSchema, sessionQuestionsSchema, statisticsSchema, toggleAnswer, visibleResult } from "../src/features/practice/model";
 import { demoPracticeSession } from "./fixtures/practice";
-import { loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, practiceError, sendPracticeAction } from "../src/features/practice/service";
+import { loadPracticeCatalog, loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, practiceError, sendPracticeAction } from "../src/features/practice/service";
 import { invalidatePractice, practiceKeys, recordPracticeError, recordPracticeSuccess, type PracticeMutationInput } from "../src/features/practice/queries";
 import { usePracticeState } from "../src/features/practice/practice.store";
 const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
@@ -27,11 +27,33 @@ beforeEach(() => {
   useAuthStore.setState({ user }); queryClient.clear(); usePracticeState.getState().clear();
 });
 afterAll(() => queryClient.clear());
+test("catalog uses the documented filters, cursor and a public-only projection", async () => {
+  const owner = questionBankScope()!;
+  const filters = { subject_id: 7, q: "set" };
+  const signal = new AbortController().signal;
+  jest.mocked(api.get).mockResolvedValue({ contents: [{ session_id: 9, question_counts: 3, author_id: 42, approved_question_count: 1 }],
+    pagination: { after: 9, has_next: true } });
+  const page = await loadPracticeCatalog(owner, filters, 20, signal);
+  expect(api.get).toHaveBeenCalledWith("/sessions/practice-catalog", { ...filters, limit: 10, after: 20 }, { signal });
+  expect(page.contents).toEqual([{ session_id: 9, question_counts: 3 }]);
+  expect(page.pagination?.after).toBe(9);
+  expect(practiceKeys.catalog(owner, filters)).not.toEqual(practiceKeys.catalog(owner, { q: "different" }));
+  await expect(loadPracticeCatalog(owner, { q: "x".repeat(121) })).rejects.toThrow();
+  expect(api.get).toHaveBeenCalledTimes(1);
+});
 test("question DTO maps optional/nullable interactions and does not require exposed answers", () => {
   expect(practiceQuestionSchema.parse({ question_id: 1, options: [{ key: "A", text: "A" }], hidden_fields: null, my_interaction: { answered: false } }).options?.[0]).not.toHaveProperty("is_correct");
   expect(sessionQuestionsSchema.parse({ questions: [] }).questions).toEqual([]);
   expect(sessionQuestionsSchema.parse({ questions: null }).questions).toBeNull();
   expect(practiceQuestionSchema.safeParse({ source: "AI" }).success).toBe(false);
+});
+test.each([false, null, undefined])("session parsing removes solution data from the cache when answered=%s", answered => {
+  const q = { options: [{ key: "A", text: "Choice", is_correct: true, media_id: 8 }], my_interaction: { answered },
+    hidden_fields: { correct_answer: "A", explanation: "Solution", was_correct: true } };
+  const parsed = sessionQuestionsSchema.parse({ questions: [q] }).questions![0]!;
+  expect(parsed).not.toHaveProperty("hidden_fields");
+  expect(parsed.options).toEqual([{ key: "A", text: "Choice", media_id: 8 }]);
+  expect(practiceQuestionSchema.parse({ ...q, my_interaction: { answered: true } }).hidden_fields).toEqual(q.hidden_fields);
 });
 test("select and unselect supports multiple keys without mutating input", () => {
   const previous = ["A"]; const next = toggleAnswer(previous, "B");
@@ -42,6 +64,7 @@ test("answer mapping uses keys and optional current question timestamp exactly",
   expect(mapAnswer(question(), ["A", "B", "A"])).toEqual({ selected_options: ["A", "B"], question_updated_at: "2026-11-01T08:00:00Z" });
   expect(mapAnswer({ ...question(), updated_at: undefined }, ["A"])).toEqual({ selected_options: ["A"] });
   expect(() => mapAnswer(question(), ["Z"])).toThrow("Phương án");
+  expect(() => mapAnswer({ ...question(), options: [{ key: "A" }, {}] }, ["A"])).toThrow("Phương án");
   expect(() => mapAnswer(question(), [])).toThrow();
   expect(answerRequestSchema.safeParse({ selected_options: ["A"], question_updated_at: "bad" }).success).toBe(false);
 });
@@ -120,6 +143,41 @@ test.each(["TIMEOUT", "NETWORK"])("%s means uncertain; answer remains blocked wi
 test("malformed success becomes uncertain instead of success", async () => {
   jest.mocked(request).mockResolvedValue({ is_correct: "yes" }); const v = input();
   await expect(sendPracticeAction(v.owner, v.questionId, v.action)).rejects.toMatchObject({ code: "UNCERTAIN" });
+});
+test.each([true, false])("a fresh read reconciles an uncertain answer when the server returns answered=%s", async answered => {
+  const v = input(); const key = "8401:84011";
+  usePracticeState.getState().change(v.owner, key, "A", question().updated_at);
+  recordPracticeError(new ApiError("TIMEOUT", "Interrupted", 0), v);
+  jest.mocked(api.get).mockResolvedValue({ session_id: 8401, questions: [{ ...question(), my_interaction: { answered } }] });
+  await loadPracticeSession(v.owner, 8401);
+  expect(usePracticeState.getState().answers[key]).toMatchObject({ blocked: answered ? "answered" : undefined, selected: ["A"] });
+  expect(request).not.toHaveBeenCalled();
+});
+test("an older read cannot unlock an interrupted submission, and missing interaction state keeps it blocked", async () => {
+  const v = input(); const key = "8401:84011";
+  usePracticeState.getState().change(v.owner, key, "A", question().updated_at);
+  let finish!: (v: unknown) => void;
+  jest.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const oldRead = loadPracticeSession(v.owner, 8401);
+  recordPracticeError(new ApiError("NETWORK", "Interrupted", 0), v);
+  finish(demoPracticeSession()); await oldRead;
+  expect(usePracticeState.getState().answers[key]?.blocked).toBe("uncertain");
+  jest.mocked(api.get).mockResolvedValue({ questions: [{ ...question(), my_interaction: null }] });
+  await loadPracticeSession(v.owner, 8401);
+  expect(usePracticeState.getState().answers[key]?.blocked).toBe("uncertain");
+});
+test("a 412 requires a fresh version and a new selection", async () => {
+  const v = input(); const key = "8401:84011";
+  usePracticeState.getState().change(v.owner, key, "A", question().updated_at);
+  recordPracticeError(new ApiError("STALE", "Changed", 412), v);
+  jest.mocked(api.get).mockResolvedValueOnce(demoPracticeSession());
+  await loadPracticeSession(v.owner, 8401);
+  expect(usePracticeState.getState().answers[key]?.blocked).toBe("stale");
+  const version = "2026-11-02T08:00:00Z";
+  jest.mocked(api.get).mockResolvedValueOnce({ questions: [{ ...question(), updated_at: version }] });
+  await loadPracticeSession(v.owner, 8401);
+  expect(usePracticeState.getState().answers[key]).toMatchObject({ blocked: undefined, selected: [], version });
+  expect(request).not.toHaveBeenCalled();
 });
 test("409 locks answered, 412 clears choices and blocks until refreshed version", () => {
   const v = input(); const s = usePracticeState.getState(); s.change(v.owner, "8401:84011", "A", question().updated_at);

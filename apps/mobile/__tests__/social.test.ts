@@ -9,16 +9,16 @@ jest.mock("@/store/auth.store", () => {
 });
 jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {} }));
 jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn() }));
-jest.mock("@/api/media", () => ({ uploadMedia: jest.fn() }));
+jest.mock("@/api/media", () => ({ uploadMediaItems: jest.fn() }));
 import { api, ApiError, request } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { feedPageSchema, commentSchema, postSchema, postWriteSchema, nextCursor, isMine } from "../src/features/social/model";
-import { getSocialFeed, getPost, getComments, writeSocial, socialError, type SocialAction } from "../src/features/social/service";
+import { getNewFeedCount, getSocialFeed, getPost, getComments, writeSocial, socialError, type SocialAction } from "../src/features/social/service";
 import { socialKeys, invalidateSocial, recordSocialSuccess } from "../src/features/social/queries";
 import { pickAndUploadPostImage, pickAndUploadPostImages, validateSocialImage } from "../src/features/social/media";
-import { uploadMedia } from "@/api/media";
+import { uploadMediaItems } from "@/api/media";
 import * as ImagePicker from "expo-image-picker";
 import expoConfig from "../app.config";
 const user = { userId: 7, fullName: "Test", username: "test", role: "STUDENT" as const };
@@ -45,6 +45,17 @@ test("pagination consumes backend after only and stops repeated cursors", () => 
   expect(nextCursor(page, 5)).toBeUndefined(); expect(nextCursor(page, 3, [5])).toBeUndefined();
   expect(nextCursor({ pagination: { has_next: false, after: 5 } })).toBeUndefined();
 });
+test("feed preserves published author roles and reads the new count using epoch milliseconds", async () => {
+  const owner = questionBankScope()!;
+  expect(feedPageSchema.parse({ items: [{ actor: { role: "SYSTEM" } }] }).items?.[0]?.actor?.role).toBe("SYSTEM");
+  jest.mocked(api.get).mockResolvedValue({ new_count: 3 });
+  await expect(getNewFeedCount(owner, 1735689600000)).resolves.toEqual({ new_count: 3 });
+  expect(api.get).toHaveBeenCalledWith("/activity-feeds/new-count", { since: 1735689600000 }, { signal: undefined });
+  jest.mocked(api.get).mockResolvedValue({ new_count: -1 });
+  await expect(getNewFeedCount(owner, 0)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  useAuthStore.setState({ user: null });
+  await expect(getNewFeedCount(owner, 0)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+});
 test("feed API is activity-feeds with correct cursor; errors never fall back to mock", async () => {
   const page = { items: [], pagination: { has_next: false } }; jest.mocked(api.get).mockResolvedValue(page);
   await expect(getSocialFeed(questionBankScope()!, 3)).resolves.toEqual(page);
@@ -67,6 +78,25 @@ test("new post is SOCIAL_POST and updates do not invent post_type or subject_id"
   expect(request).toHaveBeenLastCalledWith("/posts", { method: "POST", body: { ...body(), post_type: "SOCIAL_POST" }, skipRefresh: true });
   jest.mocked(request).mockResolvedValue({ post_id: 11, updated_at: "now" }); await writeSocial(owner, { kind: "updatePost", postId: 11, body: body() });
   expect(request).toHaveBeenLastCalledWith("/posts/11", { method: "PUT", body: body(), skipRefresh: true });
+});
+test("lecture creation accepts media-only posts and checks the role, subject and uploaded media", async () => {
+  const video = { type: "VIDEO" as const, key: "lecture-videos/key", url: "https://media.example/lecture.mp4" };
+  const lecture = { post_type: "LEARNING_VIDEO" as const, visibility: "FRIENDS" as const, subject_id: 3, media_urls: [video] };
+  const create = (body: typeof lecture) => writeSocial(questionBankScope()!, { kind: "createPost", body });
+  await expect(create(lecture)).rejects.toMatchObject({ status: 403 });
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  await expect(create({ ...lecture, subject_id: 0 })).rejects.toThrow();
+  await expect(create({ ...lecture, media_urls: [{ ...video, key: "" }] })).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+  await create(lecture);
+  expect(request).toHaveBeenCalledWith("/posts", { method: "POST", body: lecture, skipRefresh: true });
+});
+test("a visibility-only edit omits media and a mismatched deletion acknowledgement is uncertain", async () => {
+  const owner = questionBankScope()!;
+  await writeSocial(owner, { kind: "updatePost", postId: 11, body: { visibility: "FRIENDS" } });
+  expect(request).toHaveBeenCalledWith("/posts/11", { method: "PUT", body: { visibility: "FRIENDS" }, skipRefresh: true });
+  jest.mocked(request).mockResolvedValue({ post_id: 12 });
+  await expect(writeSocial(owner, { kind: "deletePost", postId: 11 })).rejects.toMatchObject({ code: "UNCERTAIN" });
 });
 test("post delete waits for backend ack and uses DELETE with no body", async () => {
   jest.mocked(request).mockResolvedValue({ post_id: 11 });
@@ -159,23 +189,23 @@ test("a stale owner cannot issue feed reads or post writes", async () => {
 });
 test("media validates GIF, >4MB and total images before presign", async () => {
   expect(() => validateSocialImage({ fileName: "a.GIF" })).toThrow("GIF"); expect(() => validateSocialImage({}, 4 * 1024 * 1024 + 1)).toThrow("4 MB");
-  await expect(pickAndUploadPostImage(questionBankScope()!, 4)).rejects.toThrow("4 ảnh"); expect(uploadMedia).not.toHaveBeenCalled();
+  await expect(pickAndUploadPostImage(questionBankScope()!, 4)).rejects.toThrow("4 ảnh"); expect(uploadMediaItems).not.toHaveBeenCalled();
 });
 test("image picker cancellation does not upload; valid POST image must be verified", async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: true, assets: null });
-  await expect(pickAndUploadPostImage(questionBankScope()!, 0)).resolves.toBeNull(); expect(uploadMedia).not.toHaveBeenCalled();
+  await expect(pickAndUploadPostImage(questionBankScope()!, 0)).resolves.toBeNull(); expect(uploadMediaItems).not.toHaveBeenCalled();
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///a.png", mimeType: "image/png", fileName: "a.png", fileSize: 3, width: 10, height: 20 }] });
   const original = global.fetch; global.fetch = jest.fn().mockResolvedValue({ blob: () => Promise.resolve(new Blob(["abc"], { type: "image/png" })) });
-  jest.mocked(uploadMedia).mockResolvedValue(["https://example.org/a.png"]);
+  jest.mocked(uploadMediaItems).mockResolvedValue([{ key: "images/a.png", url: "https://example.org/a.png" }]);
   try {
-    await expect(pickAndUploadPostImage(questionBankScope()!, 1)).resolves.toMatchObject({ url: "https://example.org/a.png", type: "IMAGE", width: 10, height: 20 });
-    expect(uploadMedia).toHaveBeenCalledWith([expect.objectContaining({ purpose: "POST", content_type: "image/png" })], { existingPostImages: 1, verify: true, signal: undefined });
+    await expect(pickAndUploadPostImage(questionBankScope()!, 1)).resolves.toMatchObject({ key: "images/a.png", url: "https://example.org/a.png", type: "IMAGE", width: 10, height: 20 });
+    expect(uploadMediaItems).toHaveBeenCalledWith([expect.objectContaining({ purpose: "POST", content_type: "image/png" })], { existingPostImages: 1, verify: true, signal: undefined });
   } finally { global.fetch = original; }
 });
 test("failed media verification never returns an attachment or creates a post", async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///a.png", mimeType: "image/png", fileSize: 3, width: 10, height: 10 }] });
   const original = global.fetch; global.fetch = jest.fn().mockResolvedValue({ blob: () => Promise.resolve(new Blob(["abc"], { type: "image/png" })) });
-  jest.mocked(uploadMedia).mockRejectedValue(new Error("Verify failed"));
+  jest.mocked(uploadMediaItems).mockRejectedValue(new Error("Verify failed"));
   try { await expect(pickAndUploadPostImage(questionBankScope()!, 0)).rejects.toThrow("Verify failed"); expect(request).not.toHaveBeenCalled(); }
   finally { global.fetch = original; }
 });
@@ -184,7 +214,7 @@ test("account switch while picking prevents any presign/upload", async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const pending = pickAndUploadPostImage(questionBankScope()!, 0); useAuthStore.setState({ user: { ...user, userId: 88 } });
   finish({ canceled: false, assets: [{ uri: "file:///a.png", width: 1, height: 1, mimeType: "image/png" }] });
-  await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" }); expect(uploadMedia).not.toHaveBeenCalled();
+  await expect(pending).rejects.toMatchObject({ code: "SESSION_CHANGED" }); expect(uploadMediaItems).not.toHaveBeenCalled();
 });
 test("lecturer-note permission never grants post ownership", async () => {
   jest.mocked(api.get).mockResolvedValue({ ...post(), can_edit_lecturer_note: true, author: { user_id: 99 } });
@@ -197,12 +227,12 @@ test("multi-select uses remaining capacity and uploads/verifies the ordered batc
   const assets = [pickedAsset(1), pickedAsset(2), pickedAsset(3)];
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets });
   const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
-  const urls = assets.map((_, index) => `https://example.org/photo-${index}.png`); jest.mocked(uploadMedia).mockResolvedValue(urls);
+  const urls = assets.map((_, index) => `https://example.org/photo-${index}.png`); jest.mocked(uploadMediaItems).mockResolvedValue(urls.map((url, i) => ({ key: `images/${i}`, url })));
   try {
     const result = await pickAndUploadPostImages(questionBankScope()!, 1);
     expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ allowsMultipleSelection: true, selectionLimit: 3, orderedSelection: true, allowsEditing: false }));
-    expect(uploadMedia).toHaveBeenCalledTimes(1); expect(jest.mocked(uploadMedia).mock.calls[0]![0]).toHaveLength(3);
-    expect(uploadMedia).toHaveBeenCalledWith(expect.any(Array), { existingPostImages: 1, verify: true, signal: undefined });
+    expect(uploadMediaItems).toHaveBeenCalledTimes(1); expect(jest.mocked(uploadMediaItems).mock.calls[0]![0]).toHaveLength(3);
+    expect(uploadMediaItems).toHaveBeenCalledWith(expect.any(Array), { existingPostImages: 1, verify: true, signal: undefined });
     expect(result.map(item => item.url)).toEqual(urls); expect(result.map(item => item.width)).toEqual([101, 102, 103]); expect(request).not.toHaveBeenCalled();
   } finally { fetchMock.mockRestore(); }
 });
@@ -212,7 +242,7 @@ test("multi-select cancellation and a full post never upload or create attachmen
   await expect(pickAndUploadPostImages(questionBankScope()!, 0)).resolves.toEqual([]);
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockClear();
   await expect(pickAndUploadPostImages(questionBankScope()!, 4)).rejects.toThrow("4 ảnh");
-  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled();
+  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled(); expect(uploadMediaItems).not.toHaveBeenCalled();
 });
 
 test.each(["too-many", "gif", "size"])("invalid %s batch fails before reading or uploading any selected file", async reason => {
@@ -223,7 +253,7 @@ test.each(["too-many", "gif", "size"])("invalid %s batch fails before reading or
   const fetchMock = jest.spyOn(globalThis, "fetch");
   try {
     await expect(pickAndUploadPostImages(questionBankScope()!, reason === "too-many" ? 3 : 0)).rejects.toThrow();
-    expect(fetchMock).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled(); expect(uploadMediaItems).not.toHaveBeenCalled(); expect(request).not.toHaveBeenCalled();
   } finally { fetchMock.mockRestore(); }
 });
 
@@ -231,15 +261,15 @@ test("invalid bytes in a later image prevent presigning the entire batch", async
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1), pickedAsset(2)] });
   const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValueOnce({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response)
     .mockResolvedValueOnce({ blob: async () => ({ type: "image/png", size: 4 * 1024 * 1024 + 1 }) } as Response);
-  try { await expect(pickAndUploadPostImages(questionBankScope()!, 0)).rejects.toThrow("4 MB"); expect(uploadMedia).not.toHaveBeenCalled(); }
+  try { await expect(pickAndUploadPostImages(questionBankScope()!, 0)).rejects.toThrow("4 MB"); expect(uploadMediaItems).not.toHaveBeenCalled(); }
   finally { fetchMock.mockRestore(); }
 });
 
 test.each(["verify", "missing-url"])("batch %s failure never returns a partial selection", async reason => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1), pickedAsset(2)] });
   const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
-  if (reason === "verify") jest.mocked(uploadMedia).mockRejectedValue(new Error("Verify failed"));
-  else jest.mocked(uploadMedia).mockResolvedValue(["https://example.org/only-one.png"]);
+  if (reason === "verify") jest.mocked(uploadMediaItems).mockRejectedValue(new Error("Verify failed"));
+  else jest.mocked(uploadMediaItems).mockResolvedValue([{ key: "images/only-one.png", url: "https://example.org/only-one.png" }]);
   try { await expect(pickAndUploadPostImages(questionBankScope()!, 0)).rejects.toThrow(); expect(request).not.toHaveBeenCalled(); }
   finally { fetchMock.mockRestore(); }
 });
@@ -251,14 +281,14 @@ test.each(["abort", "session"])("%s while reading a batch stops it before presig
     if (reason === "abort") abort.abort(); else jest.mocked(getAuthSessionVersion).mockReturnValue(2);
     return new Blob(["abc"], { type: "image/png" });
   } } as Response);
-  try { await expect(pickAndUploadPostImages(owner, 0, abort.signal)).rejects.toThrow(); expect(fetchMock).toHaveBeenCalledTimes(1); expect(uploadMedia).not.toHaveBeenCalled(); }
+  try { await expect(pickAndUploadPostImages(owner, 0, abort.signal)).rejects.toThrow(); expect(fetchMock).toHaveBeenCalledTimes(1); expect(uploadMediaItems).not.toHaveBeenCalled(); }
   finally { fetchMock.mockRestore(); }
 });
 
 test("camera choice remains single-photo and never opens the library multi-selector", async () => {
   jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({ granted: true } as any);
   jest.mocked(ImagePicker.launchCameraAsync).mockResolvedValue({ canceled: false, assets: [pickedAsset(1)] });
-  jest.mocked(uploadMedia).mockResolvedValue(["https://example.org/camera.png"]);
+  jest.mocked(uploadMediaItems).mockResolvedValue([{ key: "images/camera.png", url: "https://example.org/camera.png" }]);
   const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({ blob: async () => new Blob(["abc"], { type: "image/png" }) } as Response);
   try {
     await expect(pickAndUploadPostImages(questionBankScope()!, 2, undefined, "camera")).resolves.toHaveLength(1);

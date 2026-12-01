@@ -19,6 +19,7 @@ export async function searchSystem(owner: string, term: string, type: SearchType
 }
 export async function getNotifications(owner: string, after?: number, signal?: AbortSignal) {
   assertDiscoveryOwner(owner);
+  if (after != null) id.parse(after);
   const raw = await api.get<unknown>("/notifications", { limit: 20, ...(after == null ? {} : { after }) }, { signal });
   assertDiscoveryOwner(owner); return parseResponse(notificationPageSchema, raw);
 }

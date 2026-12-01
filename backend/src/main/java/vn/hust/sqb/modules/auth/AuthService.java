@@ -39,7 +39,7 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BusinessException(ApiCode.INCORRECT_IDENTIFIER);
         }
-        if (!user.isVerified()) {
+        if (!user.isActive() || !user.isVerified()) {
             throw new BusinessException(ApiCode.ACCOUNT_NOT_ACTIVE);
         }
 

@@ -11,8 +11,8 @@ export function AnswerFeedback({ result }: { result: AnswerResult | null }) {
   if (!result) return null;
   return <AppCard>
     <Feedback tone={result.is_correct === false ? "error" : result.is_correct === true ? "success" : "info"}
-      message={result.is_correct === true ? "Backend xác nhận: Chính xác" : result.is_correct === false ? "Backend xác nhận: Chưa chính xác" : "Backend đã ghi nhận; phản hồi không có kết quả đúng/sai."} />
-    {result.correct_answer != null && <Text selectable style={{ color: c.textPrimary }}>Đáp án backend: {result.correct_answer}</Text>}
+      message={result.is_correct === true ? "Chính xác" : result.is_correct === false ? "Chưa chính xác" : "Đã ghi nhận câu trả lời. Phản hồi không có kết quả chấm."} />
+    {result.correct_answer != null && <Text selectable style={{ color: c.textPrimary }}>Đáp án đúng: {result.correct_answer}</Text>}
     {result.explanation != null && <Text selectable style={{ color: c.textPrimary, lineHeight: 24 }}>Giải thích: {result.explanation}</Text>}
   </AppCard>;
 }

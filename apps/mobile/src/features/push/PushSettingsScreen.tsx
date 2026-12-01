@@ -6,6 +6,8 @@ import { enableDeviceFid, unregisterDeviceFid } from "@/store/auth.store";
 import { errorMessage } from "@/utils/errors";
 import { nativePushAvailable, requestPushPermission } from "./native";
 import { questionBankScope } from "@/features/questionbank/selection.store";
+import { useDiscoveryOwner } from "@/features/discovery/queries";
+import PushPreferences from "./PushPreferences";
 
 export default function PushSettingsScreen() {
   const { colors, typography } = useAppTheme();
@@ -13,6 +15,7 @@ export default function PushSettingsScreen() {
   const [feedback, setFeedback] = useState<{ message: string; tone: "info" | "error" }>();
   const lock = useRef(false);
   const available = nativePushAvailable();
+  const scope = useDiscoveryOwner();
 
   async function update(enable: boolean) {
     const owner = questionBankScope();
@@ -42,8 +45,8 @@ export default function PushSettingsScreen() {
     }
   }
 
-  return <ScreenContainer><AppCard>
-    <Text accessibilityRole="header" style={{ ...typography.heading, color: colors.textPrimary }}>Thông báo đẩy</Text>
+  return <ScreenContainer>{scope && <PushPreferences key={scope} owner={scope} />}<AppCard>
+    <Text accessibilityRole="header" style={{ ...typography.heading, color: colors.textPrimary }}>Thông báo trên thiết bị này</Text>
     {!available && <Feedback tone="info" message="Thông báo đẩy cần bản native có cấu hình Firebase." />}
     <AppButton icon="bell" title="Cho phép thông báo" disabled={!available || busy} onPress={() => void update(true)} />
     <AppButton title="Hủy liên kết thông báo đẩy" variant="secondary" disabled={!available || busy} onPress={() => void update(false)} />

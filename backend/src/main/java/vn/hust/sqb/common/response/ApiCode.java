@@ -79,6 +79,8 @@ public enum ApiCode {
     INVALID_PIN("3026", "Mã PIN không đúng"),
     PIN_NOT_SET("3027", "Chưa thiết lập mã PIN"),
     NO_MORE_DATA("3028", "Đã hết dữ liệu"),
+    SESSION_REVIEW_FINALIZED("SESSION_REVIEW_FINALIZED", "Phiên đã chốt kết quả xét duyệt"),
+    QUESTION_VERSION_MISMATCH("QUESTION_VERSION_MISMATCH", "Câu hỏi đã thay đổi. Vui lòng tải lại trước khi trả lời."),
 
     // ===== 9xxx: hệ thống =====
     USER_NOT_VERIFIED("9992", "Tài khoản chưa xác thực email"),

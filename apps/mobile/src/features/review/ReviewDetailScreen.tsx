@@ -1,33 +1,119 @@
-import { TargetReactions } from "@/features/social/TargetReactions";
-import { CommentsButton } from "@/features/social/CommentsButton";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, RefreshControl, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { AppButton, AppCard, AppTextInput, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { CommentsButton } from "@/features/social/CommentsButton";
+import { TargetReactions } from "@/features/social/TargetReactions";
 import { routeId } from "@/features/questionbank/model";
+import { questionBankScope } from "@/features/questionbank/selection.store";
 import { SubmissionQuestions, SubmissionStatus } from "@/features/questionbank/submissions.components";
 import { errorMessage } from "@/utils/errors";
-import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useReview, useReviewer, useReviewWrite } from "./queries";
-import { rejectionCode, type ReviewAction } from "./model";
+import { canRetryCheck, questionWarnings, type ReviewAction } from "./model";
+import { ReviewHistory, ReviewWarnings } from "./ReviewEvidence";
+import { ReviewQuestionEditor } from "./ReviewQuestionEditor";
+
+const reasons = { DUPLICATE: "Trùng lặp", INCORRECT_ANSWER: "Sai đáp án", AMBIGUOUS_OR_INCOMPLETE: "Chưa rõ hoặc còn thiếu",
+  OUT_OF_SCOPE: "Ngoài phạm vi", LOW_QUALITY: "Chất lượng thấp", OTHER: "Khác", UNSPECIFIED: "Chưa phân loại" } as const;
+const checkStatus = { PENDING: "Đang chờ", RETRY: "Đã lên lịch thử lại", COMPLETE: "Hoàn tất", NEEDS_REVIEW: "Cần giảng viên xem xét" };
+
 export default function ReviewDetailScreen() {
-  const id = routeId(useLocalSearchParams<{ sessionId?: string }>().sessionId); const { owner, allowed } = useReviewer(); const query = useReview(id); const mutation = useReviewWrite(); const { colors: c } = useAppTheme();
-  const [reason, setReason] = useState(""); const [code, setCode] = useState<"OTHER" | "DUPLICATE" | "INCORRECT_ANSWER" | "AMBIGUOUS_OR_INCOMPLETE" | "OUT_OF_SCOPE" | "LOW_QUALITY" | "UNSPECIFIED" | "AUTO_REJECTED_ON_COMPLETION">("OTHER");
-  if (!allowed) return <ScreenContainer><Feedback tone="info" message="Chỉ giảng viên được xét duyệt." /></ScreenContainer>;
-  const data = query.data; const locked = !data || data.session_status === "RESOLVED" || query.isFetching || !!query.error || mutation.isPending;
-  const act = (action: ReviewAction) => { if (owner && owner === questionBankScope() && id != null && !locked) mutation.mutate({ owner, sessionId: id, action }); };
-  return <ScreenContainer>{id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
-    {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
-    {data && <><SubmissionStatus status={data.session_status} />
+  const id = routeId(useLocalSearchParams<{ sessionId?: string }>().sessionId);
+  const { owner, allowed } = useReviewer();
+  if (!owner || !allowed) return <ScreenContainer><Feedback tone="info" message="Chỉ giảng viên được xét duyệt." /></ScreenContainer>;
+  if (id == null) return <ScreenContainer><EmptyState title="Mã phiên không hợp lệ" /></ScreenContainer>;
+  return <ReviewSession key={`${owner}:${id}`} owner={owner} id={id} />;
+}
+
+function ReviewSession({ owner, id }: { owner: string; id: number }) {
+  const query = useReview(id);
+  const mutation = useReviewWrite();
+  const { colors } = useAppTheme();
+  const [editing, setEditing] = useState<number>();
+  const [selection, setSelection] = useState<number[] | null>(null);
+  const [reason, setReason] = useState("");
+  const [code, setCode] = useState<keyof typeof reasons>("OTHER");
+  const data = canDisplayCachedRead(query.error) && canDisplayCachedRead(mutation.error) ? query.data : undefined;
+  const closed = data?.session_status === "RESOLVED";
+  const locked = !data || closed || query.isFetching || !!query.error || mutation.isPending;
+  function act(action: ReviewAction) {
+    if (owner !== questionBankScope() || locked) return;
+    mutation.mutate({ owner, sessionId: id, action }, { onSuccess: () => { setEditing(undefined); setSelection(null); } });
+  }
+  function reject(ids: number[]) {
+    Alert.alert("Từ chối câu hỏi?", reason || `Ghi quyết định từ chối cho ${ids.length} câu đã chọn.`, [
+      { text: "Hủy", style: "cancel" }, { text: "Từ chối", onPress: () => act({ kind: "reject", body: {
+        question_ids: ids, rejection_code: code, ...(reason.trim() && { reason: reason.trim() }) } }) },
+    ]);
+  }
+  async function refresh() {
+    const result = await query.refetch();
+    if (result.isSuccess) mutation.reset();
+  }
+  return <ScreenContainer refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void refresh()} />}>
+    {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void refresh()} />}
+    {mutation.error && <ErrorState message={errorMessage(mutation.error)} onRetry={() => void refresh()} />}
+    {query.isPending && <LoadingState />}
+    {data && <>
+      <SubmissionStatus status={data.session_status} />
+      {data.quality_warning && <Feedback tone="info" message={data.quality_warning} />}
+      {closed && <Feedback tone="info" message="Phiên đã chốt kết quả xét duyệt." />}
       <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" />
-      <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: data.my_reaction, total_count: data.react_count, reaction_counts: data.reaction_counts }} />
-      {data.duplicate_warnings?.map((w, i) => <Feedback key={i} tone="info" message={`Cảnh báo trùng: ${w.question_index != null ? `câu ${w.question_index + 1}` : "chưa rõ câu"}${w.similar_question_id != null ? ` với câu #${w.similar_question_id}` : ""}${w.similarity_score != null ? ` · ${Math.round(w.similarity_score * 100)}%` : ""}${w.matched_snipet ? ` · ${w.matched_snipet}` : ""}. Cảnh báo không tự quyết định kết quả.`} />)}
-      {data.items.map((q, i) => <View key={q.question_id ?? i} style={{ gap: 10 }}><SubmissionQuestions item={{ questions: [q] }} startIndex={i} /><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}><AppButton compact icon="check" title={`Duyệt câu ${i + 1}`} disabled={locked || q.question_id == null} onPress={() => act({ kind: "approve", questionIds: [q.question_id!] })} /><AppButton compact icon="close" title={`Từ chối câu ${i + 1}`} variant="secondary" disabled={locked || q.question_id == null} onPress={() => Alert.alert("Từ chối câu hỏi?", reason || "Ghi quyết định từ chối cho câu này.", [{ text: "Hủy", style: "cancel" }, { text: "Từ chối", onPress: () => act({ kind: "reject", body: { question_ids: [q.question_id!], rejection_code: code, reason } }) }])} /></View></View>)}
-      {data.session_status !== "RESOLVED" && <AppCard><Text style={{ color: c.textPrimary, fontWeight: "600" }}>Phản hồi khi từ chối</Text><View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{rejectionCode.options.filter(v => v !== "AUTO_REJECTED_ON_COMPLETION").map(v => <AppButton key={v} compact title={({ DUPLICATE: "Trùng lặp", INCORRECT_ANSWER: "Sai đáp án", AMBIGUOUS_OR_INCOMPLETE: "Chưa rõ/thiếu", OUT_OF_SCOPE: "Ngoài phạm vi", LOW_QUALITY: "Chất lượng thấp", OTHER: "Khác", UNSPECIFIED: "Chưa phân loại", AUTO_REJECTED_ON_COMPLETION: "Tự động" })[v]} selected={code === v} variant={code === v ? "primary" : "secondary"} disabled={locked} onPress={() => setCode(v)} />)}</View><AppTextInput label="Phản hồi (tối đa 1000 ký tự)" multiline maxLength={1000} value={reason} editable={!locked} onChangeText={setReason} />
-        <AppButton icon="lock" title="Hoàn tất xét duyệt" disabled={locked || !data.items.length} loading={mutation.isPending} onPress={() => Alert.alert("Chốt phiên xét duyệt?", "Các câu còn chờ sẽ bị từ chối. Kết quả bị khóa sau khi chốt; điểm và thông báo do backend xử lý.", [{ text: "Hủy", style: "cancel" }, { text: "Chốt phiên", onPress: () => act({ kind: "complete" }) }])} /></AppCard>}
-      {data.session_status === "RESOLVED" && <Feedback tone="info" message="Phiên đã chốt. Chỉ có thể xem kết quả." />}
+      <TargetReactions target={{ type: "SESSION", id }} initial={{ my_reaction: data.my_reaction, total_count: data.react_count, reaction_counts: data.reaction_counts }} />
+      {!closed && data.items.length > 1 && <AppButton title={selection ? "Hủy chọn nhiều câu" : "Chọn nhiều câu"} compact
+        variant="secondary" disabled={locked || editing != null} onPress={() => setSelection(selection ? null : [])} />}
+      {!closed && data.items.some(q => q.duplicate_check_status && q.duplicate_check_status !== "COMPLETE") &&
+        <AppButton title="Cập nhật kết quả dò trùng" variant="secondary" compact disabled={query.isFetching || mutation.isPending}
+          onPress={() => void refresh()} />}
+      {!data.items.length && <EmptyState title="Phiên chưa có câu hỏi" />}
+      {data.items.map((q, index) => {
+        const questionId = q.question_id;
+        const warnings = questionWarnings(data.duplicate_warnings, q, index);
+        const isEditing = !closed && questionId != null && editing === questionId;
+        return <View key={questionId ?? index} style={{ gap: 10 }}>
+          <SubmissionQuestions item={{ questions: [q] }} startIndex={index} />
+          {q.correct_answer && <Text style={{ color: colors.textPrimary }}>Đáp án đúng · {q.correct_answer}</Text>}
+          {q.quality_warning && <Feedback tone="info" message={q.quality_warning} />}
+          {q.duplicate_check_status && <Text style={{ color: colors.textMuted }}>Dò trùng · {checkStatus[q.duplicate_check_status]}</Text>}
+          {warnings.length > 0 && questionId != null && <ReviewWarnings warnings={warnings} sessionId={id} questionId={questionId} />}
+          {q.edit_log && <ReviewHistory log={q.edit_log} />}
+          {!closed && questionId != null && <>
+            {canRetryCheck(q) && <AppButton title="Yêu cầu dò trùng lại" compact variant="secondary" disabled={locked || editing != null}
+              onPress={() => act({ kind: "retry", questionId })} />}
+            {isEditing ? <ReviewQuestionEditor question={q} subjectId={data.subject_id} index={index} disabled={locked}
+              onCancel={() => setEditing(undefined)} onSave={changes => act({ kind: "edit", questionId, changes })} />
+              : selection ? <AppButton title={`Chọn câu ${index + 1}`} compact selected={selection.includes(questionId)}
+                variant="secondary" disabled={locked} onPress={() => setSelection(ids => ids?.includes(questionId)
+                  ? ids.filter(n => n !== questionId) : [...ids ?? [], questionId])} />
+              : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <AppButton title={`Sửa câu ${index + 1}`} compact icon="edit" variant="secondary" disabled={locked || editing != null} onPress={() => setEditing(questionId)} />
+                <AppButton title={`Duyệt câu ${index + 1}`} compact icon="check" disabled={locked || editing != null}
+                  onPress={() => act({ kind: "approve", questionIds: [questionId] })} />
+                <AppButton title={`Từ chối câu ${index + 1}`} compact icon="close" variant="secondary" disabled={locked || editing != null}
+                  onPress={() => reject([questionId])} />
+              </View>}
+          </>}
+        </View>;
+      })}
+      {!closed && <AppCard>
+        <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Phản hồi khi từ chối</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {(Object.keys(reasons) as (keyof typeof reasons)[]).map(value => <AppButton key={value} title={reasons[value]} compact
+            variant="secondary" selected={code === value} disabled={locked} onPress={() => setCode(value)} />)}
+        </View>
+        <AppTextInput label="Phản hồi (tối đa 1000 ký tự)" multiline maxLength={1000} value={reason} editable={!locked} onChangeText={setReason} />
+        {selection && <>
+          <AppButton title={`Duyệt các câu đã chọn (${selection.length})`} disabled={locked || !selection.length}
+            onPress={() => act({ kind: "approve", questionIds: selection })} />
+          <AppButton title="Từ chối các câu đã chọn" variant="secondary" disabled={locked || !selection.length} onPress={() => reject(selection)} />
+        </>}
+        <AppButton icon="lock" title="Hoàn tất xét duyệt" disabled={locked || !data.items.length || editing != null}
+          onPress={() => Alert.alert("Chốt phiên xét duyệt?", "Các câu còn chờ sẽ bị từ chối. Hệ thống khóa kết quả và ghi điểm cho các câu đã duyệt.", [
+            { text: "Hủy", style: "cancel" }, { text: "Chốt phiên", onPress: () => act({ kind: "complete" }) },
+          ])} />
+      </AppCard>}
     </>}
-    <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? errorMessage(mutation.error) : null} />
-  </>}</ScreenContainer>;
+  </ScreenContainer>;
 }

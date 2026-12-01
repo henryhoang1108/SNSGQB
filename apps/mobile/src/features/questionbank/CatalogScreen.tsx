@@ -26,6 +26,7 @@ export default function CatalogScreen() {
       <View style={{ width: 94, alignItems: "center" }}><View style={{ position: "absolute", right: -15, top: -30 }}><LeafSprig /></View><StudyArtwork compact /></View>
     </View>
     <SelectedSummary />
+    {role === "LECTURER" && <AppButton icon="people" title="Quản lý lớp học phần" variant="secondary" onPress={() => router.push("/question/course-classes")} />}
     {role === "LECTURER" && <AppButton icon="check" title="Xét duyệt câu hỏi" variant="secondary" onPress={() => router.push("/question/review")} />}
     <View style={{ flexDirection: "row", gap: 10 }}>
       {([{ icon: "edit", title: "Đề xuất", route: "/question/submissions" }, { icon: "book", title: "Luyện tập", route: "/question/practice" }, { icon: "exam", title: "Đề thi", route: "/question/exams" }, { icon: "play", title: "Video", route: "/social/videos" }] as const).map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.title} onPress={() => router.push(item.route)} style={({ pressed }) => ({ flex: 1, minHeight: 78, padding: 8, borderRadius: 12, backgroundColor: pressed ? c.primarySoft : c.surface, alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 0.5, borderColor: c.divider })}><Icon name={item.icon} color={c.primaryDark} size={22} /><Text style={{ fontSize: 12, fontWeight: "500", color: c.textPrimary }}>{item.title}</Text></Pressable>)}

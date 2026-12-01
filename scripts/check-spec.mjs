@@ -11,6 +11,7 @@ const knownDuplicateEnums = new Set([
   '#/components/schemas/ReactRequest/properties/reaction_type',
   '#/components/schemas/SingleUserImportDto/properties/gender',
   '#/components/schemas/DeleteMessageRequestDto/properties/scope',
+  '#/components/schemas/LeaderboardRankCriteria/allOf/1/properties/period',
 ]);
 
 export function checkSpec(spec) {

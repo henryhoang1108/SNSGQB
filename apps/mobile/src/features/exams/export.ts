@@ -2,8 +2,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useAuthStore } from "@/store/auth.store";
 import { ApiError } from "@/api/client";
-import { assertExamOwner, requestExamExport } from "./service";
-import type { ExportOptions } from "./model";
+import { assertExamOwner, requestExamExport, requestSubjectExport } from "./service";
+import type { ExportOptions, SubjectExportOptions } from "./model";
 
 const types: Record<string, { ext: string; mime: string }> = {
   "application/pdf": { ext: "pdf", mime: "application/pdf" },
@@ -24,6 +24,13 @@ export function exportFileMetadata(headers: Record<string, string>, url: string,
 }
 const active = new Set<string>();
 export async function exportAndShareExam(owner: string, id: number, options: ExportOptions, onProgress?: (fraction: number | null) => void) {
+  return downloadAndShare(owner, signal => requestExamExport(owner, id, options, signal), "Lưu hoặc chia sẻ đề thi", onProgress);
+}
+export async function exportAndShareSubject(owner: string, id: number, options: SubjectExportOptions, onProgress?: (fraction: number | null) => void) {
+  return downloadAndShare(owner, signal => requestSubjectExport(owner, id, options, signal), "Lưu hoặc chia sẻ tài liệu ôn tập", onProgress);
+}
+async function downloadAndShare(owner: string, requestExport: (signal: AbortSignal) => ReturnType<typeof requestExamExport>,
+  dialogTitle: string, onProgress?: (fraction: number | null) => void) {
   assertExamOwner(owner, true);
   if (active.has(owner)) throw new Error("Đang tải/chia sẻ đề. Vui lòng chờ.");
   active.add(owner);
@@ -41,7 +48,7 @@ export async function exportAndShareExam(owner: string, id: number, options: Exp
   });
   try {
     // The authenticated REST response is an envelope containing a presigned URL, not a binary file.
-    const result = await requestExamExport(owner, id, options, controller.signal);
+    const result = await requestExport(controller.signal);
     assertExamOwner(owner, true);
     if (!(await Sharing.isAvailableAsync())) throw new Error("Thiết bị không hỗ trợ bảng chia sẻ file.");
     assertExamOwner(owner, true);
@@ -65,7 +72,7 @@ export async function exportAndShareExam(owner: string, id: number, options: Exp
     finalFile = `${temporary.slice(0, -9)}-${metadata.name}`;
     await FileSystem.moveAsync({ from: temporary, to: finalFile });
     assertExamOwner(owner, true);
-    await Sharing.shareAsync(finalFile, { mimeType: metadata.mime, dialogTitle: "Lưu hoặc chia sẻ đề thi" });
+    await Sharing.shareAsync(finalFile, { mimeType: metadata.mime, dialogTitle });
     assertExamOwner(owner, true);
     return { fileName: metadata.name, mimeType: metadata.mime, file_size_mb: result.file_size_mb, questions_count: result.questions_count };
   } catch (error) {

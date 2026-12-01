@@ -26,6 +26,28 @@ export const searchPage = z.object({ items: z.array(z.object({ type: z.enum(["AL
 export const friendshipAck = z.object({ requester_id: num, addressee_id: num, status: relationStatus.nullish(), created_at: str, accepted_at: str });
 export const followAck = z.object({ target_user_id: num, new_followers_count: num, followed_at: str, following: z.boolean().nullish() });
 export const blockAck = z.object({ blocked_user_id: num, unblocked_user_id: num, blocked: z.boolean().nullish() });
+export const relationshipStatsSchema = z.object({
+  user_id: num,
+  counts: z.object({ friends_count: num, followers_count: num, following_count: num }).nullish(),
+  relationship_with_me: z.object({
+    friend_request_status: relationStatus.nullish(),
+    followed_by: z.boolean().nullish(),
+    friend: z.boolean().nullish(),
+    blocked: z.boolean().nullish(),
+    following: z.boolean().nullish(),
+  }).nullish(),
+  friends_count: num,
+  followers_count: num,
+  following_count: num,
+}).transform(data => ({
+  user_id: data.user_id,
+  counts: data.counts ?? undefined,
+  relationship_with_me: data.relationship_with_me ?? undefined,
+  friends_count: data.counts?.friends_count ?? data.friends_count,
+  followers_count: data.counts?.followers_count ?? data.followers_count,
+  following_count: data.counts?.following_count ?? data.following_count,
+}));
+export type RelationshipStats = z.infer<typeof relationshipStatsSchema>;
 export type PublicUser = z.infer<typeof publicUserSchema>;
 export type Person = z.infer<typeof personSchema>;
 export type RelationList = "friends" | "received" | "sent" | "following" | "followers" | "blocked";

@@ -59,11 +59,13 @@ export async function sendChatMessage(owner: string, conversationId: number, inp
       let page = before; const seen = new Set<number>();
       while (!page.messages?.some(message => message.message_id === body.reply_to_message_id)) {
         const cursor = page.pagination?.has_next ? page.pagination.after : null;
-        if (cursor == null || seen.has(cursor) || seen.size >= 50) throw new Error("Chưa xác minh được tin gốc. Hãy tải lại lịch sử.");
+        if (cursor == null || cursor <= 0 || seen.has(cursor)) throw new Error("Chưa xác minh được tin gốc. Hãy tải lại lịch sử.");
         seen.add(cursor); page = await getMessages(owner, conversationId, cursor, signal); assertChatOwner(owner);
         if (signal?.aborted) throw new Error("Đã dừng gửi tin.");
       }
-      if (page.messages!.find(message => message.message_id === body.reply_to_message_id)?.revoked) throw new Error("Tin gốc đã được thu hồi. Hãy bỏ trả lời hoặc chọn tin khác.");
+      const original = page.messages!.find(message => message.message_id === body.reply_to_message_id);
+      if (original?.revoked) throw new Error("Tin gốc đã được thu hồi. Hãy bỏ trả lời hoặc chọn tin khác.");
+      if (original?.message_type === "SYSTEM") throw new Error("Hãy chọn tin nhắn của thành viên để trả lời.");
     }
     if (signal?.aborted) throw new Error("Đã dừng gửi tin.");
     if (canAccess && !canAccess()) throw new Error("Quyền truy cập hội thoại đã thay đổi.");

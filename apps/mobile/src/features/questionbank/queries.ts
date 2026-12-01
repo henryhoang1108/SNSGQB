@@ -20,7 +20,7 @@ export function retryCatalog(failureCount: number, error: Error) {
   if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.code === "INVALID_RESPONSE" || error.code === "SESSION_CHANGED")) return false;
   return failureCount < 1;
 }
-function useCatalogScope() {
+export function useCatalogScope() {
   useAuthStore(s => s.user);
   useAuthStore(s => s.hydrated);
   return questionBankScope();

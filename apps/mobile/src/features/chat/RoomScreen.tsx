@@ -62,6 +62,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const query = useMessages(id, focused && foreground, vaultEpoch); const viewerId = useAuthStore(s => s.user?.userId);
   const mutation = useChatMutation();
   const denied = !canDisplayCachedRead(query.error);
+  const history = denied ? undefined : query.data?.pages[0];
   const rows = denied ? [] : mergeMessages(query.data?.pages ?? []);
   const online = useNetworkStore(s => s.online);
   const active = focused && foreground && online !== false && !query.error && id != null;
@@ -105,20 +106,22 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   };
   const selected = active ? rows.find(message => message.message_id === menuId) : undefined;
   const selectedText = active ? rows.find(message => message.message_id === textId && !message.revoked) : undefined;
-  const type = query.data?.pages[0]?.conversation_type;
+  const type = history?.conversation_type;
   const canSend = active && connected && !query.isPending;
   if (vaultEpoch !== undefined && !foreground) return <ScreenContainer>{null}</ScreenContainer>;
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <Stack.Screen options={{ headerLeft: () => <AppButton compact iconOnly icon="back" title="Quay lại" variant="ghost" onPress={() => { if (vaultEpoch !== undefined && id != null) returnToHiddenList(owner, id); if (router.canGoBack()) router.back(); else router.replace(vaultEpoch === undefined ? "/chat" : "/chat/hidden"); }} /> }} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={88}>
       <View style={{ paddingHorizontal: 14, paddingBottom: 8, gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={{ flex: 1, color: c.textPrimary, fontWeight: "600", fontSize: 14 }}>{type === "GROUP" ? "Nhóm trò chuyện" : type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn"}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={{ flex: 1, color: c.textPrimary, fontWeight: "600", fontSize: 14 }}>{type === "GROUP" ? history?.group_name || "Nhóm trò chuyện" : type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn"}</Text>
           {type === "GROUP" && vaultEpoch === undefined && <AppButton compact iconOnly icon="people" title="Thành viên / Quản lý nhóm" variant="ghost" onPress={() => router.push({ pathname: "/chat/group", params: { conversationId: String(id) } })} />}
           <AppButton compact iconOnly icon="refresh" title="Đồng bộ lịch sử" variant="ghost" disabled={!focused || !foreground || id == null || query.isFetching} onPress={() => void query.refetch()} />
           {onHide && <AppButton compact iconOnly icon="lock" title="Ẩn hội thoại" variant="ghost" disabled={id == null || mutation.isPending || hidePending} onPress={() => Alert.alert("Ẩn hội thoại?", "Hội thoại sẽ được chuyển vào kho ẩn. Cần PIN để mở lại.", [{ text: "Hủy", style: "cancel" }, { text: "Ẩn", onPress: onHide }])} />}
         </View>
         <ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} />
-        {query.error && <ErrorState message={chatError(query.error)} onRetry={() => { if (focused && foreground) void query.refetch(); }} />}
+        {query.error && <ErrorState message={chatError(query.error)} onRetry={() => {
+          if (focused && foreground) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
+        }} />}
         {(mutation.error || hideError) && <Feedback tone="error" message={chatError(mutation.error ?? hideError)} />}
       </View>
       {id == null ? <EmptyState title="ID hội thoại không hợp lệ" /> : <FlatList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, flexGrow: 1, ...(rows.length ? {} : { justifyContent: "center" }) }}

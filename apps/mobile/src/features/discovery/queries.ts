@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { useEffect } from "react";
+export { scheduleSearch, useDebouncedSearch } from "@/hooks/useDebouncedSearch";
+import { useForeground } from "@/hooks/useForeground";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
@@ -20,20 +21,8 @@ export function useSystemSearch(term: string, type: SearchType) {
     initialPageParam: undefined as number | undefined, queryFn: ({ pageParam, signal }) => searchSystem(owner!, query, type, pageParam, signal),
     getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors), staleTime: 30_000, retry: retryCatalog });
 }
-export function scheduleSearch(value: string, apply: (value: string) => void, delay = 350) {
-  const timer = setTimeout(() => apply(value.trim()), delay); return () => clearTimeout(timer);
-}
-export function useDebouncedSearch(value: string) {
-  const [term, setTerm] = useState(value.trim());
-  useEffect(() => scheduleSearch(value, setTerm), [value]); return term;
-}
 export function notificationPolling(owner: string | null, foreground: boolean, online: boolean | null) {
   return !!owner && foreground && online === true ? 30_000 : false;
-}
-function useForeground() {
-  const [foreground, setForeground] = useState(AppState.currentState === "active");
-  useEffect(() => { const listener = AppState.addEventListener("change", s => setForeground(s === "active")); return () => listener.remove(); }, []);
-  return foreground;
 }
 export function useNotifications(poll = false) {
   const owner = useDiscoveryOwner(); const foreground = useForeground(); const online = useNetworkStore(s => s.online);

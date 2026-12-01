@@ -10,7 +10,9 @@ export default function QuestionBankLayout() {
     headerShadowVisible: false, headerTitleStyle: { fontSize: 16, fontWeight: "600" }, contentStyle: { backgroundColor: c.background } }}>
     <Stack.Screen name="index" options={{ headerShown: false }} />
     <Stack.Screen name="subject" options={{ title: "Thông tin môn học" }} />
+    <Stack.Screen name="manage-topics" options={{ title: "Quản lý chủ đề" }} />
     <Stack.Screen name="classes" options={{ title: "Lớp học phần của tôi" }} />
+    <Stack.Screen name="course-classes" options={{ headerShown: false }} />
     <Stack.Screen name="selected" options={{ title: "Lớp học phần đã chọn" }} />
     <Stack.Screen name="propose" options={{ title: "Đề xuất câu hỏi", gestureEnabled: false }} />
     <Stack.Screen name="submissions" options={{ title: "Đề xuất của tôi" }} />

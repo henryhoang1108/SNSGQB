@@ -9,13 +9,13 @@ export const memberSchema = z.object({ user_id: num, full_name: str, avatar_url:
 // Keep legacy FILE in history, but use the current enum for outbound STOMP.
 export const sendMessageType = z.enum(["TEXT", "IMAGE", "VIDEO", "GIF"]);
 export type SendMessageType = z.infer<typeof sendMessageType>;
-const messageType = z.enum(["TEXT", "IMAGE", "FILE", "VIDEO", "GIF"]);
+const messageType = z.enum(["TEXT", "IMAGE", "FILE", "VIDEO", "GIF", "SYSTEM"]);
 const lastMessage = z.object({ message_id: num, content: str, message_type: messageType.nullish(), created_at: str });
 export const conversationSchema = z.object({ conversation_id: num, type: conversationType.nullish(), display_name: str, display_avatar_url: str, member_count: num,
   last_message: lastMessage.extend({ revoked: z.boolean().nullish() }).nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const groupCandidateSchema = z.object({
-  user_id: id, full_name: str, avatar_url: str, friend: z.boolean(), following: z.boolean(), follower: z.boolean(),
+  user_id: id, full_name: str, avatar_url: str, friend: z.boolean().nullish(), following: z.boolean().nullish(), follower: z.boolean().nullish(),
 });
 export const groupCandidatesSchema = z.union([
   z.object({ items: z.array(groupCandidateSchema), pagination }),
@@ -25,19 +25,21 @@ export const groupInvitationSchema = z.object({
   invitation_id: id, group_name: str, group_avatar_url: str, inviter_name: str, expires_at: z.string(),
 });
 export const groupInvitationsSchema = z.union([
-  z.array(groupInvitationSchema),
-  z.object({ items: z.array(groupInvitationSchema) }).transform(result => result.items),
+  z.object({ items: z.array(groupInvitationSchema), pagination }),
+  z.array(groupInvitationSchema).transform(items => ({ items, pagination: undefined })),
 ]);
-export const acceptedGroupInvitationSchema = z.object({ conversation_id: id });
+export const acceptedGroupInvitationSchema = z.union([id.transform(conversation_id => ({ conversation_id })), z.object({ conversation_id: id })]);
+export const chatPresenceSchema = z.array(z.object({ conversation_id: id, active: z.boolean(), observed_at: num }));
 export type GroupCandidate = z.infer<typeof groupCandidateSchema>;
-export const conversationsSchema = z.object({ items: z.array(conversationSchema).nullish(), pagination, total_conversations: num });
-export const conversationDetailSchema = z.object({ conversation_id: num, type: conversationType.nullish(), name: str, avatar_url: str, members: z.array(memberSchema).nullish(), created_at: str });
+export const conversationsSchema = z.object({ items: z.array(conversationSchema).nullish(), pagination, next_cursor: z.string().min(1).nullish(), total_conversations: num });
+export const conversationDetailSchema = z.object({ conversation_id: num, type: conversationType.nullish(), name: str, avatar_url: str, members: z.array(memberSchema).nullish(), created_at: str, invited_member_count: num });
 export const messageSchema = z.object({ message_id: num, sender_id: num, sender_name: str, avatar_url: str, frame_url: str, content: str,
   message_type: messageType.nullish(), media_urls: z.array(z.string()).nullish(), created_at: str, edited: z.boolean().nullish(), revoked: z.boolean().nullish(),
   reply_to_message: z.object({ message_id: num, sender_id: num, sender_name: str, content_preview: str, unavailable: z.boolean().nullish() }).nullish() });
-export const messagesSchema = z.object({ conversation_id: num, conversation_type: conversationType.nullish(), messages: z.array(messageSchema).nullish(), pagination });
+export const messagesSchema = z.object({ conversation_id: num, conversation_type: conversationType.nullish(), group_name: str, group_avatar_url: str,
+  hidden_at: str, last_read_message_id: num, messages: z.array(messageSchema).nullish(), pagination });
 export const directSchema = z.object({ target_user_id: id });
-export const groupSchema = z.object({ name: z.string().max(100), member_ids: z.array(id).min(2).max(99), avatar_url: z.string().optional() })
+export const groupSchema = z.object({ name: z.string().max(100), member_ids: z.array(id).min(2).max(99), avatar_url: z.string().url().startsWith("https://").optional() })
   .refine(value => new Set(value.member_ids).size === value.member_ids.length, "Không chọn thành viên trùng");
 export const addMembersSchema = z.object({ user_ids: z.array(id).min(1).max(200) });
 export const groupUpdateSchema = z.object({ name: z.string().max(100).optional(), avatar_url: z.string().url().startsWith("https://").optional() });
@@ -46,7 +48,8 @@ export const addMembersResponse = z.object({ invited_member_count: z.number().in
 export const leaveResponse = z.object({ conversation_id: num, new_chief: memberSchema.nullish() });
 export const deleteMessageSchema = z.object({ scope: z.enum(["ME", "EVERYONE"]) });
 export const deleteMessageResponse = z.object({ message_id: num, scope: z.enum(["ME", "EVERYONE"]).nullish(), note: str });
-export const pinSchema = z.object({ pin: z.string().regex(/^\d{6}$/, "PIN gồm đúng 6 chữ số"), old_pin: z.string().optional() });
+const pin = z.string().regex(/^\d{6}$/, "PIN gồm đúng 6 chữ số");
+export const pinSchema = z.object({ pin, old_pin: pin.optional() });
 export type Message = z.infer<typeof messageSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export function mergeMessages(pages: z.infer<typeof messagesSchema>[]) {

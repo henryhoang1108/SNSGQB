@@ -1,25 +1,81 @@
-import { FlatList, RefreshControl, View } from "react-native";
+import { useState } from "react";
+import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { AppButton, AppCard, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { canDisplayCachedRead } from "@/api/cache-access";
+import { useSubjects } from "@/features/questionbank/queries";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
-import { useMyExams } from "./queries";
+import { useExamBank, useExamClasses, useExamOwner, useMyExams } from "./queries";
 import { examError } from "./service";
-import { ExamInfo } from "./components";
+import type { ExamFilters } from "./model";
+import { ExamInfo, ExamStatistic } from "./components";
+import { ExamExportPanel } from "./ExamExportPanel";
+
 export default function ExamsScreen({ fullSafeArea = false }: { fullSafeArea?: boolean }) {
-  const query = useMyExams(); const { colors: c } = useAppTheme(); const role = useAuthStore(s => s.user?.role);
-  if (role !== "LECTURER") return <ScreenContainer fullSafeArea={fullSafeArea}><Feedback tone="info" message="API tạo đề và danh sách đề của tôi dành cho giảng viên. Tài khoản sinh viên không có quyền tạo đề." /></ScreenContainer>;
-  const rows = query.data?.pages.flatMap(p => p.items ?? []) ?? [];
-  return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
-    <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
-    <FlatList
-    data={rows} keyExtractor={(row, i) => `${row.exam_id ?? "missing"}:${i}`} contentContainerStyle={{ padding: 20, gap: 16, flexGrow: 1 }}
-    refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
-    ListHeaderComponent={<View style={{ gap: 16 }}><AppButton icon="plus" title="Tạo đề thi" onPress={() => router.push("/question/exam-generate")} />
-      {query.error && <ErrorState message={examError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
-    ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có đề thi" />}
-    renderItem={({ item }) => <AppCard><ExamInfo exam={item} /><AppButton icon="exam" title="Xem đề thi" variant="secondary" disabled={item.exam_id == null} onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })} /></AppCard>}
-    ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm đề" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
+  const owner = useExamOwner();
+  const role = useAuthStore(s => s.user?.role);
+  if (!owner || role !== "LECTURER") return <ScreenContainer fullSafeArea={fullSafeArea}><Feedback tone="info" message="Quản lý đề thi dành cho giảng viên." /></ScreenContainer>;
+  return <ExamList key={owner} owner={owner} fullSafeArea={fullSafeArea} />;
+}
+
+function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolean }) {
+  const { colors } = useAppTheme();
+  const [filters, setFilters] = useState<ExamFilters>({});
+  const [picking, setPicking] = useState(false);
+  const [showBank, setShowBank] = useState(false);
+  const subjects = useSubjects(picking || filters.subject_id != null);
+  const choices = canDisplayCachedRead(subjects.error) ? subjects.data ?? [] : [];
+  const selected = choices.find(s => s.subject_id === filters.subject_id);
+  const classes = useExamClasses(filters.subject_id != null);
+  const canExportSubject = canDisplayCachedRead(classes.error) && classes.data?.some(c => c.subject_id === filters.subject_id && c.active_semester !== false);
+  const bank = useExamBank(showBank ? filters.subject_id ?? null : null);
+  const stock = canDisplayCachedRead(bank.error) ? bank.data : undefined;
+  const query = useMyExams(filters);
+  const data = canDisplayCachedRead(query.error) ? query.data : undefined;
+  const page = data?.pagination;
+  function choose(subject?: number) { setFilters({ subject_id: subject }); setPicking(false); setShowBank(false); }
+  return <SafeAreaView edges={fullSafeArea ? ["top","bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: colors.background }}>
+    <FlatList data={data?.items ?? []} keyExtractor={(row,i) => String(row.exam_id ?? `missing-${i}`)}
+      contentContainerStyle={{ padding: 20, gap: 16, flexGrow: 1 }}
+      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
+      ListHeaderComponent={<View style={{ gap: 12 }}>
+        <AppButton title="Tạo đề thi" icon="plus" onPress={() => router.push("/question/exam-generate")} />
+        <AppButton title={selected?.name ?? "Tất cả môn học"} icon="book" variant="secondary" onPress={() => setPicking(!picking)} />
+        {picking && <>
+          <AppButton title="Hiển thị mọi môn" variant="ghost" onPress={() => choose()} />
+          {subjects.isPending && <LoadingState />}
+          {subjects.error && <ErrorState message={examError(subjects.error)} onRetry={() => void subjects.refetch()} />}
+          {choices.map((s,i) => <AppButton key={s.subject_id ?? i} title={[s.code,s.name].filter(Boolean).join(" · ") || "Môn học"}
+            disabled={s.subject_id == null} variant="ghost" onPress={() => choose(s.subject_id!)} />)}
+        </>}
+        {filters.subject_id != null && <>
+          <AppButton title={showBank ? "Ẩn thống kê ngân hàng" : "Xem thống kê ngân hàng"} variant="secondary" onPress={() => setShowBank(!showBank)} />
+          {showBank && <AppCard>
+            {bank.isPending && <LoadingState />}
+            {bank.error && <ErrorState message={examError(bank.error)} onRetry={() => void bank.refetch()} />}
+            {stock?.total_questions != null && <Text style={{ color: colors.textPrimary }}>{stock.total_questions} câu có thể tạo đề</Text>}
+            <ExamStatistic statistic={stock?.statistic} />
+            {stock?.topics?.map(topic => <View key={topic.topic_id ?? "untagged"}>
+              <Text style={{ color: colors.textPrimary }}>{topic.topic_name || "Chưa gắn chủ đề"}{topic.total_questions != null && ` · ${topic.total_questions} câu`}</Text>
+              <ExamStatistic statistic={topic.statistic} />
+            </View>)}
+          </AppCard>}
+          {classes.error && <ErrorState message="Không tải được danh sách lớp phụ trách." onRetry={() => void classes.refetch()} />}
+          {canExportSubject && <ExamExportPanel key={filters.subject_id} owner={owner} id={filters.subject_id} subject />}
+        </>}
+        <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Đề thi của tôi</Text>
+        {query.error && <ErrorState message={examError(query.error)} onRetry={() => void query.refetch()} />}
+      </View>}
+      ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có đề thi" />}
+      renderItem={({ item }) => <AppCard><ExamInfo exam={item} /><AppButton icon="exam" title="Xem đề thi" variant="secondary"
+        disabled={item.exam_id == null} onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })} /></AppCard>}
+      ListFooterComponent={(page?.has_prev || page?.has_next) ? <View style={{ flexDirection: "row", gap: 10 }}>
+        <AppButton title="Trang trước" variant="secondary" disabled={query.isFetching || !page.has_prev || page.before == null}
+          onPress={() => { if (page.before != null) setFilters({ subject_id: filters.subject_id, before: page.before }); }} />
+        <AppButton title="Trang sau" variant="secondary" disabled={query.isFetching || !page.has_next || page.after == null}
+          onPress={() => { if (page.after != null) setFilters({ subject_id: filters.subject_id, after: page.after }); }} />
+      </View> : undefined} />
   </SafeAreaView>;
 }

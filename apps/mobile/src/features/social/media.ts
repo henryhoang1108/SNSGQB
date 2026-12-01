@@ -1,5 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
-import { uploadMedia } from "@/api/media";
+import { uploadMediaItems, type UploadFile } from "@/api/media";
 import { assertSocialOwner } from "./service";
 import type { Media } from "./model";
 const formats: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "image/avif": "avif" };
@@ -44,7 +44,7 @@ async function pickImages(owner: string, purpose: "POST" | "QUESTION" | "COMMENT
   if (assets.length > (multiple && source === "library" ? capacity : 1)) throw new Error(`Bạn chỉ có thể thêm ${capacity} ảnh nữa; tối đa 4 ảnh mỗi bài.`);
   // Check every asset before reading/uploading any of the batch.
   assets.forEach(asset => validateSocialImage(asset));
-  const files: Parameters<typeof uploadMedia>[0] = [];
+  const files: UploadFile[] = [];
   for (const [index, asset] of assets.entries()) {
     assertActive();
     const local = await fetch(asset.uri, { signal }); const blob = await local.blob(); assertActive();
@@ -55,9 +55,9 @@ async function pickImages(owner: string, purpose: "POST" | "QUESTION" | "COMMENT
     files.push({ data, content_type: type, file_name: `${purpose.toLowerCase()}-${index + 1}.${formats[type]}`, purpose });
   }
   assertActive();
-  const urls = await uploadMedia(files, { existingPostImages: purpose === "POST" ? existingImages : 0, verify: true, signal });
+  const media = await uploadMediaItems(files, { existingPostImages: purpose === "POST" ? existingImages : 0, verify: true, signal });
   assertActive();
-  if (urls.length !== assets.length || urls.some(url => !/^https:\/\//i.test(url))) throw new Error("Không xác nhận được ảnh tải lên.");
-  return assets.map((asset, index) => ({ url: urls[index]!, type: "IMAGE", width: asset.width, height: asset.height,
+  if (media.length !== assets.length || media.some(item => !item.key || !/^https:\/\//i.test(item.url))) throw new Error("Không xác nhận được ảnh tải lên.");
+  return assets.map((asset, index) => ({ ...media[index]!, type: "IMAGE", width: asset.width, height: asset.height,
     size: files[index]!.data.size, name: asset.fileName ?? files[index]!.file_name }));
 }

@@ -12,13 +12,14 @@ jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/ReferenceArtwork", () => ({ LeafSprig: "LeafSprig" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/store/auth.store", () => ({ useAuthStore: Object.assign((selector: any) => selector({ user: { userId: 7, fullName: "Backend User", avatarUrl: "https://example.org/avatar.png" } }), { subscribe: jest.fn(() => jest.fn()) }) }));
+jest.mock("@/store/auth.store", () => ({ useAuthStore: Object.assign((selector: any) => selector({ user: { userId: 7, role: "LECTURER", fullName: "Backend User", avatarUrl: "https://example.org/avatar.png" } }), { subscribe: jest.fn(() => jest.fn()) }) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: () => "scope", usePost: jest.fn(), useSocialWrite: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: any) => error.issues?.map((issue: any) => issue.message).join("\n") ?? error.message }));
 jest.mock("../src/features/social/media", () => ({ MAX_POST_IMAGES: 4, pickAndUploadPostImages: jest.fn() }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody" }));
 jest.mock("../src/features/social/ComposerAttachments", () => ({ ComposerAttachments: "ComposerAttachments" }));
+jest.mock("../src/features/social/LectureVideoPicker", () => ({ LectureVideoPicker: "LectureVideoPicker" }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 import { useEffect } from "react";
 import { Alert } from "react-native";
@@ -107,6 +108,21 @@ test("returning to edit keeps the draft, and changes require a new preview", () 
   input("Edited"); oldSend.props.onPress(); expect(mutate).not.toHaveBeenCalled();
   button("Xem trước bài viết").props.onPress(); expect(nodes().find(node => node.type === "PostBody").props.post.content).toBe("Edited");
   oldSend.props.onPress(); expect(mutate).not.toHaveBeenCalled();
+});
+
+test("a subject-scoped lecture publishes the verified video only after preview confirmation", () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ subjectId: "3" });
+  input("Lecture");
+  button("Xem trước bài viết").props.onPress();
+  expect(button("Đăng bài")).toBeUndefined();
+  const video = { key: "lecture-videos/verified.mp4", url: "https://media.example/lecture.mp4", type: "VIDEO" };
+  nodes().find(node => node.type === "LectureVideoPicker").props.onReady(video);
+  button("Xem trước bài viết").props.onPress();
+  expect(mutate).not.toHaveBeenCalled();
+  button("Đăng bài").props.onPress();
+  expect(mutate.mock.calls[0][0].action).toEqual({ kind: "createPost", body: {
+    post_type: "LEARNING_VIDEO", subject_id: 3, content: "Lecture", visibility: "PUBLIC", media_urls: [video],
+  } });
 });
 
 test("editing an existing post preserves its media and updates its real post ID after preview", () => {

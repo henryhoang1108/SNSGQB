@@ -2,7 +2,7 @@ import { z } from "zod";
 import { api, ApiError, request } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { canWriteLecturerNote, commentSort, commentTargetType, matchesCommentTarget, isUnavailableComment, type Comment, type CommentSort, type CommentTarget, commentPageSchema, commentSchema, commentWriteSchema, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, postWriteSchema, reactionResponseSchema, reactionRequestSchema, type ReactionTarget, type ReactionType, nextCursor, type PostWrite } from "./model";
+import { canWriteLecturerNote, commentSort, commentTargetType, matchesCommentTarget, isUnavailableComment, type Comment, type CommentSort, type CommentTarget, commentPageSchema, commentSchema, commentWriteSchema, createPostSchema, type CreatePost, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, updatePostSchema, reactionResponseSchema, reactionRequestSchema, type ReactionTarget, type ReactionType, nextCursor, type PostWrite } from "./model";
 import { assertNotBlocked } from "@/features/relationships/service";
 export function assertSocialOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
@@ -10,16 +10,27 @@ export function assertSocialOwner(owner: string | null) {
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID không hợp lệ."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi mạng xã hội không hợp lệ.", 200); return result.data; }
 export async function getSocialFeed(owner: string, after?: number, signal?: AbortSignal) {
-  assertSocialOwner(owner); const raw = await api.get<unknown>("/activity-feeds", { limit: 20, ...(after == null ? {} : { after }) }, { signal });
+  assertSocialOwner(owner);
+  if (after != null) validId(after);
+  const raw = await api.get<unknown>("/activity-feeds", { limit: 20, ...(after == null ? {} : { after }) }, { signal });
   assertSocialOwner(owner); return parse(feedPageSchema, raw);
+}
+const feedCount = z.object({ new_count: z.number().int().nonnegative().safe().optional() });
+export async function getNewFeedCount(owner: string, since: number, signal?: AbortSignal) {
+  assertSocialOwner(owner);
+  z.number().int().safe().parse(since);
+  const raw = await api.get<unknown>("/activity-feeds/new-count", { since }, { signal });
+  assertSocialOwner(owner);
+  return parse(feedCount, raw);
 }
 export async function getPost(owner: string, id: number, signal?: AbortSignal) {
   assertSocialOwner(owner); validId(id); const raw = await api.get<unknown>(`/posts/${id}`, undefined, { signal }); assertSocialOwner(owner);
   const data = parse(postSchema, raw); if (data.post_id != null && data.post_id !== id) throw new ApiError("INVALID_RESPONSE", "ID bài viết không khớp.", 200); return data;
 }
 export type PostCollection = { kind: "mine" } | { kind: "user"; userId: number } | { kind: "videos"; subjectId?: number };
-export async function getPostCollection(owner: string, collection: PostCollection, after?: number, signal?: AbortSignal) {
+export async function getPostCollection(owner: string, collection: PostCollection, after?: number, signal?: AbortSignal, limit = collection.kind === "videos" ? 2 : 10) {
   assertSocialOwner(owner); if (after != null) validId(after);
+  z.number().int().min(1).max(collection.kind === "videos" ? 3 : 50).parse(limit);
   let path: string; let subject: { subject_id?: number } = {};
   if (collection.kind === "mine") path = "/posts/me";
   else if (collection.kind === "user") {
@@ -27,7 +38,7 @@ export async function getPostCollection(owner: string, collection: PostCollectio
     if (collection.userId !== useAuthStore.getState().user?.userId) { await assertNotBlocked(owner, collection.userId, signal); assertSocialOwner(owner); }
     path = `/users/${collection.userId}/posts`;
   } else { path = "/video-posts"; if (collection.subjectId != null) { validId(collection.subjectId); subject = { subject_id: collection.subjectId }; } }
-  const raw = await api.get<unknown>(path, { limit: collection.kind === "videos" ? 2 : 10, ...(after == null ? {} : { after }), ...subject }, { signal });
+  const raw = await api.get<unknown>(path, { limit, ...(after == null ? {} : { after }), ...subject }, { signal });
   assertSocialOwner(owner); const data = parse(postPageSchema, raw);
   if (collection.kind !== "videos") {
     const expected = collection.kind === "mine" ? useAuthStore.getState().user?.userId : collection.userId;
@@ -85,7 +96,7 @@ export async function findCommentParent(owner: string, target: CommentTarget, pa
   } while (after != null);
   return null;
 }
-export type SocialAction = { kind: "createPost"; body: PostWrite } | { kind: "updatePost"; postId: number; body: PostWrite } | { kind: "deletePost"; postId: number }
+export type SocialAction = { kind: "createPost"; body: CreatePost } | { kind: "updatePost"; postId: number; body: PostWrite } | { kind: "deletePost"; postId: number }
   | { kind: "lecturerNote"; postId: number; content: string }
   | { kind: "comment"; target: CommentTarget; content: string; parent?: Comment; mediaUrl?: string }
   | { kind: "updateComment"; target: CommentTarget; comment: Comment; content: string; mediaUrl?: string }
@@ -101,12 +112,24 @@ export async function writeSocial(owner: string, action: SocialAction) {
     let path: string; let body: unknown; let method: "POST" | "PUT" | "DELETE" = "POST";
     if ("target" in action && action.kind !== "reaction") assertCommentTarget(action.target);
     if ("postId" in action) validId(action.postId);
-    if (action.kind === "createPost") { path = "/posts"; body = { ...postWriteSchema.parse(action.body), post_type: "SOCIAL_POST" }; }
+    if (action.kind === "createPost") {
+      const post = createPostSchema.parse(action.body);
+      if (post.post_type === "LEARNING_VIDEO" && useAuthStore.getState().user?.role !== "LECTURER") {
+        throw new ApiError("FORBIDDEN", "Chỉ giảng viên được đăng video bài giảng.", 403);
+      }
+      path = "/posts"; body = post;
+    }
     else if (action.kind === "updatePost" || action.kind === "deletePost") {
       const current = await getPost(owner, action.postId); assertSocialOwner(owner);
       if (!isMine(current.author, useAuthStore.getState().user?.userId)) throw new ApiError("FORBIDDEN", "Chỉ tác giả được sửa/xóa bài viết.", 403);
       path = `/posts/${action.postId}`; method = action.kind === "deletePost" ? "DELETE" : "PUT";
-      if (action.kind === "updatePost") body = postWriteSchema.parse(action.body);
+      if (action.kind === "updatePost") {
+        const update = updatePostSchema.parse(action.body);
+        if (current.post_type === "LEARNING_VIDEO" && update.media_urls && !update.media_urls.some(item => item.type === "VIDEO")) {
+          throw new Error("Bài giảng cần có video.");
+        }
+        body = update;
+      }
     } else if (action.kind === "lecturerNote") {
       body = lecturerNoteSchema.parse({ content: action.content });
       const current = await getPost(owner, action.postId); assertSocialOwner(owner);
@@ -138,7 +161,9 @@ export async function writeSocial(owner: string, action: SocialAction) {
     if (action.kind === "createPost") return { kind: action.kind, data: parse(postSchema, raw) };
     if (action.kind === "comment" || action.kind === "updateComment") return { kind: action.kind, data: parse(commentSchema, raw) };
     if (action.kind === "reaction") return { kind: action.kind, data: parse(reactionResponseSchema, raw) };
-    if (action.kind === "updatePost" || action.kind === "deletePost") parse(z.object({ post_id: z.number().int().safe().nullish(), updated_at: z.string().nullish() }), raw);
+    if (action.kind === "updatePost" || action.kind === "deletePost") {
+      parse(z.object({ post_id: z.literal(action.postId).nullish(), updated_at: z.string().nullish() }), raw);
+    }
     return { kind: action.kind };
   } catch (error) {
     if (sent && error instanceof ApiError && error.status >= 200 && error.status < 300) throw new ApiError("UNCERTAIN", "Kết quả thao tác chưa xác định do phản hồi không hợp lệ.", 0);

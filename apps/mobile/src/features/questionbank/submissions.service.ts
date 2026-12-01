@@ -1,7 +1,7 @@
 import { api, ApiError, request } from "@/api/client";
 import { z } from "zod";
 import { questionBankScope } from "./selection.store";
-import { mapSubmissionUpdate, mayManageSubmission, submissionDetail, submissionsPage, type EditProposal } from "./submissions.model";
+import { mapSubmissionUpdate, mayManageSubmission, submissionDetail, submissionFilters, submissionsPage, type EditProposal, type SubmissionFilters } from "./submissions.model";
 
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw);
@@ -11,9 +11,9 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 export function assertSubmissionScope(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
 }
-export async function getMySubmissions(owner: string, after?: number, signal?: AbortSignal) {
+export async function getMySubmissions(owner: string, after?: number, signal?: AbortSignal, filters: SubmissionFilters = {}) {
   assertSubmissionScope(owner);
-  const raw = await api.get<unknown>("/sessions/my-submissions", { limit: 10, ...(after == null ? {} : { after }) }, { signal });
+  const raw = await api.get<unknown>("/sessions/my-submissions", { ...submissionFilters.parse(filters), limit: 10, after }, { signal });
   assertSubmissionScope(owner); return parse(submissionsPage, raw);
 }
 export async function getMySubmission(owner: string, id: number, signal?: AbortSignal) {

@@ -12,13 +12,14 @@ jest.mock("@/store/network.store", () => {
   return { OfflineError: class OfflineError extends Error {}, useNetworkStore: create(() => ({ online: true })) };
 });
 jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { canSend: false } }));
-jest.mock("../src/features/relationships/service", () => ({ assertNotBlocked: jest.fn(async () => {}) }));
+jest.mock("../src/features/relationships/service", () => ({ assertNotBlocked: jest.fn(async () => {}), hasBlockedUsers: jest.fn(async () => false) }));
 import { api, ApiError, request } from "@/api/client";
 import { queryClient } from "@/api/query-client";
+import { nextPageCursor } from "@/api/pagination";
 import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { canManageGroup, canRemoveMember, conversationDetailSchema, conversationsSchema, groupSchema, mergeMessages, messagesSchema, messageSchema } from "../src/features/chat/model";
-import { chatError, getConversations, getHiddenConversations, getGroupCandidates, getGroupInvitations, getMessages, getMembers, manageChatPin, writeChat, type ExtendedChatAction } from "../src/features/chat/service";
+import { chatError, getChatPresence, getConversations, getHiddenConversations, getGroupCandidates, getGroupInvitations, getMessages, getMembers, manageChatPin, verifyVisibleConversation, writeChat, type ExtendedChatAction } from "../src/features/chat/service";
 import { useHiddenVault } from "../src/features/chat/hidden-vault";
 import { chatKeys, invalidateChat, scrubDeniedConversation } from "../src/features/chat/queries";
 import { chatPollInterval } from "../src/features/chat/connection.store";
@@ -38,6 +39,48 @@ test("messages use messages[] and ID cursor; no fake read receipt fields", async
   expect(api.get).toHaveBeenCalledWith("/conversations/4/messages", { limit: 20, after: 10 }, { signal: undefined });
   expect(result.messages?.[0]).not.toHaveProperty("read"); expect(result.messages?.[0]).not.toHaveProperty("read_by");
   await expect(getMessages(questionBankScope()!, 8)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+test("ordinary, hidden and deep-linked conversations use opaque cursors verbatim, with numeric fallback", async () => {
+  const owner = questionBankScope()!;
+  const cursor = "2026-11-19T00:00:00+07:00|42";
+  const legacy = { has_next: true, after: 12345 };
+  const first = { items: [], next_cursor: cursor, pagination: legacy };
+  const last = { items: [{ conversation_id: 7 }], next_cursor: null, pagination: legacy };
+  jest.mocked(api.get).mockResolvedValueOnce(first).mockResolvedValueOnce(last);
+  await expect(verifyVisibleConversation(owner, 7)).resolves.toBe(true);
+  expect(api.get).toHaveBeenLastCalledWith("/conversations", { cursor, limit: 20 }, { signal: undefined });
+  jest.mocked(api.get).mockResolvedValueOnce(last);
+  await getHiddenConversations(owner, cursor);
+  expect(api.get).toHaveBeenLastCalledWith("/conversations/hidden", { cursor, limit: 20 }, { signal: undefined, skipRefresh: true });
+  expect(nextPageCursor(first)).toBe(cursor);
+  expect(nextPageCursor(first, undefined, [cursor])).toBeUndefined();
+  expect(nextPageCursor(last)).toBeUndefined();
+  expect(nextPageCursor({ pagination: legacy })).toBe(12345);
+});
+test("presence is batched by ID and omits hidden, unrequested and missing peers", async () => {
+  const owner = questionBankScope()!;
+  useHiddenVault.setState({ owner, knownHidden: { 9: true } });
+  jest.mocked(api.get).mockResolvedValueOnce([{ conversation_id: 4, active: false, observed_at: 12345 }, { conversation_id: 99, active: true }]);
+  await expect(getChatPresence(owner, [4, 4, 5, 9])).resolves.toEqual([{ conversation_id: 4, active: false, observed_at: 12345 }]);
+  expect(api.get).toHaveBeenCalledWith("/conversations/presence", { conversation_ids: "4,5" }, { signal: undefined });
+  await expect(getChatPresence(owner, [9])).resolves.toEqual([]);
+  for (const ids of [[], [0], Array.from({ length: 101 }, (_, index) => index + 1)]) await expect(getChatPresence(owner, ids)).rejects.toThrow();
+  expect(api.get).toHaveBeenCalledTimes(1);
+});
+test("SYSTEM entries in the inbox and history retain their place, group metadata and the viewer's read marker", async () => {
+  const system = { message_id: 8, message_type: "SYSTEM", content: "An joined the group" };
+  const history = { conversation_id: 4, conversation_type: "GROUP", group_name: "Study", group_avatar_url: null, hidden_at: null,
+    last_read_message_id: 8, messages: [{ message_id: 10, message_type: "TEXT", content: "Hello" }, { ...system, sender_id: null }] };
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [{ conversation_id: 4, last_message: system }] }).mockResolvedValueOnce(history);
+  await expect(getConversations(questionBankScope()!)).resolves.toMatchObject({ items: [{ last_message: system }] });
+  const result = await getMessages(questionBankScope()!, 4);
+  expect(result).toEqual(history);
+  expect(mergeMessages([result]).map(row => row.message_id)).toEqual([10, 8]);
+});
+test("a new direct chat can read empty history without using the group-members endpoint", async () => {
+  jest.mocked(api.get).mockResolvedValueOnce({ conversation_id: 4, conversation_type: "DIRECT", messages: [] });
+  await expect(getMessages(questionBankScope()!, 4)).resolves.toMatchObject({ messages: [] });
+  expect(api.get).toHaveBeenCalledTimes(1);
 });
 test("history merge dedupes exact IDs across REST resync/pages and preserves revocation from newest page", () => {
   const pages = [messagesSchema.parse({ messages: [{ message_id: 4, content: "New" }, { message_id: 3, revoked: true }] }), messagesSchema.parse({ messages: [{ message_id: 3, content: "Old" }, { message_id: 2 }, { content: "No ID" }] })];
@@ -143,10 +186,18 @@ test("duplicate direct/group create blocked synchronously", async () => {
 });
 test("cache invalidation is owner-scoped and leaving purges room history/members", async () => {
   const owner = questionBankScope()!; const keys = [chatKeys.conversations(owner), chatKeys.messages(owner, 4), chatKeys.members(owner, 4)];
-  keys.forEach(key => queryClient.setQueryData(key, {})); queryClient.setQueryData(chatKeys.conversations("other"), {});
+  const list = { pages: [{ items: [{ conversation_id: 4 }, { conversation_id: 5 }] }], pageParams: [undefined] };
+  queryClient.setQueryData(keys[0]!, list);
+  queryClient.setQueryData(keys[1]!, { pages: [{ messages: [] }], pageParams: [undefined] });
+  queryClient.setQueryData(keys[2]!, []);
+  queryClient.setQueryData(chatKeys.conversations("other"), list);
   await invalidateChat(owner, 4); keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
   expect(queryClient.getQueryState(chatKeys.conversations("other"))?.isInvalidated).toBe(false);
-  await invalidateChat(owner, 4, true); expect(queryClient.getQueryData(chatKeys.messages(owner, 4))).toBeUndefined();
+  await invalidateChat(owner, 4, "left");
+  expect(queryClient.getQueryData(chatKeys.messages(owner, 4))).toBeUndefined();
+  expect(queryClient.getQueryData(chatKeys.members(owner, 4))).toBeUndefined();
+  expect(queryClient.getQueryData(chatKeys.conversations(owner))).toMatchObject({ pages: [{ items: [{ conversation_id: 5 }] }] });
+  expect(queryClient.getQueryData(chatKeys.conversations("other"))).toEqual(list);
 });
 test("opaque realtime hints only resync REST, are coalesced and never become a message/ACK", async () => {
   jest.useFakeTimers();
@@ -211,15 +262,17 @@ test("group candidates query uses the group ID only when adding and preserves ba
 test("group invitations use invitation IDs for writes and only the returned conversation ID for navigation", async () => {
   const owner = questionBankScope()!;
   const item = { invitation_id: 17, group_name: "Study group", inviter_name: "An", expires_at: "2099-01-01T00:00:00Z" };
-  jest.mocked(api.get).mockResolvedValueOnce({ items: [item] });
-  await expect(getGroupInvitations(owner)).resolves.toEqual([item]);
-  expect(api.get).toHaveBeenCalledWith("/conversations/group/invitations", undefined, { signal: undefined });
-  jest.mocked(request).mockResolvedValueOnce({ conversation_id: 42 }).mockResolvedValueOnce(null).mockResolvedValueOnce({ invitation_id: 17 });
+  jest.mocked(api.get).mockResolvedValueOnce({ items: [item], pagination: { after: 17, has_next: true } }).mockResolvedValueOnce([]);
+  await expect(getGroupInvitations(owner)).resolves.toEqual({ items: [item], pagination: { after: 17, has_next: true } });
+  await expect(getGroupInvitations(owner, 17)).resolves.toMatchObject({ items: [] });
+  expect(api.get).toHaveBeenLastCalledWith("/conversations/group/invitations", { after: 17, limit: 20 }, { signal: undefined });
+  jest.mocked(request).mockResolvedValueOnce(42).mockResolvedValueOnce(null).mockResolvedValueOnce({ invitation_id: 17 }).mockResolvedValueOnce({ conversation_id: 42 });
   await expect(writeChat(owner, { kind: "acceptInvitation", invitationId: 17 })).resolves.toMatchObject({ data: { conversation_id: 42 } });
   expect(request).toHaveBeenLastCalledWith("/conversations/group/invitations/17/accept", { method: "POST", body: undefined, skipRefresh: true });
   await writeChat(owner, { kind: "declineInvitation", invitationId: 19 });
   expect(request).toHaveBeenLastCalledWith("/conversations/group/invitations/19", { method: "DELETE", body: undefined, skipRefresh: true });
   await expect(writeChat(owner, { kind: "acceptInvitation", invitationId: 17 })).rejects.toMatchObject({ code: "UNCERTAIN" });
+  await expect(writeChat(owner, { kind: "acceptInvitation", invitationId: 17 })).resolves.toMatchObject({ data: { conversation_id: 42 } });
 });
 
 test("group avatar can be saved by itself and leaving as chief sends the selected successor", async () => {
@@ -260,6 +313,20 @@ test("REST denial scrubs the room, candidate/member data, previews and pending c
     expect(queryClient.getQueryData(key)).toMatchObject({ pages: [{ items: [{ conversation_id: 5 }] }] });
   }
   expect(queryClient.getQueryData(chatKeys.messages("different", 4))).toEqual({ untouched: true });
+});
+
+test("accepting a new invitation clears previous membership denials only for the joined group", async () => {
+  const owner = questionBankScope()!;
+  const deny = new ApiError("GROUP_MEMBER_REMOVED", "Removed", 403);
+  for (const id of [4, 5]) {
+    const members = chatKeys.members(owner, id);
+    queryClient.setQueryData(members, [{ user_id: 1 }]);
+    scrubDeniedConversation(owner, id, members, deny, new AbortController().signal);
+  }
+  await invalidateChat(owner, 4, "joined");
+  expect(queryClient.getQueryState(chatKeys.members(owner, 4))?.error).toBeNull();
+  expect(queryClient.getQueryData(chatKeys.members(owner, 4))).toBeUndefined();
+  expect(queryClient.getQueryState(chatKeys.members(owner, 5))?.error).toBe(deny);
 });
 
 test("reconnect cancels active pre-reconnect REST snapshots before refetching", async () => {

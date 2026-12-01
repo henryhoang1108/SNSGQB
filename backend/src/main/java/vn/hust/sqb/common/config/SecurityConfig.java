@@ -57,6 +57,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/lecturer/course-classes", "/lecturer/course-classes/**", "/lecturer/sessions/**",
+                                "/lecturer/questions/**", "/lecturer/exams/**").hasAnyRole("LECTURER", "ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {

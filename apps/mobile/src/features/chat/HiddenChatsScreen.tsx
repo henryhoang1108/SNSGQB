@@ -77,7 +77,7 @@ function HiddenBody({ owner }: { owner: string }) {
     {unlocked && <>
       <AppButton title="Khóa kho hội thoại ẩn" icon="lock" onPress={() => { void lockHiddenVault(owner).catch(() => {}); }} />
       <AppButton title="Làm mới hội thoại ẩn" variant="ghost" disabled={query.isFetching} onPress={() => void query.refetch()} />
-      {query.error && <ErrorState message={chatError(query.error)} onRetry={() => void query.refetch()} />}
+      {query.error && <ErrorState message={chatError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
       {query.isPending ? <LoadingState /> : !items.length && !query.error ? <EmptyState title="Kho ẩn chưa có hội thoại" /> : null}
       {items.map((item, i) => <AppCard key={String(item.conversation_id) + ":" + i}>
         <Text style={{ color: c.textPrimary }}>{item.display_name ?? "Hội thoại ẩn"}</Text>

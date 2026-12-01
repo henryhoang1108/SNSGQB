@@ -29,8 +29,11 @@ export function VideoPostsScreen() {
 function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: boolean }) {
   const [subjectId, setSubjectId] = useState(initialId); const [open, setOpen] = useState(false); const [term, setTerm] = useState("");
   const subjects = useSubjects(); const { colors: c } = useAppTheme();
+  const lecturer = useAuthStore(state => state.user?.role === "LECTURER");
   const selected = subjects.data?.find(item => item.subject_id === subjectId);
   const header = <View style={{ gap: 8 }}><AppButton icon="filter" title={subjectId == null ? "Tất cả môn học" : selected?.name ?? `Môn học #${subjectId}`} variant="secondary" selected={subjectId != null} onPress={() => setOpen(value => !value)} />
+    {lecturer && <AppButton icon="plus" title={subjectId == null ? "Chọn môn để đăng video" : "Đăng video bài giảng"} variant="secondary"
+      onPress={() => subjectId == null ? setOpen(true) : router.push({ pathname: "/social/compose", params: { subjectId: String(subjectId) } })} />}
     {open && <AnimatedPopover><View style={{ gap: 8, padding: 12, backgroundColor: c.surface, borderRadius: 12 }}>
       <AppTextInput label="Tìm môn học" value={term} onChangeText={setTerm} />
       <AppButton title="Tất cả môn học" variant="ghost" onPress={() => { setSubjectId(null); setOpen(false); }} />
@@ -73,12 +76,14 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
   </SafeAreaView>;
 }
 function VideoPostRow({ post, active }: { post: Post; active: boolean }) {
-  // VideoPostItemDto omits my_reaction/permissions. Load detail before enabling actions.
-  const query = usePost(post.post_id!); const { colors: c } = useAppTheme();
+  const hasReaction = post.my_reaction !== undefined || post.reacted_by_me === false;
+  const query = usePost(post.post_id!, !hasReaction); const { colors: c } = useAppTheme();
   if ((query.error as { status?: number } | null)?.status === 404) return null;
+  if (!canDisplayCachedRead(query.error)) return <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} />;
+  const data = hasReaction ? post : query.data;
   return <View style={{ gap: 8 }}>
     {(post.subject_name || post.subject_code) && <Text style={{ color: c.textMuted, fontSize: 12 }}>{[post.subject_code, post.subject_name].filter(Boolean).join(" · ")}</Text>}
-    {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} />}
-    {query.isPending ? <LoadingState /> : query.data && canDisplayCachedRead(query.error) ? <PostCard post={query.data} postId={post.post_id!} mediaActive={active} /> : null}
+    {!hasReaction && query.error && <ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} />}
+    {data ? <PostCard post={data} postId={post.post_id!} mediaActive={active} /> : query.isPending ? <LoadingState /> : null}
   </View>;
 }

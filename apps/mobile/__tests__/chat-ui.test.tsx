@@ -18,7 +18,7 @@ jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typo
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: () => 1 }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
-jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useGroupInvitations: jest.fn(), useVisibleConversation: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
+jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useChatPresence: jest.fn(), useGroupInvitations: jest.fn(), useVisibleConversation: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
 jest.mock("../src/features/chat/service", () => ({ chatError: (error: Error) => error.message }));
 jest.mock("@/features/social/media", () => ({ pickAndUploadGroupAvatar: jest.fn() }));
 jest.mock("../src/features/chat/UserPicker", () => ({ UserPicker: "UserPicker" }));
@@ -33,7 +33,7 @@ import { PostVideo } from "@/features/social/PostVideo";
 import { Alert } from "react-native";
 import { useEffect } from "react";
 import { router } from "expo-router";
-import { useChatMutation, useConversations, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
+import { useChatMutation, useChatPresence, useConversations, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
 import ConversationsScreen from "../src/features/chat/ConversationsScreen";
 import RoomScreen from "../src/features/chat/RoomScreen";
 import GroupInvitationsScreen from "../src/features/chat/GroupInvitationsScreen";
@@ -81,6 +81,24 @@ test("conversation list distinguishes loading/empty/error and wires refresh/retr
     const list = elements(ConversationsScreen()).find(n => n.type === "FlatList"); expect(list.props.ListEmptyComponent?.type).toBe(state.expected); list.props.refreshControl.props.onRefresh(); expect(refetch).toHaveBeenCalledTimes(1);
     if (state.error) { elements(list.props.ListHeaderComponent).find(n => n.type === "ErrorState").props.onRetry(); expect(refetch).toHaveBeenCalledTimes(2); }
   }
+});
+test("the inbox requests presence for visible direct chats and shows only confirmed active peers", () => {
+  const items = [
+    { conversation_id: 4, type: "DIRECT" }, { conversation_id: 5, type: "GROUP" },
+    { conversation_id: 6, type: "DIRECT" }, { conversation_id: 7, type: "DIRECT" },
+    { conversation_id: 8, type: "DIRECT", hidden_at: "2026-11-20T00:00:00Z" },
+  ];
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items }] } } as any);
+  jest.mocked(useChatPresence).mockReturnValue([{ conversation_id: 4, active: true }, { conversation_id: 6, active: false }]);
+  const renderList = () => {
+    hooks.begin();
+    return elements(ConversationsScreen()).find(node => node.type === "FlatList");
+  };
+  const list = renderList();
+  list.props.onViewableItemsChanged({ viewableItems: items.map(item => ({ item, isViewable: item.conversation_id !== 7 })) });
+  const updated = renderList();
+  expect(useChatPresence).toHaveBeenLastCalledWith([4, 6]);
+  expect(updated.props.data.map((item: any) => text(updated.props.renderItem({ item })).includes("Đang hoạt động"))).toEqual([true, false, false, false]);
 });
 test("conversation opening uses server conversation ID and next page is explicit", () => {
   const fetchNextPage = jest.fn(); jest.mocked(useConversations).mockReturnValue({ hasNextPage: true, fetchNextPage, data: { pages: [{ items: [{ conversation_id: 4, display_name: "Group", unread_count: 0, type: "GROUP" }] }] } } as any);
@@ -213,10 +231,10 @@ jest.mock("../src/features/chat/send", () => ({ sendChatMessage: jest.fn(), conf
 test("invitation screen excludes expired rows and opens the conversation ID only after acceptance", () => {
   const mutate = jest.fn();
   jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
-  jest.mocked(useGroupInvitations).mockReturnValue({ data: [
+  jest.mocked(useGroupInvitations).mockReturnValue({ data: { pages: [{ items: [
     { invitation_id: 17, group_name: "Current group", expires_at: new Date(Date.now() + 60_000).toISOString() },
     { invitation_id: 19, group_name: "Expired group", expires_at: new Date(Date.now() - 60_000).toISOString() },
-  ] } as any);
+  ] }] } } as any);
   const tree = expand(GroupInvitationsScreen());
   expect(text(tree)).toContain("Current group"); expect(text(tree)).not.toContain("Expired group");
   elements(tree).find(node => node.props?.title === "Chấp nhận").props.onPress();

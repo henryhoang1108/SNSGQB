@@ -1,13 +1,15 @@
 jest.mock("@/api/client", () => {
-  class ApiError extends Error { code: string; status: number;
-    constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
+  class ApiError extends Error {
+    code: string; status: number;
+    constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; }
+  }
   return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
 });
 jest.mock("@/store/auth.store", () => {
   const { create } = jest.requireActual<typeof import("zustand")>("zustand");
   return { getAuthSessionVersion: jest.fn(() => 1), useAuthStore: create(() => ({ user: null, hydrated: true })) };
 });
-jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error {}, useNetworkStore: Object.assign(jest.fn(() => true), { getState: () => ({ online: true }) }) }));
+jest.mock("@/store/network.store", () => ({ OfflineError: class OfflineError extends Error { }, useNetworkStore: Object.assign(jest.fn(() => true), { getState: () => ({ online: true }) }) }));
 import { QueryObserver } from "@tanstack/react-query";
 import { api, ApiError, request } from "@/api/client";
 import { queryClient } from "@/api/query-client";
@@ -15,7 +17,7 @@ import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { publicUserSchema, searchPage, friendsPage, sentPage, receivedPage, followingPage, followersPage, blockedPage, profileActions, type RelationAction, type RelationList } from "../src/features/relationships/model";
 import { relationRows } from "../src/features/relationships/list.model";
-import { getPublicUser, getRelationList, listPaths, mapRelationAction, mutateRelationship, searchUsers, relationshipError } from "../src/features/relationships/service";
+import { getPublicUser, getRelationList, getRelationshipStats, listPaths, mapRelationAction, mutateRelationship, searchUsers, relationshipError } from "../src/features/relationships/service";
 import { invalidateRelationships, relationKeys, nextRelationPage } from "../src/features/relationships/queries";
 import { nextCursor } from "../src/features/social/model";
 const viewer = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
@@ -211,16 +213,16 @@ test.each(["following", "followers"] as const)("%s preserves opaque cursors, sto
   expect(nextRelationPage(legacy)).toBe(pagination.after);
 });
 
-test("relationship invalidation refreshes active self stats through the public-profile API", async () => {
+test("relationship invalidation refreshes active self stats through relationship-stats API", async () => {
   const owner = questionBankScope()!;
   const key = relationKeys.myStats(owner, viewer.userId);
   queryClient.setQueryData(key, { user_id: viewer.userId, friends_count: 0, followers_count: 1, following_count: 2 });
-  jest.mocked(api.get).mockResolvedValue({ user_id: viewer.userId, friends_count: 1, followers_count: 2, following_count: 3 });
-  const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: ({ signal }) => getPublicUser(owner, viewer.userId, signal), staleTime: Infinity });
-  const unsubscribe = observer.subscribe(() => {});
+  jest.mocked(api.get).mockResolvedValue({ user_id: viewer.userId, counts: { friends_count: 1, followers_count: 2, following_count: 3 }, relationship_with_me: { friend: false, following: false, followed_by: false, blocked: false, friend_request_status: "NONE" } });
+  const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: ({ signal }) => getRelationshipStats(owner, viewer.userId, signal), staleTime: Infinity });
+  const unsubscribe = observer.subscribe(() => { });
   try {
     await invalidateRelationships(owner);
-    expect(api.get).toHaveBeenCalledWith("/users/1", undefined, { signal: expect.anything() });
+    expect(api.get).toHaveBeenCalledWith("/users/1/relationship-stats", undefined, { signal: expect.anything() });
     expect(observer.getCurrentResult().data).toMatchObject({ friends_count: 1, followers_count: 2, following_count: 3 });
   } finally { unsubscribe(); }
 });

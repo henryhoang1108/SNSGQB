@@ -11,6 +11,7 @@ import { notificationDestination, notificationLabels, uniqueNotifications, type 
 import { useDiscoveryOwner, useNotifications, useReadNotifications } from "./queries";
 import { discoveryError } from "./service";
 import { formatDateTime } from "@/utils/date-time";
+import { canDisplayCachedRead } from "@/api/cache-access";
 export function NotificationEntry({ compact = false }: { compact?: boolean } = {}) {
   const query = useNotifications(); const count = query.isError ? null : query.data?.pages[0]?.unread_count; const { colors: c } = useAppTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={`Thông báo${count != null ? `, ${count} chưa đọc` : ""}`} onPress={() => router.push("/notifications")}
@@ -34,7 +35,7 @@ export default function NotificationsScreen() {
 }
 function NotificationList({ owner }: { owner: string }) {
   const query = useNotifications(); const mutation = useReadNotifications(); const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online);
-  const items = uniqueNotifications(query.data?.pages ?? []);
+  const items = canDisplayCachedRead(query.error) ? uniqueNotifications(query.data?.pages ?? []) : [];
   const open = (item: Notification) => {
     const navigate = () => {
       if (questionBankScope() !== owner) return;
@@ -54,7 +55,7 @@ function NotificationList({ owner }: { owner: string }) {
     onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 12 }}>
       {online !== true && <Feedback tone="info" message="Đang chờ kết nối mạng. Thông báo không tự cập nhật khi offline." />}
-      <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>{query.data?.pages[0]?.unread_count != null ? `${query.data.pages[0].unread_count} thông báo chưa đọc` : "Số chưa đọc: chưa xác định"}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>{canDisplayCachedRead(query.error) && query.data?.pages[0]?.unread_count != null ? `${query.data.pages[0].unread_count} thông báo chưa đọc` : "Số chưa đọc: chưa xác định"}</Text>
       <AppButton icon="check" title="Đánh dấu tất cả đã đọc" variant="secondary" disabled={mutation.isPending || !items.length} loading={mutation.isPending && mutation.variables?.notificationId == null} onPress={() => mutation.mutate({ owner })} />
       {mutation.error && <Feedback message={discoveryError(mutation.error)} tone="error" />}
       {query.error && <ErrorState message={discoveryError(query.error)} onRetry={() => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
@@ -75,7 +76,7 @@ export function NotificationDetailScreen() {
 function NotificationDetail({ owner }: { owner: string }) {
   const params = useLocalSearchParams<{ notificationId?: string | string[] }>(); const id = routeId(params.notificationId);
   const query = useNotifications(); const mutation = useReadNotifications(); const { colors: c } = useAppTheme();
-  const item = uniqueNotifications(query.data?.pages ?? []).find(n => n.notification_id === id);
+  const item = canDisplayCachedRead(query.error) ? uniqueNotifications(query.data?.pages ?? []).find(n => n.notification_id === id) : undefined;
   const destination = item ? notificationDestination(item) : null;
   return <ScreenContainer>{item ? <AppCard><NotificationContent item={item} />
     {item.metadata?.confirmed_questions?.map((q, i) => <Text key={`${q.question_id}:${i}`} style={{ color: c.textPrimary }}>{q.subject_name}{q.question_snippet ? ` · ${q.question_snippet}` : ""}{q.points != null ? ` · ${q.points} điểm` : ""}</Text>)}

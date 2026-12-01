@@ -9,7 +9,7 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { usePost, useSocialOwner, useSocialWrite } from "./queries";
-import { isMine, postWriteSchema, type Media, type Post, type PostWrite } from "./model";
+import { createPostSchema, isMine, postWriteSchema, type Media, type Post, type PostWrite } from "./model";
 import { socialError } from "./service";
 import { MAX_POST_IMAGES, pickAndUploadPostImages, type ImageSource } from "./media";
 import { PostBody } from "./components";
@@ -17,16 +17,20 @@ import { ComposerAttachments } from "./ComposerAttachments";
 import { PostAudience, postAudiences } from "./PostAudience";
 import { SocialSheet } from "./SocialSheet";
 import { countWords, SOCIAL_WORD_LIMIT } from "./content";
+import { LectureVideoPicker } from "./LectureVideoPicker";
 export default function PostComposer() {
-  const params = useLocalSearchParams<{ postId?: string | string[] }>(); const id = routeId(params.postId); const owner = useSocialOwner(); const query = usePost(id);
+  const params = useLocalSearchParams<{ postId?: string | string[]; subjectId?: string | string[] }>();
+  const id = routeId(params.postId); const subjectId = routeId(params.subjectId); const owner = useSocialOwner(); const query = usePost(id);
   const userId = useAuthStore(s => s.user?.userId);
+  const role = useAuthStore(s => s.user?.role);
   if (params.postId != null && id == null) return <ScreenContainer><Feedback tone="error" message="ID bài viết không hợp lệ" /></ScreenContainer>;
+  if (params.subjectId != null && (!subjectId || id != null || role !== "LECTURER")) return <ScreenContainer><Feedback tone="error" message="Cần chọn môn học và đăng nhập giảng viên để đăng video." /></ScreenContainer>;
   if (id != null && query.isPending) return <LoadingState />;
   if (id != null && query.error) return <ScreenContainer><ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /></ScreenContainer>;
   if (id != null && (!query.data || !isMine(query.data.author, userId) || !query.data.visibility)) return <ScreenContainer><Feedback tone="error" message="Không đủ quyền hoặc dữ liệu để sửa an toàn." /></ScreenContainer>;
-  return owner ? <Composer key={`${owner}:${id ?? "new"}`} owner={owner} id={id} post={id == null ? undefined : query.data} /> : <LoadingState />;
+  return owner ? <Composer key={`${owner}:${id ?? "new"}:${subjectId ?? ""}`} owner={owner} id={id} subjectId={subjectId} post={id == null ? undefined : query.data} /> : <LoadingState />;
 }
-function Composer({ owner, id, post }: { owner: string; id: number | null; post?: Post }) {
+function Composer({ owner, id, subjectId, post }: { owner: string; id: number | null; subjectId: number | null; post?: Post }) {
   const { colors: c } = useAppTheme(); const mutation = useSocialWrite();
   const viewer = useAuthStore(s => s.user); const focused = useIsFocused(); const active = useRef(focused); active.current = focused;
   const [content, setContent] = useState(post?.content ?? ""); const [visibility, setVisibility] = useState<PostWrite["visibility"]>(post?.visibility ?? "PUBLIC");
@@ -47,6 +51,8 @@ function Composer({ owner, id, post }: { owner: string; id: number | null; post?
   });
   const disabled = uploading || mutation.isPending || mutation.isSuccess;
   const current = () => active.current && owner === questionBankScope();
+  const lecture = subjectId != null || post?.post_type === "LEARNING_VIDEO";
+  const createBody = (body: PostWrite) => subjectId == null ? body : { ...body, post_type: "LEARNING_VIDEO" as const, subject_id: subjectId };
   const closePreview = () => { reviewed.current = null; setPreview(null); };
   const changed = () => { setDirty(true); closePreview(); setError(null); mutation.reset(); };
   const imageCount = media.filter(item => item.type === "IMAGE").length;
@@ -77,7 +83,7 @@ function Composer({ owner, id, post }: { owner: string; id: number | null; post?
     const parsed = postWriteSchema.safeParse(preview);
     if (!parsed.success) { setError(socialError(parsed.error)); return; }
     submitting.current = true;
-    mutation.mutate({ owner, action: id == null ? { kind: "createPost", body: parsed.data } : { kind: "updatePost", postId: id, body: parsed.data } }, {
+    mutation.mutate({ owner, action: id == null ? { kind: "createPost", body: createBody(parsed.data) } : { kind: "updatePost", postId: id, body: parsed.data } }, {
       onSuccess: result => {
         if (!current()) return;
         setDirty(false); setLeaving(true); closePreview();
@@ -94,20 +100,35 @@ function Composer({ owner, id, post }: { owner: string; id: number | null; post?
     <AppTextInput label="Nội dung bài viết" placeholder="Chia sẻ câu hỏi hoặc bài viết…" style={{ minHeight: 150 }} multiline value={content} editable={!disabled} onChangeText={text => { if (current() && !disabled) { setContent(text); changed(); } }} />
     <Text accessibilityLiveRegion="polite" style={{ color: countWords(content) > SOCIAL_WORD_LIMIT ? c.danger : c.textMuted, textAlign: "right", fontSize: 12 }}>{countWords(content)}/{SOCIAL_WORD_LIMIT} từ</Text>
     {!!media.length && <ComposerAttachments media={media} disabled={disabled} onRemove={index => { if (current() && !disabled) { setMedia(values => values.filter((_, i) => i !== index)); changed(); } }} />}
-    <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" accessibilityState={{ disabled: !canAddImage, busy: uploading }} disabled={!canAddImage}
+    {lecture && viewer.role === "LECTURER" && <LectureVideoPicker owner={owner} disabled={mutation.isPending || mutation.isSuccess} hasVideo={media.some(item => item.type === "VIDEO")}
+      onPending={value => { busy.current = value; setUploading(value); if (value) closePreview(); }}
+      onReady={video => {
+        setMedia(items => {
+          const index = items.findIndex(item => item.type === "VIDEO");
+          return index < 0 ? [...items, video] : items.map((item, i) => i === index ? video : item);
+        });
+        changed();
+      }} />}
+    {!lecture && <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" accessibilityState={{ disabled: !canAddImage, busy: uploading }} disabled={!canAddImage}
       style={{ minHeight: imageCount ? 76 : 150, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: c.primary, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", gap: 8, overflow: "hidden", opacity: canAddImage ? 1 : 0.55 }} onPress={chooseSource}>
       <View pointerEvents="none" style={{ position: "absolute", bottom: -14, left: -16 }}><LeafSprig /></View>
       <View pointerEvents="none" style={{ position: "absolute", top: 6, right: -18 }}><LeafSprig /></View>
       {uploading ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={imageCount ? 24 : 32} color={c.primaryDark} />}
       <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Thêm ảnh"}</Text>
       {!imageCount && <Text style={{ color: c.textMuted, fontSize: 12 }}>Chọn nhiều ảnh hoặc chụp ảnh · Tối đa 4 ảnh</Text>}
-    </Pressable>
+    </Pressable>}
     <Feedback tone="error" message={error || mutationError} />
     {mutation.isSuccess && <Feedback tone="success" message="Server đã xác nhận lưu bài viết. Mở bảng tin để kiểm tra; không gửi lại." />}
     <AppButton icon="eye" title="Xem trước bài viết" disabled={disabled} onPress={() => {
       if (!current() || disabled || busy.current || submitting.current) return;
       const parsed = postWriteSchema.safeParse({ content, visibility, media_urls: media });
       if (!parsed.success) { setError(socialError(parsed.error)); return; }
+      if (subjectId != null) {
+        const create = createPostSchema.safeParse(createBody(parsed.data));
+        if (!create.success) { setError(socialError(create.error)); return; }
+      } else if (lecture && !media.some(item => item.type === "VIDEO")) {
+        setError("Bài giảng cần có video."); return;
+      }
       Keyboard.dismiss(); setError(null); reviewed.current = parsed.data; setPreview(parsed.data);
     }} />
     <AppButton title="Về bảng tin" variant="ghost" onPress={() => router.replace("/(tabs)")} />

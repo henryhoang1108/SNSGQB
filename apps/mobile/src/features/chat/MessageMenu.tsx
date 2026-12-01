@@ -7,6 +7,7 @@ import type { Message } from "./model";
 
 export type MessageAction = "reply" | "select-text" | "hide" | "recall";
 export function messageActions(message: Message, viewerId?: number): MessageAction[] {
+  if (message.message_type === "SYSTEM") return [];
   const actions: MessageAction[] = [];
   if (!message.revoked) { actions.push("reply"); if (message.content?.trim()) actions.push("select-text"); }
   actions.push("hide");

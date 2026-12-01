@@ -71,7 +71,7 @@ export default function ProposalScreen() {
       {item.can_propose !== true && <Feedback tone="info" message="Lớp này chưa được phép gửi đề xuất." />}
     </AppCard>
     {differentClass ? <><Feedback tone="error" message="Bản nháp thuộc lớp khác. Chọn lại lớp cũ hoặc xóa bản nháp trước khi bắt đầu." /><AppButton title="Xóa bản nháp cũ" variant="danger" onPress={() => Alert.alert("Xóa bản nháp?", "Không thể khôi phục.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { state.clear(); state.start(scope!, item.course_class_id!); } }])} /></> : <>
-    <ProposalEditor draft={draft} disabled={mutation.isPending} errors={errors} edit={edit} onMediaBusyChange={value => { setMediaBusy(value); setReview(false); }} />
+    <ProposalEditor draft={draft} subjectId={item.subject_id} disabled={mutation.isPending} errors={errors} edit={edit} onMediaBusyChange={value => { setMediaBusy(value); setReview(false); }} />
     <AppCard style={{ padding: 18, gap: 14 }}>
     <ProposalSection title="Kiểm tra & gửi" detail={`${draft.questions.length} câu hỏi trong bản nháp`} icon="send" />
     <AppButton icon="check" title="Kiểm tra bản nháp" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />

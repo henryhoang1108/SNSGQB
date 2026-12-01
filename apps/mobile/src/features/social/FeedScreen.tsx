@@ -8,11 +8,18 @@ import { Icon, MotionView } from "@/components/design";
 import { FeedHeader, type FeedFilter } from "./FeedHeader";
 import { softSurface } from "@/theme/surfaces";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { usePost, useSocialFeed } from "./queries";
+import { useNewFeedCount, usePost, useSocialFeed } from "./queries";
 import { socialError } from "./service";
 import { AuthorLine } from "./components";
 import { PostCard } from "./PostCard";
 import type { FeedItem } from "./model";
+function NewActivityButton({ since, busy, refresh }: { since: number; busy: boolean; refresh: () => void }) {
+  const query = useNewFeedCount(since);
+  const count = query.data?.new_count;
+  return !query.error && count != null && count > 0
+    ? <AppButton title={`Xem ${count} hoạt động mới`} variant="secondary" disabled={busy} onPress={refresh} />
+    : null;
+}
 function FeedPost({ id, active }: { id: number; active: boolean }) {
   const query = usePost(id);
   if ((query.error as { status?: number } | null)?.status === 404) return null;
@@ -37,7 +44,8 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     setVisible(new Set(viewableItems.filter(token => token.isViewable && token.item.feed_id != null).map(token => token.item.feed_id!)));
   }).current;
   const seen = new Set<number>();
-  const items = (query.data?.pages.flatMap(p => p.items ?? []) ?? []).filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)))
+  const rows = canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(p => p.items ?? []) ?? [] : [];
+  const items = rows.filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)))
     .filter(item => filter === "ALL" || (filter === "POST" ? item.target_type === "POST" : item.target_type === "QUESTION" || item.target_type === "SESSION"));
   return <SafeAreaView edges={embedded ? ["bottom"] : ["top", "bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
@@ -47,6 +55,8 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
     onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }} onEndReachedThreshold={0.4}
     ListHeaderComponent={<View style={{ gap: 16 }}><FeedHeader filter={filter} onFilter={setFilter} />
+      {!query.error && query.data?.pages[0]?.checkedAt != null && <NewActivityButton since={query.data.pages[0].checkedAt}
+        busy={query.isFetching} refresh={() => void query.refetch()} />}
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={filter === "ALL" ? "Chưa có bài viết" : "Không có kết quả trong các bài đã tải"} />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}

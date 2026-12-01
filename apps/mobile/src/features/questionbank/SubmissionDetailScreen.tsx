@@ -41,10 +41,7 @@ export default function SubmissionDetailScreen() {
       <AppCard><SubmissionInfo item={item} /></AppCard>
       <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" />
       <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: item.my_reaction, total_count: item.react_count, reaction_counts: item.reaction_counts }} /><SubmissionQuestions item={item} />
-      {item.status === "RESOLVED" && <>
-        <Feedback tone="info" message="Phiên đã xử lý chưa bảo đảm mọi câu đủ điều kiện luyện tập. API sẽ kiểm tra quyền và trả danh sách câu hỏi được phép xem." />
-        <AppButton title="Mở câu hỏi luyện tập" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(id) } })} />
-      </>}
+      <AppButton title="Mở câu hỏi luyện tập" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(id) } })} />
       {mayManageSubmission(item) && <>
         <AppButton icon="edit" title="Chỉnh sửa phiên" variant="secondary" disabled={mutation.isPending || query.isFetching} onPress={() => router.push({ pathname: "/question/submission-edit", params: { sessionId: String(id) } })} />
         <AppButton icon="trash" title="Xóa phiên" variant="danger" disabled={mutation.isPending || query.isFetching} loading={mutation.isPending} onPress={remove} />

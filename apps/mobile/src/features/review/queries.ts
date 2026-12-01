@@ -1,22 +1,51 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { nextCursor } from "@/features/social/model";
-import { getReview, getReviewable, writeReview } from "./service";
-import type { ReviewAction } from "./model";
-export function useReviewer() { useAuthStore(s => s.user); const owner = questionBankScope(); const role = useAuthStore(s => s.user?.role); return { owner, allowed: !!owner && role === "LECTURER" }; }
-export function useReviewable() {
-  const { owner, allowed } = useReviewer();
-  return useInfiniteQuery({ queryKey: ["review", owner, "list"], enabled: allowed, initialPageParam: undefined as number | undefined, queryFn: ({ pageParam, signal }) => getReviewable(owner!, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors), retry: false, staleTime: 0 });
+import { getDuplicateMatches, getReview, getReviewable, writeReview } from "./service";
+import type { ReviewAction, ReviewFilters } from "./model";
+
+export function useReviewer() {
+  const user = useAuthStore(s => s.user);
+  const owner = questionBankScope();
+  return { owner, allowed: !!owner && user?.role === "LECTURER" };
 }
+
+export function useReviewable(filters: ReviewFilters = {}) {
+  const { owner, allowed } = useReviewer();
+  return useQuery({ queryKey: ["review", owner, "list", filters], enabled: allowed, retry: false, staleTime: 0,
+    queryFn: ({ signal }) => getReviewable(owner!, filters, signal) });
+}
+
 export function useReview(id: number | null) {
   const { owner, allowed } = useReviewer();
-  // Opening a pending session changes it to REVIEWING: no background polling/replay.
-  return useQuery({ queryKey: ["review", owner, "detail", id], enabled: allowed && id != null, queryFn: ({ signal }) => getReview(owner!, id!, signal), retry: false, staleTime: 0, refetchOnWindowFocus: false });
+  // Opening a pending session starts the review. Refresh only on entry, explicit requests or writes.
+  return useQuery({ queryKey: ["review", owner, "detail", id], enabled: allowed && id != null,
+    retry: false, staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryFn: async ({ signal }) => {
+      const result = await getReview(owner!, id!, signal);
+      void queryClient.invalidateQueries({ queryKey: ["review", owner, "list"] }, { cancelRefetch: false });
+      void queryClient.invalidateQueries({ queryKey: ["review", owner, "matches", id] }, { cancelRefetch: false });
+      return result;
+    } });
 }
+
+export function useDuplicateMatches(sessionId: number, questionId: number | null) {
+  const { owner, allowed } = useReviewer();
+  return useQuery({ queryKey: ["review", owner, "matches", sessionId, questionId], enabled: allowed && questionId != null,
+    retry: false, staleTime: 0, queryFn: ({ signal }) => getDuplicateMatches(owner!, sessionId, questionId!, signal) });
+}
+
 export async function invalidateReview(owner: string) {
   if (owner !== questionBankScope()) return;
-  await Promise.all([queryClient.invalidateQueries({ queryKey: ["review", owner] }), queryClient.invalidateQueries({ queryKey: ["exams", owner] })]);
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["review", owner] }),
+    queryClient.invalidateQueries({ queryKey: ["exams", owner] }),
+    queryClient.invalidateQueries({ queryKey: ["practice", owner, "catalog"] }),
+  ]);
 }
-export function useReviewWrite() { return useMutation({ retry: false, mutationFn: (v: { owner: string; sessionId: number; action: ReviewAction }) => writeReview(v.owner, v.sessionId, v.action), onSuccess: (_data, v) => invalidateReview(v.owner), onError: (_e, v) => invalidateReview(v.owner) }); }
+
+export function useReviewWrite() {
+  return useMutation({ retry: false, mutationFn: (v: { owner: string; sessionId: number; action: ReviewAction }) =>
+    writeReview(v.owner, v.sessionId, v.action), onSettled: (_data, _error, v) => invalidateReview(v.owner) });
+}

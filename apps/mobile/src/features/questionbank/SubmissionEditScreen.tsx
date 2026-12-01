@@ -6,12 +6,13 @@ import { ProposalEditor } from "./ProposalEditor";
 import { proposalSchema, type Proposal } from "./proposal.model";
 import { submissionMutationError } from "./submissions.service";
 import { routeId } from "./model";
-import { catalogErrorMessage } from "./queries";
+import { catalogErrorMessage, useEnrolledCourseClasses } from "./queries";
 import { questionBankScope } from "./selection.store";
 import { mayManageSubmission } from "./submissions.model";
 import { useSubmissionEdit } from "./submissions.edit.store";
 import { useManageSubmission, useMySubmission } from "./submissions.queries";
 import { ProposalHeading } from "./ProposalHeading";
+import { canDisplayCachedRead } from "@/api/cache-access";
 
 export default function SubmissionEditScreen() {
   const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
@@ -26,6 +27,13 @@ export default function SubmissionEditScreen() {
   const [checked, setChecked] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const draft = state.owner === owner && state.id === id ? state.draft : null;
+  const [choosingClass, setChoosingClass] = useState(false);
+  const classes = useEnrolledCourseClasses(choosingClass || (!!draft && draft.course_class_id !== query.data?.course_class_id));
+  const selectedClass = classes.data?.find(item => item.course_class_id === draft?.course_class_id);
+  const originalClass = draft?.course_class_id === query.data?.course_class_id;
+  const classCode = originalClass ? query.data?.class_code : selectedClass?.class_code;
+  const subjectId = originalClass ? query.data?.subject_id : selectedClass?.subject_id;
+  const eligibleClasses = (classes.data ?? []).filter(item => item.can_propose && item.course_class_id != null);
   useEffect(() => {
     if (!owner || owner !== questionBankScope() || id == null || !query.data || !mayManageSubmission(query.data)) return;
     try { state.start(owner, id, query.data); setPrefillError(null); }
@@ -38,7 +46,7 @@ export default function SubmissionEditScreen() {
     ]);
   });
   const edit = (fn: (d: Proposal) => Proposal) => {
-    if (!owner || !id || mutation.isPending) return;
+    if (!owner || !id || mutation.isPending || !mayManageSubmission(query.data)) return;
     state.edit(owner, id, fn); setChecked(false); setErrors({}); mutation.reset();
   };
   const check = () => {
@@ -62,9 +70,20 @@ export default function SubmissionEditScreen() {
       {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
       {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Phiên không còn PENDING; không thể lưu thay đổi. Bản chỉnh sửa được giữ để bạn đối chiếu." />}
       {prefillError && <Feedback tone="error" message={prefillError} />}
-      {draft && <>
-        <Feedback tone="info" message="Chỉ phiên chờ duyệt mới có thể chỉnh sửa. Ảnh hiện có được giữ lại." />
-        <ProposalEditor draft={draft} disabled={mutation.isPending} errors={errors} edit={edit} showSource={false} onMediaBusyChange={value => { setMediaBusy(value); setChecked(false); }} />
+      {draft && query.data && canDisplayCachedRead(query.error) && <>
+        <AppButton title={`Đổi lớp học phần · ${classCode ?? draft.course_class_id}`}
+          variant="secondary" disabled={mutation.isPending || mediaBusy || !mayManageSubmission(query.data)} onPress={() => setChoosingClass(!choosingClass)} />
+        {choosingClass && (classes.error ? <ErrorState message={catalogErrorMessage(classes.error)} onRetry={() => void classes.refetch()} />
+          : classes.isPending ? <LoadingState /> : !eligibleClasses.length ? <EmptyState title="Chưa có lớp để chuyển trong học kỳ hiện tại" /> : eligibleClasses.map(item =>
+            <AppButton key={item.course_class_id} title={[item.class_code, item.subject_name, item.semester_name].filter(Boolean).join(" · ") || `Lớp #${item.course_class_id}`}
+              selected={draft.course_class_id === item.course_class_id} disabled={mutation.isPending || mediaBusy || !mayManageSubmission(query.data)}
+              variant="ghost" onPress={() => {
+                edit(d => ({ ...d, course_class_id: item.course_class_id!,
+                  questions: subjectId != null && subjectId === item.subject_id ? d.questions : d.questions.map(q => ({ ...q, topic_id: undefined })) }));
+                setChoosingClass(false);
+              }} />))}
+        <ProposalEditor draft={draft} subjectId={subjectId} disabled={mutation.isPending || !mayManageSubmission(query.data)} errors={errors} edit={edit}
+          sourceLabel="Thay nguồn tài liệu (tùy chọn)" onMediaBusyChange={value => { setMediaBusy(value); setChecked(false); }} />
         <AppButton icon="check" title="Kiểm tra thay đổi" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />
         {checked && <Feedback tone="info" message="Dữ liệu hợp lệ. Đọc lại nội dung trước khi lưu." />}
         <AppButton icon="check" title="Lưu thay đổi" loading={mutation.isPending} disabled={!state.dirty || !checked || mutation.isPending || mediaBusy || query.isFetching || !!query.error || !mayManageSubmission(query.data)} onPress={save} />

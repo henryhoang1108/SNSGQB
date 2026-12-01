@@ -2,35 +2,101 @@ import { z } from "zod";
 import { api, ApiError } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { reviewDetail, reviewPage, rejectSchema, type ReviewAction } from "./model";
+import { canRetryCheck, duplicateMatch, editedQuestion, reviewAction, reviewDetail,
+  reviewFilters, reviewPage, type ReviewAction, type ReviewFilters } from "./model";
+
 export function assertReviewer(owner: string) {
   if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
   if (useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Xét duyệt chỉ dành cho giảng viên.", 403);
 }
-function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi xét duyệt không hợp lệ.", 200); return result.data; }
-function id(value: number) { return z.number().int().positive().safe().parse(value); }
-export async function getReviewable(owner: string, after?: number, signal?: AbortSignal) {
-  assertReviewer(owner); const raw = await api.get<unknown>("/lecturer/sessions/reviewable", { limit: 10, ...(after == null ? {} : { after: id(after) }) }, { signal }); assertReviewer(owner); return parse(reviewPage, raw);
+
+function parse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
+  const result = schema.safeParse(raw);
+  if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi xét duyệt không hợp lệ.", 200);
+  return result.data;
 }
+const id = z.number().int().positive().safe();
+
+export async function getReviewable(owner: string, filters: ReviewFilters | number = {}, signal?: AbortSignal) {
+  assertReviewer(owner);
+  const query = reviewFilters.parse(typeof filters === "number" ? { after: filters } : filters);
+  const raw = await api.get<unknown>("/lecturer/sessions/reviewable", query, { signal });
+  assertReviewer(owner);
+  return parse(reviewPage, raw);
+}
+
 export async function getReview(owner: string, sessionId: number, signal?: AbortSignal) {
-  assertReviewer(owner); const raw = await api.get<unknown>(`/lecturer/sessions/${id(sessionId)}`, undefined, { signal, skipRefresh: true }); assertReviewer(owner); return parse(reviewDetail, raw);
+  assertReviewer(owner);
+  const raw = await api.get<unknown>(`/lecturer/sessions/${id.parse(sessionId)}`, undefined, { signal, skipRefresh: true });
+  assertReviewer(owner);
+  return parse(reviewDetail, raw);
 }
+
+export async function getDuplicateMatches(owner: string, sessionId: number, questionId: number, signal?: AbortSignal) {
+  assertReviewer(owner);
+  const path = `/lecturer/sessions/${id.parse(sessionId)}/questions/${id.parse(questionId)}/duplicate-matches`;
+  const raw = await api.get<unknown>(path, undefined, { signal });
+  assertReviewer(owner);
+  return parse(z.array(duplicateMatch), raw);
+}
+
 const locks = new Set<string>();
-export async function writeReview(owner: string, sessionId: number, action: ReviewAction) {
-  assertReviewer(owner); id(sessionId); const key = `${owner}:${sessionId}`;
-  if (locks.has(key)) throw new Error("Phiên đang được xét duyệt. Vui lòng chờ."); locks.add(key);
+const noReplay = { skipRefresh: true };
+export async function writeReview(owner: string, sessionId: number, input: ReviewAction) {
+  assertReviewer(owner);
+  id.parse(sessionId);
+  const action = reviewAction.parse(input);
+  const key = `${owner}:${sessionId}`;
+  if (locks.has(key)) throw new Error("Phiên đang được xét duyệt. Vui lòng chờ.");
+  locks.add(key);
   let sent = false;
   try {
-    const body = action.kind === "complete" ? undefined : action.kind === "reject" ? rejectSchema.parse(action.body) : { question_ids: z.array(z.number().int().positive().safe()).min(1).parse(action.questionIds) };
-    const current = await getReview(owner, sessionId); assertReviewer(owner);
-    if (current.session_status === "RESOLVED") throw new ApiError("FINALIZED", "Phiên đã chốt; chỉ có thể xem.", 409);
-    if (!current.items.length) throw new Error("Phiên chưa có câu hỏi.");
-    if (body && !body.question_ids.every(q => current.items.some(item => item.question_id === q))) throw new Error("Câu hỏi không thuộc phiên đang xét duyệt.");
-    sent = true;
-    const raw = await api.post<unknown>(action.kind === "complete" ? `/lecturer/sessions/${sessionId}/complete-review` : `/lecturer/sessions/${action.kind}`, body, { skipRefresh: true }); assertReviewer(owner);
-    if (action.kind === "approve") parse(z.object({ points_earned: z.number().nullish() }), raw);
+    const current = await getReview(owner, sessionId);
+    assertReviewer(owner);
+    if (current.session_status === "RESOLVED" && action.kind !== "complete")
+      throw new ApiError("SESSION_REVIEW_FINALIZED", "Phiên đã chốt kết quả xét duyệt.", 409);
+    if (current.session_status !== "RESOLVED" && !current.items.length) throw new Error("Phiên chưa có câu hỏi.");
+    const requireMember = (questionId: number) => {
+      const q = current.items.find(item => item.question_id === questionId);
+      if (!q) throw new Error("Câu hỏi không thuộc phiên đang xét duyệt.");
+      return q;
+    };
+
+    switch (action.kind) {
+      case "edit": {
+        requireMember(action.questionId);
+        sent = true;
+        const raw = await api.put<unknown>(`/lecturer/questions/${action.questionId}`, action.changes, noReplay);
+        const edited = parse(editedQuestion, raw);
+        if (edited.question_id !== action.questionId) throw new ApiError("INVALID_RESPONSE", "Sai mã câu hỏi.", 200);
+        break;
+      }
+      case "retry":
+        if (!canRetryCheck(requireMember(action.questionId))) throw new Error("Câu hỏi chưa đủ điều kiện dò trùng lại.");
+        sent = true;
+        await api.post(`/lecturer/questions/${action.questionId}/retry-duplicate-check`, undefined, noReplay);
+        break;
+      case "approve":
+      case "reject": {
+        const body = action.kind === "approve" ? { question_ids: action.questionIds } : action.body;
+        body.question_ids.forEach(requireMember);
+        sent = true;
+        const raw = await api.post<unknown>(`/lecturer/sessions/${action.kind}`, body, noReplay);
+        if (action.kind === "approve") parse(z.object({ points_earned: z.literal(0) }), raw);
+        break;
+      }
+      case "complete":
+        sent = true;
+        await api.post(`/lecturer/sessions/${sessionId}/complete-review`, undefined, noReplay);
+        break;
+    }
+    assertReviewer(owner);
   } catch (e) {
-    if (sent && e instanceof ApiError && e.status >= 200 && e.status < 300) throw new ApiError("UNCERTAIN", "Chưa xác nhận kết quả duyệt. Tải lại trước khi thao tác tiếp.", 0);
+    assertReviewer(owner);
+    if (sent && e instanceof ApiError && e.status >= 200 && e.status < 300)
+      throw new ApiError("UNCERTAIN", "Chưa xác nhận kết quả duyệt. Tải lại trước khi thao tác tiếp.", 0);
     throw e;
-  } finally { locks.delete(key); }
+  } finally {
+    locks.delete(key);
+  }
 }

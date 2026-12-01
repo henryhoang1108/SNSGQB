@@ -6,7 +6,7 @@ import { AppButton, AppCard, AppTextInput, ErrorState, Feedback, LoadingState, S
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
 import { useMyProfile, useUpdateMyProfile } from "./hooks";
-import { editProfileSchema, profileFormUpdate, profileFormValues } from "./model";
+import { editProfileSchema, genderLabels, genderSchema, profileFormUpdate, profileFormValues } from "./model";
 import type { EditProfileValues, Profile } from "./model";
 
 function EditForm({ profile }: { profile: Profile }) {
@@ -46,9 +46,9 @@ function EditForm({ profile }: { profile: Profile }) {
         maxLength={10} autoCorrect={false} error={errors.date_of_birth} onChangeText={v => change("date_of_birth", v)} />
       <Text style={{ ...typography.caption, color: c.textMuted }}>Để trống ngày sinh sẽ giữ giá trị đã lưu. API chưa đặc tả cách xóa trường này.</Text>
       <Text style={{ ...typography.caption, color: c.textPrimary, fontWeight: "600" }}>Giới tính</Text>
-      <View style={{ flexDirection: "row", gap: spacing.sm }}>
-        {([ ["MALE", "Nam"], ["FEMALE", "Nữ"] ] as const).map(([value, label]) => <AppButton key={value} title={`${values.gender === value ? "✓ " : ""}${label}`}
-          variant={values.gender === value ? "primary" : "secondary"} disabled={update.isPending} style={{ flex: 1 }} onPress={() => change("gender", value)} />)}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+        {genderSchema.options.map(value => <AppButton key={value} title={`${values.gender === value ? "✓ " : ""}${genderLabels[value]}`}
+          variant={values.gender === value ? "primary" : "secondary"} disabled={update.isPending} onPress={() => change("gender", value)} />)}
       </View>
       <AppTextInput label="Múi giờ" value={values.timezone} editable={!update.isPending} placeholder="Ví dụ: Asia/Ho_Chi_Minh"
         autoCapitalize="none" autoCorrect={false} error={errors.timezone} onChangeText={v => change("timezone", v)} />

@@ -3,7 +3,7 @@ jest.mock("@/api/client", () => {
     code: string; status: number;
     constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; }
   }
-  return { ApiError, api: { get: jest.fn(), post: jest.fn() } };
+  return { ApiError, API_BASE_URL: "http://localhost:8080/api/v1", api: { get: jest.fn(), post: jest.fn() } };
 });
 jest.mock("@/store/auth.store", () => {
   const { create } = jest.requireActual<typeof import("zustand")>("zustand");
@@ -21,13 +21,13 @@ import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { demoExam, demoExamClasses } from "./fixtures/exams";
 import { difficultySchema, examDetailSchema, examListSchema, generateExamSchema, mapGenerateForm, type GenerateForm } from "../src/features/exams/model";
-import { generateExam, loadExam, loadExamClasses, loadMyExams, requestExamExport } from "../src/features/exams/service";
+import { generateExam, loadExam, loadExamBank, loadExamClasses, loadMyExams, requestExamExport, requestSubjectExport } from "../src/features/exams/service";
 import { examKeys, recordGeneratedExam } from "../src/features/exams/queries";
-import { exportAndShareExam, exportFileMetadata } from "../src/features/exams/export";
+import { exportAndShareExam, exportAndShareSubject, exportFileMetadata } from "../src/features/exams/export";
 const lecturer = { userId: 1, fullName: "Lecturer", username: "test", role: "LECTURER" as const };
 const body = () => ({ subject_id: 101, class_ids: [9501], question_count: 10 });
 const form = (): GenerateForm => ({ subjectId: 101, classIds: [9501], title: "", count: "", useDifficulty: false, easy: "0.3", medium: "0.5", hard: "0.2", unclassified: "0", topics: [], shuffle: false, answerKey: false });
-const options = { format: "pdf" as const, include_answer_key: false, paper_size: "A4" as const };
+const options = { format: "pdf" as const, include_answer_key: false };
 const url = "https://storage.example.org/exam.pdf?signature=TEST_ONLY";
 let download: jest.Mock; let cancel: jest.Mock;
 beforeEach(() => {
@@ -43,28 +43,39 @@ beforeEach(() => {
 afterAll(() => queryClient.clear());
 test("generate maps only supported fields; blank optional inputs are omitted", () => {
   expect(mapGenerateForm(form())).toEqual({ subject_id: 101, class_ids: [9501], shuffle_options: false, include_answer_key: false });
-  expect(mapGenerateForm({ ...form(), title: " Test ", count: "20", useDifficulty: true, topics: [{ name: "Chapter 1", weight: "0.5" }] })).toMatchObject({ title: "Test", question_count: 20, difficulty_distribution: { easy: 0.3, medium: 0.5, hard: 0.2, unclassified: 0 }, topic_weights: { "Chapter 1": 0.5 } });
+  const topics = [{ key: "12", weight: "0,7" }, { key: "untagged", weight: "0.3" }];
+  expect(mapGenerateForm({ ...form(), title: " Test ", count: "20", useDifficulty: true, topics })).toMatchObject({
+    title: "Test", question_count: 20, difficulty_distribution: { easy: 0.3, medium: 0.5, hard: 0.2, unclassified: 0 },
+    topic_weights: { "12": 0.7, untagged: 0.3 },
+  });
 });
 test("validates required IDs/classes, integer count, difficulty sum and optional topic mapping", () => {
   expect(generateExamSchema.safeParse({ subject_id: 1, class_ids: [] }).success).toBe(false);
   expect(generateExamSchema.safeParse({ subject_id: null, class_ids: [1] }).success).toBe(false);
   for (const question_count of [0, -1, 1.5]) expect(generateExamSchema.safeParse({ ...body(), question_count }).success).toBe(false);
   expect(difficultySchema.safeParse({ easy: 0.5, medium: 0.5, hard: 0.5, unclassified: 0 }).success).toBe(false);
-  expect(() => mapGenerateForm({ ...form(), topics: [{ name: "A", weight: "1" }, { name: "A", weight: "2" }] })).toThrow("không trùng");
-  expect(() => mapGenerateForm({ ...form(), topics: [{ name: "A", weight: "NaN" }] })).toThrow();
+  expect(() => mapGenerateForm({ ...form(), topics: [{ key: "12", weight: "0.5" }, { key: "12", weight: "0.5" }] })).toThrow("không trùng");
+  for (const [key, weight] of [["12", "NaN"], ["12", "0.5"], ["Chương 1", "1"], ["0", "1"], ["untagged", "-1"]] as const)
+    expect(() => mapGenerateForm({ ...form(), topics: [{ key, weight }] })).toThrow();
+  expect(difficultySchema.safeParse({ hard: 1 }).success).toBe(true);
 });
 test("list/detail accept missing nullable metadata without inventing status/answers", () => {
   expect(examListSchema.parse({ items: [], pagination: { after: null, has_next: false } }).items).toEqual([]);
   expect(examDetailSchema.parse({ exam_id: 1, questions: [{ options: [{ key: "A", text: null }] }] }).questions?.[0]?.options?.[0]).not.toHaveProperty("is_correct");
   expect(examDetailSchema.safeParse({ questions: [{ difficulty: "VERY_HARD" }] }).success).toBe(false);
+  const matrices = { difficulty_matrix: { requested: { easy: 1 }, actual: { easy_count: 2 } },
+    topic_matrix: { rows: [{ topic_id: null, requested_weight: 1, requested_count: 2, actual_count: 2, actual_by_difficulty: { easy_count: 2 } }] } };
+  expect(examDetailSchema.parse(matrices)).toEqual(matrices);
 });
 test("generate checks current lecturer classes and uses real response ID", async () => {
   await expect(generateExam(questionBankScope()!, body())).resolves.toMatchObject({ exam_id: 8501 });
   expect(api.get).toHaveBeenCalledWith("/lecturer/course-classes/my-classes", undefined, { signal: undefined });
-  expect(api.post).toHaveBeenCalledWith("/exams/generate", body(), { skipRefresh: true });
+  expect(api.post).toHaveBeenCalledWith("/lecturer/exams/generate", body(), { skipRefresh: true });
 });
-test("class subject mismatch prevents POST", async () => {
+test("foreign subject or historical class prevents POST", async () => {
   await expect(generateExam(questionBankScope()!, { ...body(), subject_id: 999 })).rejects.toMatchObject({ code: "INVALID_CLASSES" });
+  jest.mocked(api.get).mockResolvedValue(demoExamClasses().map(c => ({ ...c, active_semester: false })));
+  await expect(generateExam(questionBankScope()!, body())).rejects.toMatchObject({ code: "INVALID_CLASSES" });
   expect(api.post).not.toHaveBeenCalled();
 });
 test("students cannot generate or list lecturer exams/classes even by direct calls", async () => {
@@ -96,12 +107,29 @@ test("duplicate generate prevented synchronously during preflight", async () => 
   const pending = generateExam(owner, body()); await expect(generateExam(owner, body())).rejects.toThrow("Đang tạo");
   finish(demoExamClasses()); await pending; expect(api.post).toHaveBeenCalledTimes(1);
 });
-test("list uses documented cursor limit and detail ID must match", async () => {
+test("list preserves the subject in both cursor directions and detail uses the requested exam ID", async () => {
   const raw = { items: [demoExam()], pagination: { after: 8501, has_next: true } }; jest.mocked(api.get).mockResolvedValue(raw);
-  await expect(loadMyExams(questionBankScope()!, 20)).resolves.toMatchObject({ pagination: { after: 8501 } });
-  expect(api.get).toHaveBeenCalledWith("/exams/my-exams", { after: 20, limit: 10 }, { signal: undefined });
+  for (const cursor of [{ after: 20 }, { before: 25 }]) {
+    const filters = { subject_id: 101, ...cursor };
+    await expect(loadMyExams(questionBankScope()!, filters)).resolves.toMatchObject({ pagination: { after: 8501 } });
+    expect(api.get).toHaveBeenLastCalledWith("/lecturer/exams/my-exams", { ...filters, limit: 10 }, { signal: undefined });
+  }
+  await expect(loadMyExams(questionBankScope()!, { before: 1, after: 2 })).rejects.toThrow();
+  await expect(loadMyExams(questionBankScope()!, { limit: 21 })).rejects.toThrow();
+  expect(api.get).toHaveBeenCalledTimes(2);
   jest.mocked(api.get).mockResolvedValue(demoExam()); await expect(loadExam(questionBankScope()!, 8501)).resolves.toEqual(demoExam());
+  expect(api.get).toHaveBeenLastCalledWith("/lecturer/exams/8501", undefined, { signal: undefined });
   await expect(loadExam(questionBankScope()!, 99)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+test("bank summary retains zero stock, per-topic difficulty and the untagged group", async () => {
+  const stock = { subject_id: 101, total_questions: 5, statistic: { hard_count: 3 }, topics: [
+    { topic_id: 12, topic_name: "CPU", total_questions: 0, statistic: { hard_count: 0 } },
+    { topic_id: null, total_questions: 5, statistic: { hard_count: 3 } }] };
+  const controller = new AbortController();
+  jest.mocked(api.get).mockResolvedValue(stock);
+  await expect(loadExamBank(questionBankScope()!, 101, controller.signal)).resolves.toEqual(stock);
+  expect(api.get).toHaveBeenCalledWith("/lecturer/exams/question-bank/101/summary", undefined, { signal: controller.signal });
+  await expect(loadExamBank(questionBankScope()!, 102)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
 test("generate cache primes actual ID and invalidates only current owner's list", () => {
   const owner = questionBankScope()!; queryClient.setQueryData(examKeys.list(owner), {}); queryClient.setQueryData(examKeys.list("other"), {});
@@ -111,7 +139,20 @@ test("generate cache primes actual ID and invalidates only current owner's list"
 test("export REST is envelope metadata with exact query, not a guessed binary", async () => {
   jest.mocked(api.get).mockResolvedValue({ download_url: url, file_size_mb: 1.2, questions_count: 2 });
   await expect(requestExamExport(questionBankScope()!, 8501, options)).resolves.toMatchObject({ download_url: url });
-  expect(api.get).toHaveBeenCalledWith("/exams/8501/export", options, { signal: undefined, skipRefresh: true });
+  expect(api.get).toHaveBeenCalledWith("/lecturer/exams/8501/export", options, { signal: undefined, skipRefresh: true });
+});
+test("subject study materials use include_answer, download the actual spreadsheet and clear local files", async () => {
+  const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const localUrl = "http://localhost:9000/sqb-exports/exports/on-tap-101.xlsx?signature=TEST_ONLY";
+  jest.mocked(api.get).mockResolvedValue({ download_url: localUrl, questions_count: 7 });
+  download.mockResolvedValue({ status: 200, headers: { "Content-Type": mime } });
+  await expect(exportAndShareSubject(questionBankScope()!, 101, { format: "xlsx", include_answer: false }))
+    .resolves.toMatchObject({ fileName: "on-tap-101.xlsx", questions_count: 7 });
+  expect(api.get).toHaveBeenCalledWith("/lecturer/questions/export", { subject_id: 101, format: "xlsx", include_answer: false },
+    { signal: expect.anything(), skipRefresh: true });
+  expect(FS.createDownloadResumable).toHaveBeenCalledWith(localUrl, expect.any(String), { headers: {}, sessionType: 1 }, expect.any(Function));
+  expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/on-tap-101\.xlsx$/), { mimeType: mime, dialogTitle: "Lưu hoặc chia sẻ tài liệu ôn tập" });
+  expect(FS.deleteAsync).toHaveBeenCalledTimes(2);
 });
 test("expired or insecure export link is rejected before download", async () => {
   jest.mocked(api.get).mockResolvedValue({ download_url: url, expires_at: "2020-01-01T00:00:00Z" });
@@ -195,6 +236,8 @@ test("students cannot access exam reads, generation, or export through a local b
   await expect(loadMyExams(owner)).rejects.toMatchObject({ status: 403 });
   await expect(loadExam(owner, 8501)).rejects.toMatchObject({ status: 403 });
   await expect(loadExamClasses(owner)).rejects.toMatchObject({ status: 403 });
+  await expect(loadExamBank(owner, 101)).rejects.toMatchObject({ status: 403 });
+  await expect(requestSubjectExport(owner, 101, { format: "pdf", include_answer: true })).rejects.toMatchObject({ status: 403 });
   await expect(generateExam(owner, body())).rejects.toMatchObject({ status: 403 });
   await expect(exportAndShareExam(owner, 8501, options)).rejects.toMatchObject({ status: 403 });
   expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled(); expect(FS.createDownloadResumable).not.toHaveBeenCalled(); expect(Sharing.shareAsync).not.toHaveBeenCalled();

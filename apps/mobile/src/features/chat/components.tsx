@@ -22,6 +22,10 @@ export function ConnectionStatus({ owner, compact = false, onReconnect, disabled
 export function MessageBubble({ message, viewerId, showSender = false, onMenu, privateAccess, mediaActive = true }: { message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void; privateAccess?: () => boolean; mediaActive?: boolean }) {
   const { colors: c } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
   const date = formatDateTime(message.created_at);
+  if (message.message_type === "SYSTEM") return <View style={{ alignItems: "center", paddingVertical: 6, gap: 2 }}>
+    <Text selectable style={{ color: c.textMuted, fontSize: 13, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
+    {date && <Text style={{ color: c.textMuted, fontSize: 11 }}>{date}</Text>}
+  </View>;
   return <View style={{ alignItems: own ? "flex-end" : "flex-start", paddingVertical: 3 }}><Pressable disabled={!onMenu} onLongPress={onMenu} delayLongPress={350} accessibilityRole={onMenu ? "button" : undefined}
     accessibilityLabel={onMenu ? `Tùy chọn tin nhắn${own ? " của bạn" : ""}` : undefined} style={{ maxWidth: "86%" }}>
     <AppCard style={{ paddingVertical: 9, paddingHorizontal: 12, gap: 5, borderRadius: 16, borderBottomRightRadius: own ? 4 : 16, borderBottomLeftRadius: own ? 16 : 4, borderWidth: own ? 0 : 0.5, borderColor: c.divider, shadowOpacity: 0, elevation: 0, backgroundColor: own ? c.primarySoft : c.surface }}>

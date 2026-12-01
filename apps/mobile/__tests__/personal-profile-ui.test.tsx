@@ -17,6 +17,7 @@ jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "Po
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn() }));
 jest.mock("../src/features/profile/image", () => ({ useProfileImage: jest.fn() }));
+jest.mock("../src/features/profile/AccountDeletionStatus", () => ({ AccountDeletionStatus: "AccountDeletionStatus" }));
 jest.mock("../src/features/relationships/queries", () => ({ useMyRelationshipStats: jest.fn() }));
 import { useMyRelationshipStats } from "../src/features/relationships/queries";
 import { router, useIsFocused } from "expo-router";

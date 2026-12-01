@@ -55,6 +55,8 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  review:
+    points-per-approved-question: ${REVIEW_POINTS_PER_APPROVED_QUESTION:1}
   jwt:
     secret: ${JWT_SECRET:change-me-in-production-this-key-must-be-at-least-256-bits-long}
     access-token-ttl: 15m
@@ -62,6 +64,7 @@ app:
   r2:
     endpoint: ${R2_ENDPOINT:}
     bucket: ${R2_BUCKET:sqb}
+    export-bucket: ${R2_EXPORT_BUCKET:sqb-exports}
     access-key: ${R2_ACCESS_KEY:}
     secret-key: ${R2_SECRET_KEY:}
     public-base-url: ${R2_PUBLIC_BASE_URL:https://media.sqb.edu.vn}

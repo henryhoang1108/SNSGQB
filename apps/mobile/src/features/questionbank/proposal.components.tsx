@@ -3,16 +3,17 @@ import { AppCard, AppTextInput } from "@/components/ui";
 import { ProposalSection } from "./ProposalHeading";
 import type { Proposal } from "./proposal.model";
 
-export function ProposalFields({ draft, disabled, titleError, onEdit, showSource = true }: {
+export function ProposalFields({ draft, disabled, titleError, onEdit, sourceLabel }: {
   draft: Proposal; disabled: boolean; titleError?: string;
   onEdit: (edit: (draft: Proposal) => Proposal) => void;
-  showSource?: boolean;
+  sourceLabel?: string;
 }) {
   return <AppCard style={{ padding: 18, gap: 18 }}>
     <ProposalSection title="Thông tin phiên" icon="exam" />
     <AppTextInput label="Tiêu đề phiên *" placeholder="Tên chủ đề hoặc nội dung ôn tập" value={draft.title} editable={!disabled} error={titleError} onChangeText={title => onEdit(d => ({ ...d, title }))} />
     <AppTextInput label="Mô tả phiên" placeholder="Nội dung chính của bộ câu hỏi…" style={{ minHeight: 90 }} multiline value={draft.content} editable={!disabled} onChangeText={content => onEdit(d => ({ ...d, content }))} />
-    {showSource && <AppTextInput label="Nguồn tài liệu (tùy chọn)" placeholder="Đường dẫn tài liệu tham khảo" value={draft.source_url} autoCapitalize="none" editable={!disabled} onChangeText={source_url => onEdit(d => ({ ...d, source_url }))} />}
+    <AppTextInput label={sourceLabel ?? "Nguồn tài liệu (tùy chọn)"} placeholder="Đường dẫn tài liệu tham khảo"
+      value={draft.source_url} autoCapitalize="none" editable={!disabled} onChangeText={source_url => onEdit(d => ({ ...d, source_url }))} />
   </AppCard>;
 }
 

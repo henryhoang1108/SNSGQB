@@ -76,6 +76,7 @@ interface RequestOptions {
   onboarding?: boolean;
   skipRefresh?: boolean;
   signal?: AbortSignal;
+  expectNoContent?: boolean;
 }
 interface TransportResponse { status: number; ok: boolean; text: string }
 
@@ -168,7 +169,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
       const message = b.message != null ? String(b.message) : "";
       if ("data" in b) {
         envelope = { code, message, data: b.data as T };
-      } else if (isSuccessCode(code)) {
+      } else if (code) {
         envelope = { code, message, data: body as unknown as T };
       }
     }
@@ -257,6 +258,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (response.status === 401) onUnauthorized();
   }
 
+  if (options.expectNoContent && response.status === 204 && !response.text.trim()) return undefined as T;
   return parse<T>(response);
 }
 

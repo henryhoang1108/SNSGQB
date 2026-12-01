@@ -131,6 +131,25 @@ test("regular navigation never verifies a hidden room and no hidden history is f
   expect(api.get).toHaveBeenCalledTimes(1);
 });
 
+test("a room hidden after inbox verification cannot return its history to the ordinary room", async () => {
+  const session = owner();
+  const visible = { items: [{ conversation_id: 7 }] };
+  const hiddenAt = "2026-11-20T00:00:00Z";
+  jest.mocked(api.get).mockResolvedValueOnce(visible)
+    .mockResolvedValueOnce({ conversation_id: 7, hidden_at: hiddenAt, messages: [{ content: "Private" }] })
+    .mockResolvedValueOnce({ items: [{ conversation_id: 7, hidden_at: hiddenAt }] });
+  await expect(verifyVisibleConversation(session, 7)).resolves.toBe(true);
+  await expect(getMessages(session, 7)).rejects.toMatchObject({ code: "HIDDEN_CHAT_LOCKED" });
+  expect(useHiddenVault.getState().knownHidden[7]).toBe(true);
+});
+
+test("a history cutoff on a still-visible conversation preserves access to its messages", async () => {
+  const history = { conversation_id: 7, hidden_at: "2026-11-20T00:00:00Z", messages: [{ content: "Visible" }] };
+  jest.mocked(api.get).mockResolvedValueOnce(history).mockResolvedValueOnce({ items: [{ conversation_id: 7 }] });
+  await expect(getMessages(owner(), 7)).resolves.toEqual(history);
+  expect(useHiddenVault.getState().knownHidden[7]).toBeUndefined();
+});
+
 test("a vault list response that arrives after revocation cannot restore content", async () => {
   const session = owner();
   await unlockHiddenVault(session, "123456");

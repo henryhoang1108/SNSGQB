@@ -84,6 +84,8 @@ test("video subject dropdown selects only backend IDs and can clear the filter",
   nodes(library.props.header).find(node => node.props?.icon === "filter").props.onPress(); library = renderLibrary();
   const dropdown = nodes(library.props.header).find(node => node.type === "FlatList"); dropdown.props.renderItem({ item: dropdown.props.data[0] }).props.onPress();
   library = renderLibrary(); expect(library.props.collection).toEqual({ kind: "videos", subjectId: 3 });
+  nodes(library.props.header).find(node => node.props?.title === "Đăng video bài giảng").props.onPress();
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/social/compose", params: { subjectId: "3" } });
   nodes(library.props.header).find(node => node.props?.icon === "filter").props.onPress(); library = renderLibrary();
   nodes(library.props.header).find(node => node.props?.title === "Tất cả môn học" && !node.props.icon).props.onPress(); expect(renderLibrary().props.collection).toEqual({ kind: "videos" });
 });
@@ -130,4 +132,10 @@ test("video rows resolve details before enabling reactions or note permissions",
   jest.mocked(usePost).mockReturnValue({ isPending: true } as any); expect(nodes(row.type(row.props)).some(node => node.type === "PostCard")).toBe(false);
   jest.mocked(usePost).mockReturnValue({ data: { post_id: 11, my_reaction: "LOVE" } } as any);
   expect(nodes(row.type(row.props)).find(node => node.type === "PostCard").props.post.my_reaction).toBe("LOVE");
+  const withReaction = { post_id: 12, my_reaction: "WOW", reacted_by_me: true };
+  const currentRow = rendered.props.renderItem({ item: withReaction });
+  expect(nodes(currentRow.type(currentRow.props)).find(node => node.type === "PostCard").props.post).toEqual(withReaction);
+  expect(usePost).toHaveBeenLastCalledWith(12, false);
+  jest.mocked(usePost).mockReturnValue({ error: { status: 403 } } as any);
+  expect(nodes(currentRow.type(currentRow.props)).some(node => node.type === "PostCard")).toBe(false);
 });

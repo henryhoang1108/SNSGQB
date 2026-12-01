@@ -11,17 +11,17 @@ import { catalogErrorMessage } from "./queries";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
 import { softSurface } from "@/theme/surfaces";
 
-export function CatalogList<T>({ query, items, header, renderItem, itemKey, emptyTitle, emptyDescription, fullSafeArea = false, transitionKey = "catalog" }: {
+export function CatalogList<T>({ query, items, header, renderItem, itemKey, emptyTitle, emptyDescription, fullSafeArea = false, transitionKey = "catalog", onRefresh }: {
   query: UseQueryResult<T[], Error>; items: T[]; header: ReactElement;
   renderItem: (item: T) => ReactElement; itemKey: (item: T, index: number) => string;
-  emptyTitle: string; emptyDescription: string; fullSafeArea?: boolean; transitionKey?: string;
+  emptyTitle: string; emptyDescription?: string; fullSafeArea?: boolean; transitionKey?: string; onRefresh?: () => void;
 }) {
   const { colors: c } = useAppTheme();
   return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList data={items} keyExtractor={itemKey} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ padding: 20, paddingBottom: 32, gap: 12, flexGrow: 1 }}
-      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} colors={[c.primaryDark]} />}
+      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={onRefresh ?? (() => void query.refetch())} tintColor={c.primaryDark} colors={[c.primaryDark]} />}
       ListHeaderComponent={<View style={{ gap: 20, paddingBottom: 6 }}>{header}
         {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
       </View>}

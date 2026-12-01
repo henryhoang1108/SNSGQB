@@ -4,10 +4,11 @@ import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
-import { findCommentParent, getComments, getPost, getPostCollection, getSocialFeed, writeSocial, type PostCollection, type SocialAction } from "./service";
+import { findCommentParent, getComments, getNewFeedCount, getPost, getPostCollection, getSocialFeed, writeSocial, type PostCollection, type SocialAction } from "./service";
 import { nextCursor, type Comment, type PostPage, type CommentTarget, type CommentSort, type ReactionTarget, type ReactionResponse } from "./model";
 import { useNetworkStore } from "@/store/network.store";
 import { useIsFocused } from "expo-router";
+import { useForeground } from "@/hooks/useForeground";
 const commentKeys = (owner: string | null, target: CommentTarget) => ["social", owner, "comments", target.type, target.id] as const;
 export const socialKeys = { reactions: (owner: string | null, target: ReactionTarget) => ["social", owner, "reactions", target.type, target.id] as const, collections: (owner: string | null) => ["social", owner, "collections"] as const,
   collection: (owner: string | null, collection: PostCollection) => ["social", owner, "collections", collection] as const,
@@ -18,12 +19,25 @@ export function useSocialOwner() { useAuthStore(s => s.user); useAuthStore(s => 
 export function useSocialFeed() {
   const owner = useSocialOwner();
   return useInfiniteQuery({ queryKey: socialKeys.feed(owner), enabled: !!owner, initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => getSocialFeed(owner!, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
+    queryFn: async ({ pageParam, signal }) => {
+      const checkedAt = Date.now();
+      return { ...await getSocialFeed(owner!, pageParam, signal), checkedAt };
+    }, getNextPageParam: (last, _pages, previous, cursors) => nextCursor(last, previous, cursors),
     retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
-export function usePost(id: number | null) {
+export function useNewFeedCount(since: number) {
   const owner = useSocialOwner();
-  return useQuery({ queryKey: socialKeys.post(owner, id), enabled: !!owner && id != null,
+  const focused = useIsFocused();
+  const foreground = useForeground();
+  const online = useNetworkStore(s => s.online);
+  const enabled = !!owner && focused && foreground && online === true;
+  return useQuery({ queryKey: ["social", owner, "new-feed-count", since], enabled,
+    queryFn: ({ signal }) => getNewFeedCount(owner!, since, signal), retry: retryCatalog,
+    refetchInterval: enabled ? 30_000 : false, refetchIntervalInBackground: false });
+}
+export function usePost(id: number | null, enabled = true) {
+  const owner = useSocialOwner();
+  return useQuery({ queryKey: socialKeys.post(owner, id), enabled: enabled && !!owner && id != null,
     queryFn: ({ signal }) => getPost(owner!, id!, signal), retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
 export function usePostCollection(collection: PostCollection, enabled = true) {

@@ -1,35 +1,51 @@
 import { z } from "zod";
 const id = z.number().int().positive().safe();
 const str = z.string().nullish(); const num = z.number().int().safe().nullish();
-export const difficultySchema = z.object({ easy: z.number().min(0).max(1), medium: z.number().min(0).max(1), hard: z.number().min(0).max(1), unclassified: z.number().min(0).max(1) })
-  .refine(d => Math.abs(d.easy + d.medium + d.hard + d.unclassified - 1) < 1e-6, "Tổng tỷ lệ độ khó phải bằng 1");
+const ratio = z.number().finite().min(0).max(1);
+const distribution = z.object({ easy: ratio.optional(), medium: ratio.optional(), hard: ratio.optional(), unclassified: ratio.optional() });
+const sumsToOne = (values: (number | undefined)[]) => Math.abs(values.reduce<number>((sum, v) => sum + (v ?? 0), 0) - 1) <= 1e-6;
+export const difficultySchema = distribution.refine(d => sumsToOne(Object.values(d)), "Tổng tỷ lệ độ khó phải bằng 1");
+const topicKey = z.string().refine(key => key === "untagged" || (/^[1-9]\d*$/.test(key) && Number.isSafeInteger(Number(key))), "Chọn chủ đề của môn học");
+const topicWeights = z.record(topicKey, ratio).refine(values => sumsToOne(Object.values(values)), "Tổng trọng số chủ đề phải bằng 1");
 export const generateExamSchema = z.object({ subject_id: id, class_ids: z.array(id).min(1, "Chọn ít nhất một lớp"),
   title: z.string().optional(), question_count: z.number().int().positive("Số câu phải là số nguyên dương").max(2147483647).optional(),
-  difficulty_distribution: difficultySchema.optional(), topic_weights: z.record(z.number().finite()).optional(),
+  difficulty_distribution: difficultySchema.optional(), topic_weights: topicWeights.optional(),
   shuffle_options: z.boolean().optional(), include_answer_key: z.boolean().optional() });
 export type GenerateExam = z.infer<typeof generateExamSchema>;
 const statisticSchema = z.object({ easy_count: num, medium_count: num, hard_count: num, unclassified_count: num });
+export const bankSummarySchema = z.object({ subject_id: id.nullish(), total_questions: num, statistic: statisticSchema.nullish(),
+  topics: z.array(z.object({ topic_id: id.nullish(), topic_name: str, total_questions: num, statistic: statisticSchema.nullish() })).nullish() });
+export type BankSummary = z.infer<typeof bankSummarySchema>;
+const topicMatrixRow = z.object({ topic_id: id.nullish(), topic_name: str, requested_weight: ratio.nullish(), requested_count: num,
+  actual_count: num, actual_by_difficulty: statisticSchema.nullish() });
 export const examQuestionSchema = z.object({ order: num, question_id: num, content: str, image_urls: z.array(z.string()).nullish(),
   options: z.array(z.object({ key: str, text: str, media_url: str, is_correct: z.boolean().nullish() })).nullish(),
   difficulty: z.enum(["UNCLASSIFIED", "EASY", "MEDIUM", "HARD"]).nullish(), topic: str });
 const fields = { exam_id: id.nullish(), title: str, subject_name: str, question_count: num, created_at: str, statistic: statisticSchema.nullish() };
-export const examDetailSchema = z.object({ ...fields, questions: z.array(examQuestionSchema).nullish() });
+export const examDetailSchema = z.object({ ...fields, questions: z.array(examQuestionSchema).nullish(),
+  difficulty_matrix: z.object({ requested: distribution.nullish(), actual: statisticSchema.nullish() }).nullish(),
+  topic_matrix: z.object({ rows: z.array(topicMatrixRow).nullish() }).nullish() });
+export const examFilters = z.object({ subject_id: id.optional(), after: id.optional(), before: id.optional(),
+  limit: z.number().int().min(1).max(20).default(10) }).refine(f => f.after == null || f.before == null, "Chọn một chiều phân trang");
+export type ExamFilters = z.input<typeof examFilters>;
 export const examListSchema = z.object({ items: z.array(z.object({ ...fields, download_url: str })).nullish(),
   pagination: z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish() });
-export const lecturerClassSchema = z.object({ course_class_id: id.nullish(), class_code: str, subject_id: id.nullish(), subject_name: str, subject_code: str,
-  semester_id: num, semester_name: str, active_semester: z.boolean().nullish(), lecturer_id: num, lecturer_name: str, total_students: num, created_at: str });
-export const exportOptionsSchema = z.object({ format: z.enum(["pdf", "xlsx"]), include_answer_key: z.boolean(), paper_size: z.literal("A4") });
-export const exportResponseSchema = z.object({ download_url: z.string().url().refine(value => new URL(value).protocol === "https:" && !new URL(value).username && !new URL(value).password, "URL tải phải dùng HTTPS"),
+export { lecturerClassSchema } from "@/features/questionbank/teaching-classes.model";
+const format = z.enum(["pdf", "xlsx", "excel"]);
+export const exportOptionsSchema = z.object({ format, include_answer_key: z.boolean() });
+export const subjectExportOptions = z.object({ format, include_answer: z.boolean() });
+export const exportResponseSchema = z.object({ download_url: z.string().url(),
   file_size_mb: z.number().nullish(), questions_count: num, expires_at: z.string().datetime({ offset: true }).nullish() });
 export type ExamDetail = z.infer<typeof examDetailSchema>;
 export type ExportOptions = z.infer<typeof exportOptionsSchema>;
-export interface GenerateForm { subjectId: number | null; classIds: number[]; title: string; count: string; useDifficulty: boolean; easy: string; medium: string; hard: string; unclassified: string; topics: { name: string; weight: string }[]; shuffle: boolean; answerKey: boolean }
+export type SubjectExportOptions = z.infer<typeof subjectExportOptions>;
+export interface GenerateForm { subjectId: number | null; classIds: number[]; title: string; count: string; useDifficulty: boolean; easy: string; medium: string; hard: string; unclassified: string; topics: { key: string; weight: string }[]; shuffle: boolean; answerKey: boolean }
 function decimal(value: string) { return value.trim() ? Number(value.replace(",", ".")) : NaN; }
 export function mapGenerateForm(form: GenerateForm): GenerateExam {
   const topic_weights: Record<string, number> = Object.create(null);
   for (const topic of form.topics) {
-    const name = topic.name.trim();
-    if (!name || Object.hasOwn(topic_weights, name)) throw new Error("Tên chủ đề phải có nội dung và không trùng.");
+    const name = topic.key;
+    if (Object.hasOwn(topic_weights, name)) throw new Error("Các chủ đề phải không trùng.");
     const weight = decimal(topic.weight); if (!Number.isFinite(weight)) throw new Error("Trọng số chủ đề phải là số hữu hạn.");
     topic_weights[name] = weight;
   }

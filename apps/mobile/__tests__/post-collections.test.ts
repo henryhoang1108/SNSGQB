@@ -40,6 +40,14 @@ test("video filtering preserves backend media/subject fields; omitted PostRespon
   expect(api.get).toHaveBeenCalledWith("/video-posts", { limit: 2, subject_id: 3 }, { signal: undefined });
   expect(result.items?.[0]).toEqual(item); expect(result.items?.[0]).not.toHaveProperty("my_reaction"); expect(result.items?.[0]).not.toHaveProperty("can_edit_lecturer_note");
 });
+test("collection page sizes honor the separate post and lecture endpoint limits", async () => {
+  for (const [collection, max] of [[{ kind: "mine" }, 50], [{ kind: "videos" }, 3]] as const) {
+    await expect(getPostCollection(scope(), collection, 11, undefined, max + 1)).rejects.toThrow();
+    await getPostCollection(scope(), collection, 11, undefined, max);
+    expect(api.get).toHaveBeenLastCalledWith(collection.kind === "mine" ? "/posts/me" : "/video-posts", { limit: max, after: 11 }, { signal: undefined });
+  }
+  expect(api.get).toHaveBeenCalledTimes(2);
+});
 test("user list checks block first; forbidden and malformed data never become fake posts", async () => {
   jest.mocked(assertNotBlocked).mockRejectedValueOnce(new ApiError("BLOCKED", "Blocked", 403));
   await expect(getPostCollection(scope(), { kind: "user", userId: 99 })).rejects.toMatchObject({ status: 403 }); expect(api.get).not.toHaveBeenCalled();

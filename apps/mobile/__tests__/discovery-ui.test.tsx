@@ -1,5 +1,8 @@
 jest.mock("react", () => ({ ...jest.requireActual("react"), useState: jest.fn((initial: unknown) => [initial, jest.fn()]) }));
-jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", Text: "Text", View: "View", Keyboard: { dismiss: jest.fn() } }));
+jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", Switch: "Switch", Text: "Text", View: "View", Keyboard: { dismiss: jest.fn() } }));
+jest.mock("@tanstack/react-query", () => ({ useQuery: jest.fn(), useMutation: jest.fn(), useQueryClient: jest.fn() }));
+jest.mock("@/api/client", () => ({ api: {}, request: jest.fn() }));
+jest.mock("@/features/questionbank/queries", () => ({ retryCatalog: jest.fn() }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn(() => ({ notificationId: "8" })) }));
 jest.mock("@/components/Access", () => ({ ProtectedLayout: "ProtectedLayout" }));
@@ -12,6 +15,9 @@ jest.mock("@/features/questionbank/selection.store", () => ({ questionBankScope:
 jest.mock("@/features/discovery/service", () => ({ discoveryError: (error: Error) => error.message }));
 jest.mock("@/features/discovery/queries", () => ({ useDiscoveryOwner: jest.fn(() => "owner"), useNotifications: jest.fn(), useReadNotifications: jest.fn(), useSystemSearch: jest.fn(), useDebouncedSearch: jest.fn(() => "java") }));
 import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import PushPreferences from "../src/features/push/PushPreferences";
+import type { PushSettings } from "../src/features/push/settings";
 import { Keyboard } from "react-native";
 import { router } from "expo-router";
 import { useNetworkStore } from "@/store/network.store";
@@ -45,6 +51,23 @@ test("notification states distinguish loading, empty, error and offline without 
   }
   jest.mocked(useNetworkStore).mockReturnValue(false); jest.mocked(useNotifications).mockReturnValue({ isPending: true } as any);
   const list = elements(expand(NotificationsScreen())).find(n => n.type === "FlatList"); expect(list.props.ListEmptyComponent.props.title).toContain("kết nối mạng");
+});
+test("disabling quiet hours saves the other edits even after an invalid time was entered", () => {
+  const mutate = jest.fn();
+  jest.mocked(useQuery).mockReturnValue({ data: { sound_enabled: true, quiet_hours: { enabled: true, start_time: "22:00" } } } as any);
+  jest.mocked(useMutation).mockReturnValue({ mutate } as any);
+  let draft: PushSettings = {};
+  const setDraft = (change: (value: PushSettings) => PushSettings) => { draft = change(draft); };
+  jest.mocked(useState).mockImplementation(() => [draft, setDraft] as any);
+  const controls = () => elements(PushPreferences({ owner: "owner" }));
+  const save = () => controls().find(node => node.props?.title === "Lưu cài đặt").props;
+  controls().find(node => node.props?.accessibilityLabel === "Âm thanh").props.onValueChange(false);
+  controls().find(node => node.props?.label === "Giờ bắt đầu").props.onChangeText("25:00");
+  expect(save().disabled).toBe(true);
+  controls().find(node => node.props?.accessibilityLabel === "Giờ yên tĩnh").props.onValueChange(false);
+  expect(save().disabled).toBe(false);
+  save().onPress();
+  expect(mutate).toHaveBeenCalledWith({ sound_enabled: false, quiet_hours: { enabled: false } });
 });
 test("opening unread notification awaits backend success; read-all uses no invented ID", () => {
   const mutate = jest.fn(); jest.mocked(useReadNotifications).mockReturnValue({ mutate } as any);

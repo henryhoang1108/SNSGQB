@@ -26,7 +26,9 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   const { colors: c } = useAppTheme(); const focused = useIsFocused();
   const user = useAuthStore(state => state.user); const logout = useAuthStore(state => state.logout);
   const query = useMyProfile(); const image = useProfileImage();
-  const statsQuery = useMyRelationshipStats();
+  const p = canDisplayCachedRead(query.error) && query.data?.user_id === user?.userId ? query.data : undefined;
+  const needsStats = !!p && (p.friends_count == null || p.followers_count == null || p.following_count == null);
+  const statsQuery = useMyRelationshipStats(needsStats);
   const [panel, setPanel] = useState<"menu" | "details" | null>(null);
   const [closingMenu, setClosingMenu] = useState(false);
   const [confirm, setConfirm] = useState(false); const [loggingOut, setLoggingOut] = useState(false);
@@ -38,12 +40,11 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { if (!focused) { setPanel(null); setConfirm(false); setClosingMenu(false); queuedImage.current = null; imageBusy.current = false; } }, [focused]);
   const current = () => mounted.current && active.current && !!owner && owner === questionBankScope();
-  const p = canDisplayCachedRead(query.error) && query.data?.user_id === user?.userId ? query.data : undefined;
-  const statsData = canDisplayCachedRead(statsQuery.error) ? statsQuery.data : undefined;
+  const statsData = needsStats && canDisplayCachedRead(statsQuery.error) ? statsQuery.data : undefined;
   const stats = [
-    { kind: "friends", count: statsData?.friends_count },
-    { kind: "followers", count: statsData?.followers_count },
-    { kind: "following", count: statsData?.following_count },
+    { kind: "friends", count: p?.friends_count ?? statsData?.friends_count },
+    { kind: "followers", count: p?.followers_count ?? statsData?.followers_count },
+    { kind: "following", count: p?.following_count ?? statsData?.following_count },
   ] as const;
   const coverUrl = p?.cover_url ?? user?.coverUrl;
   const cover = coverUrl && /^https:\/\//i.test(coverUrl) && coverUrl !== coverFailed ? coverUrl : null;
@@ -113,7 +114,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
         </View>}
       </View>
     </View>
-    {statsQuery.error && <ErrorState message="Chưa tải được số liệu quan hệ." onRetry={() => { void statsQuery.refetch(); }} />}
+    {needsStats && statsQuery.error && <ErrorState message="Chưa tải được số liệu quan hệ." onRetry={() => { void statsQuery.refetch(); }} />}
     {query.isPending && <LoadingState message="Đang tải hồ sơ…" />}
     {query.error && <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={() => void query.refetch()} />}
     {image.isPending && <Feedback tone="info" message="Đang cập nhật ảnh…" />}
@@ -141,7 +142,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
     <ConfirmationDialog visible={confirm && focused} title="Đăng xuất?" message="Bạn cần đăng nhập lại để sử dụng tài khoản trên thiết bị này." confirmLabel="Đăng xuất" loading={loggingOut}
       onCancel={() => { if (!logoutBusy.current) setConfirm(false); }} onConfirm={() => void signOut()} />
   </>;
-  return <PostList fullSafeArea collection={{ kind: "mine" }} title="Bài viết" profileHeader={profileHeader} enabled={ready} refreshing={query.isRefetching || statsQuery.isRefetching} onRefresh={() => { void query.refetch(); void statsQuery.refetch(); }}>{overlays}</PostList>;
+  return <PostList fullSafeArea collection={{ kind: "mine" }} title="Bài viết" profileHeader={profileHeader} enabled={ready} refreshing={query.isRefetching || (needsStats && statsQuery.isRefetching)} onRefresh={() => { void query.refetch(); if (needsStats) void statsQuery.refetch(); }}>{overlays}</PostList>;
 }
 function ProfileOption({ icon, title, danger = false, disabled = false, onPress }: { icon: IconName; title: string; danger?: boolean; disabled?: boolean; onPress: () => void }) {
   const { colors: c } = useAppTheme();

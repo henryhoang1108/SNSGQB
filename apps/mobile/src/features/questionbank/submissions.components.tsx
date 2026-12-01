@@ -5,10 +5,13 @@ import { AppCard } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import type { SubmissionDetail, SubmissionSummary } from "./submissions.model";
+import { submissionStatus, statusLabels } from "./submissions.model";
+import { difficultyLabels } from "./proposal.model";
 
 export function SubmissionStatus({ status }: { status?: string | null }) {
   const { colors: c } = useAppTheme();
-  const label = status === "PENDING" ? "Chờ duyệt" : status === "REVIEWING" ? "Đang duyệt" : status === "RESOLVED" ? "Đã xử lý" : "Chưa xác định trạng thái";
+  const parsed = submissionStatus.safeParse(status);
+  const label = parsed.success ? statusLabels[parsed.data] : "Chưa xác định trạng thái";
   return <View style={{ flexDirection: "row", alignSelf: "flex-start", alignItems: "center", gap: 6, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20, backgroundColor: c.primarySoft }}>
     <Icon name={status === "RESOLVED" ? "check" : status === "REVIEWING" ? "search" : "exam"} size={13} color={c.primaryDark} /><Text style={{ color: c.primaryDark, fontWeight: "600", fontSize: 11 }}>{label}</Text>
   </View>;
@@ -34,7 +37,9 @@ function MediaImage({ uri }: { uri?: string | null }) {
   const { colors: c } = useAppTheme();
   return uri && /^https:\/\//i.test(uri) ? <View style={{ gap: 6 }}><Image accessibilityLabel="Ảnh đính kèm câu hỏi/phương án" source={{ uri }} resizeMode="contain" style={{ width: "100%", height: 180, backgroundColor: c.surfaceMuted }} /><Text numberOfLines={2} style={{ color: c.textMuted, fontSize: 11 }}>{uri}</Text></View> : null;
 }
-export function SubmissionQuestions({ item, startIndex = 0 }: { item: SubmissionDetail; startIndex?: number }) {
+export function SubmissionQuestions({ item, startIndex = 0, showInteractions = true }: {
+  item: SubmissionDetail; startIndex?: number; showInteractions?: boolean;
+}) {
   const { colors: c, typography } = useAppTheme();
   return <>
     {item.reviewed_by_lecturer != null && <Text style={{ color: c.textPrimary }}>Giảng viên: {item.reviewed_by_lecturer}</Text>}
@@ -47,9 +52,11 @@ export function SubmissionQuestions({ item, startIndex = 0 }: { item: Submission
         <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{o.key ?? "?"}. {o.text ?? "Chưa có nội dung"}{o.is_correct === true ? " ✓ Đáp án đúng" : o.is_correct == null ? " (Chưa có thông tin đúng/sai)" : ""}</Text>
         <MediaImage uri={o.media_url} />
       </View>)}
+      {q.topic_name && <Text style={{ color: c.textMuted }}>Chủ đề · {q.topic_name}</Text>}
+      {q.difficulty != null && <Text style={{ color: c.textMuted }}>Độ khó · {difficultyLabels[q.difficulty]}</Text>}
       {q.explanation != null && <Text style={{ color: c.textPrimary, lineHeight: 24 }}>Giải thích: {q.explanation}</Text>}
-      <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" />
-      {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} />}
+      {showInteractions && <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" />}
+      {showInteractions && q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} />}
       {q.source != null && <Text style={{ color: c.textMuted }}>Nguồn: {q.source === "LLM" ? "AI/LLM" : "Tự biên soạn"}</Text>}
       {q.confidence_score != null && <Text style={{ color: c.textMuted }}>Độ tự tin: {q.confidence_score}/4</Text>}
       {q.rejection_code != null && <Text style={{ color: c.danger }}>Mã từ chối: {q.rejection_code}</Text>}

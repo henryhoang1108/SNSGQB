@@ -43,8 +43,13 @@ export function searchSummary(item: SearchResult) {
     default: return { title: "Kết quả chưa xác định", body: null };
   }
 }
-export const notificationType = z.enum(["FRIEND_REQUEST", "NEW_COMMENT", "QUESTION_APPROVED", "EARNED_BADGE", "QUESTION_ERROR_PENALTY", "GAME5_SEMESTER_RECAP", "LEADERBOARD_HONOR"]);
-export const notificationLabels: Record<z.infer<typeof notificationType>, string> = { FRIEND_REQUEST: "Lời mời kết bạn", NEW_COMMENT: "Bình luận mới", QUESTION_APPROVED: "Câu hỏi được duyệt", EARNED_BADGE: "Huy hiệu", QUESTION_ERROR_PENALTY: "Điều chỉnh câu hỏi", GAME5_SEMESTER_RECAP: "Tổng kết học kỳ", LEADERBOARD_HONOR: "Vinh danh" };
+export const notificationType = z.enum(["FRIEND_REQUEST", "NEW_COMMENT", "QUESTION_APPROVED", "EARNED_BADGE", "BADGE_REVOKED", "QUESTION_ERROR_PENALTY", "GAME5_SEMESTER_RECAP", "LEADERBOARD_HONOR", "REPORT_REVIEWED", "MODERATION_NOTICE"]);
+export const notificationLabels: Record<z.infer<typeof notificationType>, string> = {
+  FRIEND_REQUEST: "Lời mời kết bạn", NEW_COMMENT: "Bình luận mới", QUESTION_APPROVED: "Câu hỏi được duyệt",
+  EARNED_BADGE: "Huy hiệu", BADGE_REVOKED: "Thu hồi huy hiệu", QUESTION_ERROR_PENALTY: "Điều chỉnh câu hỏi",
+  GAME5_SEMESTER_RECAP: "Tổng kết học kỳ", LEADERBOARD_HONOR: "Vinh danh",
+  REPORT_REVIEWED: "Kết quả xử lý báo cáo", MODERATION_NOTICE: "Thông báo kiểm duyệt",
+};
 export const notificationSchema = z.object({ notification_id: num, type: notificationType.nullish(), title: str, body: str, icon_url: str, read_at: str, created_at: str,
   actor: z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str }).nullish(),
   target: z.object({ type: z.enum(["BADGE", "SESSION", "POST", "QUESTION", "USER", "CONVERSATION"]).nullish(), target_id: num, url: str }).nullish(),

@@ -6,7 +6,9 @@ jest.mock("@/components/design", () => ({ Eyebrow: "Eyebrow", Icon: "Icon", Bran
 jest.mock("@/components/ReferenceArtwork", () => ({ LeafSprig: "LeafSprig" }));
 jest.mock("@/components/SegmentedControl", () => ({ SegmentedControl: "SegmentedControl" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
-jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector({ user: { role: "STUDENT" } }) }));
+let mockRole = "STUDENT";
+jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector({ user: { role: mockRole } }) }));
+jest.mock("../src/features/questionbank/SubjectTopics", () => ({ SubjectTopics: "SubjectTopics" }));
 jest.mock("../src/features/questionbank/components", () => ({ DemoNotice: "DemoNotice", SemesterBadge: "SemesterBadge", CatalogList: "CatalogList", CourseClassCard: "CourseClassCard", SelectedSummary: "SelectedSummary", SubjectCard: "SubjectCard" }));
 jest.mock("../src/features/questionbank/ProposalHeading", () => ({ ProposalHeading: "ProposalHeading" }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope", useCourseClassSelection: { getState: jest.fn() } }));
@@ -26,9 +28,19 @@ function nodes(node: any): any[] {
 const courseClass = { course_class_id: 123, subject_id: 7, class_code: "160000", subject_name: "Môn học", can_propose: true };
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRole = "STUDENT";
   jest.mocked(useLocalSearchParams).mockReturnValue({ subjectId: "7", courseClassId: "123" });
   jest.mocked(useSubjects).mockReturnValue({ data: [{ subject_id: 7, code: "IT4788", name: "Môn học" }] } as any);
   jest.mocked(useEnrolledCourseClasses).mockReturnValue({ data: [courseClass] } as any);
+});
+
+test("both roles see the subject's topics and the lecturer enters management for that subject", () => {
+  const student = nodes(SubjectScreen());
+  expect(student.find(node => node.type === "SubjectTopics")?.props.subjectId).toBe(7);
+  expect(student.some(node => node.props?.title === "Quản lý chủ đề")).toBe(false);
+  mockRole = "LECTURER";
+  nodes(SubjectScreen()).find(node => node.props?.title === "Quản lý chủ đề").props.onPress();
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/question/manage-topics", params: { subjectId: "7" } });
 });
 
 test("subject videos use the verified subject ID and keep the class entry", () => {
@@ -75,4 +87,12 @@ test("the learning catalog also opens the existing video library", () => {
   const catalog = CatalogScreen();
   const link = nodes(catalog.props.header).find(node => node.props?.accessibilityLabel === "Video");
   link.props.onPress(); expect(router.push).toHaveBeenCalledWith("/social/videos");
+});
+
+test("the teaching management entry is visible only to lecturers", () => {
+  const entry = () => nodes(CatalogScreen().props.header).find(node => node.props?.title === "Quản lý lớp học phần");
+  expect(entry()).toBeUndefined();
+  mockRole = "LECTURER";
+  entry().props.onPress();
+  expect(router.push).toHaveBeenCalledWith("/question/course-classes");
 });

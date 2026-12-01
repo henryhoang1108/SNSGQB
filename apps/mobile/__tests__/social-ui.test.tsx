@@ -8,14 +8,14 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionVi
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
-jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn() }));
+jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
 import { ReactionPicker, ReactionTotals } from "../src/features/social/ReactionPicker";
 import { Alert } from "react-native";
 import { router, useIsFocused } from "expo-router";
-import { useReactionState, usePost, useSocialFeed, useSocialWrite, useSocialOwner } from "../src/features/social/queries";
+import { useNewFeedCount, useReactionState, usePost, useSocialFeed, useSocialWrite, useSocialOwner } from "../src/features/social/queries";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import FeedScreen from "../src/features/social/FeedScreen";
 import PostScreen from "../src/features/social/PostScreen";
@@ -48,6 +48,24 @@ test("an empty backend feed displays the empty state and no sample posts", () =>
   const list = elements(FeedScreen()).find(n => n.type === "FlatList");
   expect(list.props.data).toEqual([]);
   expect(list.props.ListEmptyComponent.props.title).toBe("Chưa có bài viết");
+});
+test("the new-activity button keeps the first page baseline when older pages load", () => {
+  const refetch = jest.fn();
+  jest.mocked(useSocialFeed).mockReturnValue({ refetch, data: { pages: [{ items: [], checkedAt: 1000 }, { items: [], checkedAt: 2000 }] } } as any);
+  jest.mocked(useNewFeedCount).mockReturnValue({ data: { new_count: 3 } } as any);
+  const list = elements(FeedScreen()).find(n => n.type === "FlatList");
+  const badge = elements(list.props.ListHeaderComponent).find(n => n.props?.since != null);
+  const button = badge.type(badge.props);
+  expect(useNewFeedCount).toHaveBeenCalledWith(1000);
+  expect(button.props.title).toBe("Xem 3 hoạt động mới");
+  button.props.onPress();
+  expect(refetch).toHaveBeenCalledTimes(1);
+  jest.mocked(useNewFeedCount).mockReturnValue({ data: { new_count: 0 } } as any);
+  expect(badge.type(badge.props)).toBeNull();
+});
+test("a denied feed refresh clears visible cached rows", () => {
+  jest.mocked(useSocialFeed).mockReturnValue({ data: { pages: [{ items: [{ feed_id: 42 }] }] }, error: { status: 403 } } as any);
+  expect(elements(FeedScreen()).find(n => n.type === "FlatList").props.data).toEqual([]);
 });
 test.each([7, 99])("ellipsis menu only reveals permitted actions for author %s", userId => {
   const props = { post: { post_id: 11, author: { user_id: userId } }, postId: 11 };

@@ -10,7 +10,8 @@ export type ReactionType = z.infer<typeof reactionType>;
 export const reactionCounts = z.record(z.number().int().nonnegative()).nullish();
 export const reactionFields = { my_reaction: reactionType.nullish(), reaction_counts: reactionCounts, react_count: num };
 export const visibility = z.enum(["PUBLIC", "ONLY_ME", "FRIENDS"]);
-export const authorSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str });
+export const authorSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str,
+  role: z.enum(["STUDENT", "LECTURER", "ADMIN", "SYSTEM"]).nullish() });
 export const mediaSchema = z.object({ key: str, url: str, type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).nullish(), width: num, height: num, size: num, duration: num, name: str, thumbnail_url: str });
 export const postSchema = z.object({ post_id: num, content: str, post_type: z.enum(["LEARNING_VIDEO", "SOCIAL_POST", "QUESTION_APPROVED_NOTIFICATION", "LEADERBOARD_HONOR"]).nullish(),
   media_urls: z.array(mediaSchema).nullish(), visibility: visibility.nullish(), author: authorSchema.nullish(), ...reactionFields, comment_count: num,
@@ -44,9 +45,20 @@ export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment
 export const commentPageSchema = z.object({ items: z.array(commentSchema).nullish(), pagination });
 const requestMedia = mediaSchema.transform(item => Object.fromEntries(Object.entries(item).filter(([, value]) => value != null)));
 const socialContent = z.string().refine(value => countWords(value) <= SOCIAL_WORD_LIMIT, "Nội dung không được vượt quá 500 từ");
-export const postWriteSchema = z.object({ content: socialContent, visibility, media_urls: z.array(requestMedia).optional() })
-  .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài")
-  .refine(v => v.content.trim().length > 0 || !!v.media_urls?.length, "Bài viết cần nội dung hoặc ảnh");
+const postFields = z.object({ content: socialContent.optional(), visibility, media_urls: z.array(requestMedia).optional() })
+  .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài");
+export const postWriteSchema = postFields.refine(v => !!v.content?.trim() || !!v.media_urls?.length, "Bài viết cần nội dung hoặc tệp đính kèm");
+export const updatePostSchema = postFields.refine(v => v.content === undefined || v.media_urls === undefined || !!v.content.trim() || !!v.media_urls.length,
+  "Bài viết cần nội dung hoặc tệp đính kèm");
+export const lectureMediaSchema = mediaSchema.extend({
+  key: z.string().trim().min(1), url: z.string().url().startsWith("https://"), type: z.literal("VIDEO"),
+});
+export const createPostSchema = postWriteSchema.and(z.union([
+  z.object({ post_type: z.literal("SOCIAL_POST").default("SOCIAL_POST"), subject_id: z.never().optional() }),
+  z.object({ post_type: z.literal("LEARNING_VIDEO"), subject_id: id }),
+])).refine(post => post.post_type !== "LEARNING_VIDEO" || post.media_urls?.some(media => lectureMediaSchema.safeParse(media).success),
+  "Bài giảng cần có video đã tải lên.");
+export type CreatePost = z.input<typeof createPostSchema>;
 export const commentWriteSchema = z.object({ content: socialContent, media_url: z.string().optional() })
   .refine(v => v.content.trim().length > 0 || !!v.media_url, "Bình luận cần nội dung hoặc ảnh");
 export const reactionResponseSchema = z.object({ my_reaction: reactionType.nullish(), total_count: num, reaction_counts: reactionCounts });
