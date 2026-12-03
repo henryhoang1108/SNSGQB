@@ -1,7 +1,7 @@
 jest.mock("../src/features/social/TargetReactions", () => ({ TargetReactions: "TargetReactions" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("react", () => ({ ...jest.requireActual("react"), useEffect: jest.fn() }));
-jest.mock("react-native", () => ({ Text: "Text", View: "View", Pressable: "Pressable", Image: "Image" }));
+jest.mock("react-native", () => ({ Alert: { alert: jest.fn() }, Text: "Text", View: "View", Pressable: "Pressable", Image: "Image" }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", Feedback: "Feedback" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
@@ -11,6 +11,7 @@ jest.mock("../src/features/practice/service", () => ({ practiceError: (error: Er
 jest.mock("../src/features/practice/QuestionActions", () => "QuestionActions");
 jest.mock("../src/features/practice/QuestionInsights", () => "QuestionInsights");
 import { router } from "expo-router";
+import { Alert } from "react-native";
 import { CommentsButton } from "../src/features/social/CommentsButton";
 import PracticeQuestionCard from "../src/features/practice/PracticeQuestionCard";
 import { AnswerFeedback, Metrics } from "../src/features/practice/components";
@@ -43,6 +44,8 @@ test("submit uses all selected keys and backend question snapshot", () => {
   state.answers["8401:84011"] = { selected: ["A", "B"], version: question().updated_at };
   const button = elements(render()).find(n => n.type === "AppButton" && n.props.title === "Nộp đáp án");
   expect(button.props.disabled).toBe(false); button.props.onPress();
+  expect(mutation.mutate).not.toHaveBeenCalled();
+  jest.mocked(Alert.alert).mock.lastCall?.[2]?.find(action => action.text === "Nộp đáp án")?.onPress?.();
   expect(mutation.mutate).toHaveBeenCalledWith({ owner: "scope", sessionId: 8401, questionId: 84011, action: { kind: "answer", question: question(), selected: ["A", "B"] } });
 });
 test("hidden result is not rendered before answered flag even when fields are present", () => {

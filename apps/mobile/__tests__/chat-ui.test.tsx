@@ -1,10 +1,10 @@
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   const cell = (value: any) => { const index = cursor++; if (!(index in cells)) cells[index] = typeof value === "function" ? value() : value; return index; };
-  return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(),
+  return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(), useMemo: (compute: () => unknown) => compute(),
     useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; }, useRef: (initial: any) => cells[cell({ current: initial })] };
 });
-jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
+jest.mock("react-native", () => ({ ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
 jest.mock("expo-image", () => ({ Image: "PrivateImage" }));
 jest.mock("../src/features/chat/hidden-vault", () => ({ useHiddenVault: () => mockVault, isHiddenVaultOpen: () => false, leaveHiddenRoom: jest.fn() }));
 const mockRoute: { conversationId: string; vault?: string } = { conversationId: "4" };
@@ -18,23 +18,26 @@ jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typo
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: () => 1 }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
-jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useChatPresence: jest.fn(), useGroupInvitations: jest.fn(), useVisibleConversation: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
+jest.mock("../src/features/chat/queries", () => ({ useChatOwner: () => "scope", useChatMutation: jest.fn(), useConversations: jest.fn(), useHiddenConversations: () => ({}), useChatPresence: jest.fn(), useGroupCandidates: jest.fn(), useGroupInvitations: jest.fn(), useVisibleConversation: jest.fn(), useMessages: jest.fn(), useMembers: jest.fn() }));
+jest.mock("@/features/profile/hooks", () => ({ useMyProfile: jest.fn() }));
 jest.mock("../src/features/chat/service", () => ({ chatError: (error: Error) => error.message }));
 jest.mock("@/features/social/media", () => ({ pickAndUploadGroupAvatar: jest.fn() }));
-jest.mock("../src/features/chat/UserPicker", () => ({ UserPicker: "UserPicker" }));
+jest.mock("@/api/query-client", () => ({ queryClient: { getQueryData: jest.fn() } }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
 jest.mock("../src/features/chat/attachments", () => ({ MAX_CHAT_ATTACHMENTS: 10, pickChatAttachments: jest.fn() }));
 jest.mock("../src/features/chat/useRoomActivity", () => ({ useRoomActivity: () => ({ stop: jest.fn(), typing: jest.fn() }) }));
 const mockConnection = { owner: "scope", state: "connected" };
-jest.mock("../src/features/chat/connection.store", () => ({ useChatConnection: (selector?: any) => selector ? selector(mockConnection) : mockConnection }));
+jest.mock("../src/features/chat/connection.store", () => ({ useChatConnection: (selector?: any) => selector ? selector(mockConnection) : mockConnection, useChatForeground: () => true }));
 jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { reconnect: jest.fn() } }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 import { PostVideo } from "@/features/social/PostVideo";
 import { Alert } from "react-native";
 import { useEffect } from "react";
 import { router } from "expo-router";
-import { useChatMutation, useChatPresence, useConversations, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
+import { useChatMutation, useChatPresence, useConversations, useGroupCandidates, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
 import ConversationsScreen from "../src/features/chat/ConversationsScreen";
+import HiddenChatsScreen from "../src/features/chat/HiddenChatsScreen";
+import { useMyProfile } from "@/features/profile/hooks";
 import RoomScreen from "../src/features/chat/RoomScreen";
 import GroupInvitationsScreen from "../src/features/chat/GroupInvitationsScreen";
 import GroupScreen from "../src/features/chat/GroupScreen";
@@ -44,11 +47,25 @@ import * as roomComposer from "../src/features/chat/useRoomComposer";
 import { DirectChatButton } from "../src/features/chat/DirectChatButton";
 import { ComposerBar } from "../src/features/chat/ComposerBar";
 import { MessageMenu, messageActions } from "../src/features/chat/MessageMenu";
+import CreateGroupScreen from "../src/features/chat/CreateGroupScreen";
+import { GroupInfoEditor } from "../src/features/chat/GroupInfoEditor";
+import { UserPicker } from "../src/features/chat/UserPicker";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children), ...(node.type === ComposerBar ? elements(ComposerBar(node.props)) : [])]; }
 function expand(node: any) { hooks.begin(); const result = typeof node.type === "function" ? node.type(node.props) : node; if (typeof result.type === "function" && result.type.name === "Room") { hooks.begin(); return result.type(result.props); } return result; }
 function text(node: any): string { if (node == null || typeof node === "boolean") return ""; if (typeof node !== "object") return String(node); if (Array.isArray(node)) return node.map(text).join(""); return text(node.props?.children); }
 beforeEach(() => { hooks.reset(); jest.clearAllMocks(); delete mockRoute.vault; mockVault.owner = null; mockVault.knownHidden = {}; jest.mocked(useVisibleConversation).mockReturnValue({ data: true, isFetchedAfterMount: true } as any); mockConnection.state = "connected"; mockConnection.owner = "scope"; jest.mocked(router.canGoBack).mockReturnValue(true); jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn() } as any); });
+
+test.each([
+  [false, ["Cài PIN"], ["PIN mới"]],
+  [true, ["Mở khóa", "Đổi PIN"], ["PIN hiện tại"]],
+  [undefined, [], []],
+] as const)("the vault only offers actions that match PIN configuration %s", (configured, actions, fields) => {
+  jest.mocked(useMyProfile).mockReturnValue({ data: { hidden_chat_pin_configured: configured } } as any);
+  const tree = elements(expand(HiddenChatsScreen()));
+  expect(tree.filter(node => node.type === "AppButton").map(node => node.props.title)).toEqual(actions);
+  expect(tree.filter(node => node.type === "AppTextInput").map(node => node.props.label)).toEqual(fields);
+});
 
 test("compact direct chat reports errors to its parent instead of squeezing feedback into the button column", () => {
   const onFeedback = jest.fn();
@@ -98,7 +115,48 @@ test("the inbox requests presence for visible direct chats and shows only confir
   list.props.onViewableItemsChanged({ viewableItems: items.map(item => ({ item, isViewable: item.conversation_id !== 7 })) });
   const updated = renderList();
   expect(useChatPresence).toHaveBeenLastCalledWith([4, 6]);
-  expect(updated.props.data.map((item: any) => text(updated.props.renderItem({ item })).includes("Đang hoạt động"))).toEqual([true, false, false, false]);
+  expect(updated.props.data.map((item: any) => updated.props.renderItem({ item }).props.accessibilityLabel.includes("Đang hoạt động"))).toEqual([true, false, false, false]);
+});
+test("the inbox stacks conversations by last message and displays only the time beside the name", () => {
+  const last = { created_at: "2026-12-02T12:35:00", content: "Tin mới" };
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items: [
+    { conversation_id: 3, updated_at: "2026-12-03T09:12:00", last_message: { created_at: "2026-11-27T08:00:00" } },
+    { conversation_id: 4, display_name: "An", unread_count: 101, last_message: last },
+  ] }] } } as any);
+  const list = elements(ConversationsScreen()).find(n => n.type === "FlatList");
+  expect(list.props.data.map((item: any) => item.conversation_id)).toEqual([4, 3]);
+  const row = list.props.renderItem({ item: list.props.data[0] });
+  expect(elements(row).some(node => node.type === "View" && Array.isArray(node.props.children)
+    && node.props.children.map(text).join(" ") === "An 12:35")).toBe(true);
+  expect(text(row)).toContain("Tin mới");
+  expect(text(row)).toContain("99+");
+  expect(text(row)).not.toContain("02/12/2026");
+});
+
+test("creating a group places the round avatar before the name and suggests eligible recent chat partners below search", () => {
+  const draft = expand(CreateGroupScreen());
+  const editor = elements(draft).find(node => node.type === GroupInfoEditor);
+  hooks.reset();
+  const form = elements(GroupInfoEditor(editor.props));
+  const avatar = form.find(node => node.props?.accessibilityLabel === "Chọn ảnh đại diện nhóm");
+  expect(elements(avatar).some(node => node.props?.style?.borderRadius === 42)).toBe(true);
+  expect(form.indexOf(avatar)).toBeLessThan(form.findIndex(node => node.props?.label === "Tên nhóm"));
+  const picker = form.find(node => node.type === UserPicker);
+  expect(picker.props.showSuggestions).toBe(true);
+  jest.mocked(useConversations).mockReturnValue({ data: { pages: [{ items: [
+    { conversation_id: 8, type: "DIRECT", display_name: "Bình", display_avatar_url: "b", last_message: { created_at: "2026-12-01T09:00:00Z" } },
+    { conversation_id: 7, type: "DIRECT", display_name: "An", display_avatar_url: "a", last_message: { created_at: "2026-12-02T09:00:00Z" } },
+  ] }] } } as any);
+  jest.mocked(useGroupCandidates).mockReturnValue({ data: { pages: [{ items: [
+    { user_id: 4, full_name: "Chi", friend: true },
+    { user_id: 5, full_name: "Bình", avatar_url: "b", following: true },
+    { user_id: 6, full_name: "An", avatar_url: "a", friend: true },
+    { user_id: 7, full_name: "Không đủ điều kiện" },
+  ] }] } } as any);
+  hooks.reset();
+  const suggestions = UserPicker({ ...picker.props, onChange: jest.fn() });
+  expect(text(suggestions)).toContain("Gợi ý thành viên");
+  expect(elements(suggestions).filter(node => node.props.user).map(node => node.props.user.user_id)).toEqual([6, 5, 4]);
 });
 test("conversation opening uses server conversation ID and next page is explicit", () => {
   const fetchNextPage = jest.fn(); jest.mocked(useConversations).mockReturnValue({ hasNextPage: true, fetchNextPage, data: { pages: [{ items: [{ conversation_id: 4, display_name: "Group", unread_count: 0, type: "GROUP" }] }] } } as any);
@@ -118,6 +176,42 @@ test("room does not send an empty draft or fabricate a delivered message", () =>
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_id: 4, messages: [{ message_id: 9, sender_id: 2, content: "Server text" }] }] } } as any);
   const room = expand(RoomScreen()); const button = elements(room).find(n => n.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(true);
   const list = elements(room).find(n => n.type === "FlatList"); expect(list.props.data).toHaveLength(1); expect(list.props.data[0].message_id).toBe(9);
+});
+
+test("the inverted room stacks adjacent bubbles from the same sender and separates distant messages", () => {
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "GROUP", messages: [
+    { message_id: 44, sender_id: 2, created_at: "2026-12-02T10:32:00Z" },
+    { message_id: 43, sender_id: 2, created_at: "2026-12-02T10:30:00Z" },
+    { message_id: 42, sender_id: 2, created_at: "2026-12-02T08:00:00Z" },
+    { message_id: 41, sender_id: 3, created_at: "2026-12-02T07:59:00Z" },
+  ] }] } } as any);
+  const list = elements(expand(RoomScreen())).find(node => node.type === "FlatList");
+  expect(list.props.data.map((item: any, index: number) => {
+    const { joinedAbove, joinedBelow } = list.props.renderItem({ item, index }).props;
+    return [joinedAbove, joinedBelow];
+  })).toEqual([[true, false], [false, true], [false, false], [false, false]]);
+});
+
+test("the room shows one shared date above each day, even when an older page extends it", () => {
+  const latest = { message_id: 45, sender_id: 2, created_at: "2026-12-02T00:03:00", content: "Tin mới" };
+  const sameDay = { message_id: 44, sender_id: 2, created_at: "2026-12-02T00:01:00" };
+  const previousDay = { message_id: 42, sender_id: 2, created_at: "2026-12-01T23:59:00" };
+  const render = (pages: object[]) => {
+    jest.mocked(useMessages).mockReturnValue({ data: { pages } } as any);
+    const list = elements(expand(RoomScreen())).find(node => node.type === "FlatList");
+    return list.props.data.map((item: any, index: number) => list.props.renderItem({ item, index }).props);
+  };
+  expect(render([{ messages: [latest] }])[0].dayLabel).toBe("02/12/2026");
+  const rows = render([{ messages: [latest] }, { messages: [sameDay, { message_id: 43 }, previousDay] }]);
+  expect(rows.map((row: any) => row.dayLabel)).toEqual([undefined, "02/12/2026", undefined, "01/12/2026"]);
+  const bubble = elements(MessageBubble({ ...rows[1], message: { ...sameDay, content: "Tin đầu ngày" } }));
+  const heading = bubble.find(node => node.props?.accessibilityRole === "header");
+  expect(text(heading)).toBe("02/12/2026");
+  expect(bubble.indexOf(heading)).toBeLessThan(bubble.findIndex(node => node.type === "Pressable"));
+  expect(bubble.some(node => node.type === "Text" && text(node) === "00:01")).toBe(true);
+  const midnight = render([{ messages: [sameDay, previousDay] }]);
+  expect(midnight[0].joinedAbove).toBe(false);
+  expect(midnight[1].joinedBelow).toBe(false);
 });
 
 test("empty/loading states remain upright while actual chat rows keep newest messages at the bottom", () => {

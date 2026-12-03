@@ -7,6 +7,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { assertNotBlocked, BlockVerificationError, hasBlockedUsers } from "@/features/relationships/service";
 import { conversationsSchema, messagesSchema, conversationDetailSchema, memberSchema, directSchema, groupSchema, addMembersSchema, groupUpdateSchema, addMembersResponse, leaveResponse, memberRole, deleteMessageSchema, deleteMessageResponse, groupCandidatesSchema, groupInvitationsSchema, acceptedGroupInvitationSchema, leaveGroupSchema, chatPresenceSchema } from "./model";
 import { assertHiddenVaultGrant, guardHiddenConversation, hiddenVaultError, isKnownHiddenConversation, markConversationUnhidden, markHiddenConversations, observeHiddenLocked, useHiddenVault } from "./hidden-vault";
+import { directPeerKey } from "./message-cache";
 export function assertChatOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
 }
@@ -70,7 +71,6 @@ export async function getChatPresence(owner: string, conversationIds: number[], 
   assertChatOwner(owner);
   return parse(chatPresenceSchema, raw).filter(row => visible.has(row.conversation_id) && !isKnownHiddenConversation(owner, row.conversation_id));
 }
-const directPeerKey = (owner: string, id: number) => ["chat", owner, "direct-peer", id] as const;
 export async function getMessages(owner: string, id: number, after?: number, signal?: AbortSignal, limit = 20) {
   assertChatOwner(owner); validId(id);
   if (after != null) validId(after);

@@ -1,5 +1,5 @@
-jest.mock("react-native", () => ({ RefreshControl: "RefreshControl", Switch: "Switch", Text: "Text", View: "View" }));
-jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ subjectId: "11" }) }));
+jest.mock("react-native", () => ({ Alert: { alert: jest.fn() }, RefreshControl: "RefreshControl", Switch: "Switch", Text: "Text", View: "View" }));
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ subjectId: "11" }), usePreventRemove: jest.fn() }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/ui", () => ({
   AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState",
@@ -27,6 +27,8 @@ jest.mock("@/api/client", () => ({
 import { act, useState } from "react";
 import { createRoot } from "test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Alert } from "react-native";
+import { usePreventRemove } from "expo-router";
 import { api, ApiError } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
 import ManageTopicsScreen from "../src/features/questionbank/ManageTopicsScreen";
@@ -98,7 +100,11 @@ test("a stale edit retains the draft, reloads explicitly, and saves with the new
   expect(api.put).toHaveBeenCalledTimes(1);
   expect(api.put).toHaveBeenCalledWith(managedPath + "/9", { name: "My draft", active: true, version: 0 }, { skipRefresh: true });
   await act(async () => button("Dùng phiên bản mới nhất")!.props.onPress());
+  expect(field()!.props.value).toBe("My draft");
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(true);
+  await act(async () => jest.mocked(Alert.alert).mock.lastCall?.[2]?.find(action => action.text === "Bỏ thay đổi")?.onPress?.());
   await waitFor(() => expect(field()?.props.value).toBe("Paging"));
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
   await act(async () => field()!.props.onChangeText("Pages"));
   await act(async () => root.container.queryAll(n => n.type === "Switch")[0]!.props.onValueChange(false));
   await act(async () => button("Lưu chủ đề")!.props.onPress());

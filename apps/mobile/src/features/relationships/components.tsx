@@ -33,7 +33,7 @@ export function RelationshipButtons({ owner, userId, actions, compact = false, a
   </Pressable> : <AppButton key={action} compact={compact} icon={compact ? actionIcons[action] : undefined} title={compact && action === "request" ? "Thêm bạn bè" : compact && action === "unfollow" ? "Đang theo dõi" : actionLabels[action]} accessibilityLabel={actionLabels[action]} selected={compact && action === "unfollow" ? true : undefined} disabled={mutation.isPending} loading={mutation.isPending && mutation.variables?.action === action}
     style={compact ? { flexGrow: 1, flexBasis: 100 } : undefined} variant={action === "block" || action === "unfriend" ? "danger" : compact && action === "accept" ? "primary" : "secondary"} onPress={() => run(action)} />)}
     {mutation.error && mutation.variables?.owner === owner && <View style={compact ? { width: "100%" } : undefined}><Feedback tone="error" message={relationshipError(mutation.error)} /></View>}
-    {!compact && appearance !== "menu" && mutation.isSuccess && mutation.variables?.owner === owner && <Feedback tone="success" message="Server đã xác nhận. Đang đồng bộ trạng thái từ backend." />}
+    {!compact && appearance !== "menu" && mutation.isSuccess && mutation.variables?.owner === owner && <Feedback tone="success" message="Đã lưu thay đổi. Danh sách đang được cập nhật." />}
   </View>;
 }
 export function PersonCard({ person, subtitle, details, actions = [], owner }: { person: Person; subtitle?: string; details?: string[]; actions?: RelationAction[]; owner: string }) {

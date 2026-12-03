@@ -5,7 +5,8 @@ import { AppButton, AppCard, EmptyState, Feedback, ScreenContainer } from "@/com
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
 import { useProposalDraft } from "./proposal.store";
-import { proposalSchema, type Proposal } from "./proposal.model";
+import { proposalQuestionSchema, proposalSchema, type Proposal } from "./proposal.model";
+import { validationMessage } from "@/utils/errors";
 import { useSubmitProposal } from "./proposal.hooks";
 import { proposalError } from "./proposal.service";
 import { ProposalEditor } from "./ProposalEditor";
@@ -41,7 +42,7 @@ export default function ProposalScreen() {
   };
   const check = () => {
     const parsed = proposalSchema.safeParse(draft);
-    if (!parsed.success) { setErrors(Object.fromEntries(parsed.error.issues.map(i => [i.path.join("."), i.message]))); return false; }
+    if (!parsed.success) { setErrors(Object.fromEntries(parsed.error.issues.map(i => [i.path.join("."), validationMessage(i)]))); return false; }
     setErrors({}); setReview(true); return true;
   };
   const send = () => {
@@ -50,7 +51,7 @@ export default function ProposalScreen() {
     mutation.mutate({ owner: scope, draft, revision: state.revision });
   };
   if (result && resultOwner === scope) return <ScreenContainer>
-    <ProposalHeading title="Đã gửi đề xuất" description="Phiên của bạn đã được backend tiếp nhận." icon="check" />
+    <ProposalHeading title="Đã gửi đề xuất" description="Bạn có thể theo dõi kết quả trong mục Đề xuất của tôi." icon="check" />
     <AppCard>
       <SubmissionStatus status={result.status} />
       {result.session_code && <Text selectable style={{ ...typography.heading, color: c.textPrimary }}>{result.session_code}</Text>}
@@ -58,12 +59,12 @@ export default function ProposalScreen() {
       {result.question_count != null && <Text style={{ color: c.textPrimary }}>{result.question_count} câu hỏi</Text>}
       {result.semester_name && <Text style={{ color: c.textMuted }}>{result.semester_name}</Text>}
     </AppCard>
-    {!Object.keys(result).length && <Feedback tone="info" message="Server xác nhận thành công nhưng không trả thông tin phiên." />}
     <AppButton icon="exam" title="Xem đề xuất của tôi" onPress={() => router.replace("/question/submissions")} />
     <AppButton icon="book" title="Về ngân hàng câu hỏi" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
   </ScreenContainer>;
   if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo phiên đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
   const differentClass = draft.course_class_id !== item.course_class_id;
+  const questionsReady = draft.questions.filter(question => proposalQuestionSchema.safeParse(question).success).length;
   return <ScreenContainer>
     <ProposalHeading title="Tạo phiên đề xuất" description="Thông tin phiên, câu hỏi và đáp án của bạn." />
     <AppCard style={{ padding: 18, gap: 12 }}>
@@ -74,6 +75,9 @@ export default function ProposalScreen() {
     <ProposalEditor draft={draft} subjectId={item.subject_id} disabled={mutation.isPending} errors={errors} edit={edit} onMediaBusyChange={value => { setMediaBusy(value); setReview(false); }} />
     <AppCard style={{ padding: 18, gap: 14 }}>
     <ProposalSection title="Kiểm tra & gửi" detail={`${draft.questions.length} câu hỏi trong bản nháp`} icon="send" />
+    <Feedback tone={questionsReady >= 3 && questionsReady === draft.questions.length ? "success" : questionsReady >= 2 ? "warning" : "info"}
+      message={questionsReady < 3 ? `${questionsReady}/3 câu hợp lệ · Còn thiếu ${3 - questionsReady} câu` :
+        questionsReady < draft.questions.length ? `${draft.questions.length - questionsReady} câu còn thiếu nội dung hoặc đáp án` : "Đã đủ số câu hợp lệ."} />
     <AppButton icon="check" title="Kiểm tra bản nháp" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />
     {Object.keys(errors).length > 0 && <Feedback tone="error" message="Có mục chưa hợp lệ. Mở các thẻ được đánh dấu để kiểm tra." />}
     {review && <Feedback tone="info" message="Bản nháp hợp lệ. Đọc lại câu hỏi và đáp án trước khi gửi." />}

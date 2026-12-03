@@ -10,15 +10,14 @@ export type ReactionType = z.infer<typeof reactionType>;
 export const reactionCounts = z.record(z.number().int().nonnegative()).nullish();
 export const reactionFields = { my_reaction: reactionType.nullish(), reaction_counts: reactionCounts, react_count: num };
 export const visibility = z.enum(["PUBLIC", "ONLY_ME", "FRIENDS"]);
-export const authorSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str,
-  role: z.enum(["STUDENT", "LECTURER", "ADMIN", "SYSTEM"]).nullish() });
+export const authorSchema = z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str, role: str });
 export const mediaSchema = z.object({ key: str, url: str, type: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]).nullish(), width: num, height: num, size: num, duration: num, name: str, thumbnail_url: str });
 export const postSchema = z.object({ post_id: num, content: str, post_type: z.enum(["LEARNING_VIDEO", "SOCIAL_POST", "QUESTION_APPROVED_NOTIFICATION", "LEADERBOARD_HONOR"]).nullish(),
   media_urls: z.array(mediaSchema).nullish(), visibility: visibility.nullish(), author: authorSchema.nullish(), ...reactionFields, comment_count: num,
   reacted_by_me: z.boolean().nullish(), created_at: str, updated_at: str, lecturer_note: str, lecturer_note_added_at: str,
   can_edit_lecturer_note: z.boolean().nullish(), noted_lecturer: authorSchema.nullish(), subject_id: num, subject_name: str, subject_code: str, session_id: num });
 export const feedItemSchema = z.object({ feed_id: num, target_id: num, target_type: z.enum(["POST", "QUESTION", "SESSION", "BADGE", "COSMETIC", "USER", "SUBJECT"]).nullish(),
-  action_type: z.enum(["CREATED_POST", "PUBLISHED_LECTURE_VIDEO", "SESSION_RESOLVED_APPROVED", "EARNED_BADGE", "REACHED_MILESTONE"]).nullish(), actor: authorSchema.nullish(), content: z.record(z.unknown()).nullish(), created_at: str, weight: num });
+  action_type: str, actor: authorSchema.nullish(), content: z.record(z.unknown()).nullish(), created_at: str, weight: num });
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const feedPageSchema = z.object({ items: z.array(feedItemSchema).nullish(), pagination });
 export const postPageSchema = z.object({ items: z.array(postSchema).nullish(), pagination });

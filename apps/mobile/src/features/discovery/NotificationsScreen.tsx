@@ -34,39 +34,38 @@ export default function NotificationsScreen() {
   const owner = useDiscoveryOwner(); return owner ? <NotificationList key={owner} owner={owner} /> : <LoadingState />;
 }
 function NotificationList({ owner }: { owner: string }) {
-  const query = useNotifications(); const mutation = useReadNotifications(); const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online);
+  const query = useNotifications(); const mutation = useReadNotifications(owner); const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online);
+  const offline = online === false;
   const items = canDisplayCachedRead(query.error) ? uniqueNotifications(query.data?.pages ?? []) : [];
   const open = (item: Notification) => {
-    const navigate = () => {
-      if (questionBankScope() !== owner) return;
-      const destination = notificationDestination(item);
-      if (destination) router.push(destination);
-      else if (item.notification_id != null) router.push({ pathname: "/notifications/detail", params: { notificationId: String(item.notification_id) } });
-    };
-    if (!item.read_at && item.notification_id != null) {
-      if (!mutation.isPending) mutation.mutate({ owner, notificationId: item.notification_id }, { onSuccess: navigate });
-    } else navigate();
+    if (questionBankScope() !== owner) return;
+    const notificationId = item.notification_id;
+    const destination = offline ? null : notificationDestination(item);
+    if (destination) router.push(destination);
+    else if (notificationId != null) router.push({ pathname: "/notifications/detail", params: { notificationId: String(notificationId) } });
+    const alreadyMarking = mutation.isPending && mutation.variables?.notificationId === notificationId;
+    if (notificationId != null && !item.read_at && !alreadyMarking) mutation.mutate({ notificationId });
   };
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList data={items} contentContainerStyle={{ padding: 20, gap: 14, flexGrow: 1 }}
     keyExtractor={(item, i) => `${item.notification_id ?? "missing"}:${i}`}
-    refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (!query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
-    onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
+    refreshControl={<RefreshControl enabled={!offline} refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (!offline && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
+    onEndReached={() => { if (!offline && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 12 }}>
-      {online !== true && <Feedback tone="info" message="Đang chờ kết nối mạng. Thông báo không tự cập nhật khi offline." />}
+      {offline && <Feedback tone="info" message="Bạn vẫn có thể mở thông báo đã tải. App sẽ đồng bộ trạng thái đã đọc khi có mạng." />}
       <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>{canDisplayCachedRead(query.error) && query.data?.pages[0]?.unread_count != null ? `${query.data.pages[0].unread_count} thông báo chưa đọc` : "Số chưa đọc: chưa xác định"}</Text>
-      <AppButton icon="check" title="Đánh dấu tất cả đã đọc" variant="secondary" disabled={mutation.isPending || !items.length} loading={mutation.isPending && mutation.variables?.notificationId == null} onPress={() => mutation.mutate({ owner })} />
+      <AppButton icon="check" title="Đánh dấu tất cả đã đọc" variant="secondary" disabled={offline || mutation.isPending || !items.length} loading={mutation.isPending && !mutation.isPaused && mutation.variables?.notificationId == null} onPress={() => mutation.mutate({})} />
       {mutation.error && <Feedback message={discoveryError(mutation.error)} tone="error" />}
-      {query.error && <ErrorState message={discoveryError(query.error)} onRetry={() => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
+      {query.error && <ErrorState message={discoveryError(query.error)} onRetry={offline ? undefined : () => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
     </View>}
     renderItem={({ item }) => <AppCard><NotificationContent item={item} />
-      <AppButton icon="bell" title="Mở thông báo" variant="secondary" onPress={() => open(item)} disabled={mutation.isPending} />
-      {!item.read_at && <AppButton icon="check" title="Đánh dấu đã đọc" variant="ghost" loading={mutation.isPending && mutation.variables?.notificationId === item.notification_id} disabled={mutation.isPending || item.notification_id == null} onPress={() => mutation.mutate({ owner, notificationId: item.notification_id! })} />}
-      {item.notification_id == null && <Feedback tone="info" message="Thông báo thiếu ID; chỉ có thể xem nội dung tại đây." />}
+      {(item.notification_id != null || (!offline && notificationDestination(item))) &&
+        <AppButton icon="bell" title="Mở thông báo" variant="secondary" onPress={() => open(item)} />}
+      {!item.read_at && item.notification_id != null && <AppButton icon="check" title="Đánh dấu đã đọc" variant="ghost" loading={mutation.isPending && !mutation.isPaused && mutation.variables?.notificationId === item.notification_id} disabled={offline || mutation.isPending} onPress={() => mutation.mutate({ notificationId: item.notification_id! })} />}
     </AppCard>}
     ListEmptyComponent={online !== true && !query.data ? <EmptyState title="Cần kết nối mạng để tải thông báo" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có thông báo" />}
-    ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm thông báo" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
+    ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm thông báo" loading={query.isFetchingNextPage} disabled={offline || query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
   </SafeAreaView>;
 }
 export function NotificationDetailScreen() {
@@ -75,15 +74,18 @@ export function NotificationDetailScreen() {
 }
 function NotificationDetail({ owner }: { owner: string }) {
   const params = useLocalSearchParams<{ notificationId?: string | string[] }>(); const id = routeId(params.notificationId);
-  const query = useNotifications(); const mutation = useReadNotifications(); const { colors: c } = useAppTheme();
+  const query = useNotifications(); const mutation = useReadNotifications(owner); const { colors: c } = useAppTheme();
+  const offline = useNetworkStore(s => s.online) === false;
   const item = canDisplayCachedRead(query.error) ? uniqueNotifications(query.data?.pages ?? []).find(n => n.notification_id === id) : undefined;
   const destination = item ? notificationDestination(item) : null;
   return <ScreenContainer>{item ? <AppCard><NotificationContent item={item} />
     {item.metadata?.confirmed_questions?.map((q, i) => <Text key={`${q.question_id}:${i}`} style={{ color: c.textPrimary }}>{q.subject_name}{q.question_snippet ? ` · ${q.question_snippet}` : ""}{q.points != null ? ` · ${q.points} điểm` : ""}</Text>)}
-    {destination ? <AppButton title="Mở tài nguyên liên quan" onPress={() => router.push(destination)} /> : <Feedback tone="info" message="Thông báo chưa có đích điều hướng phù hợp. Nội dung đầy đủ được hiển thị tại đây." />}
-    {!item.read_at && <AppButton icon="check" title="Đánh dấu đã đọc" disabled={mutation.isPending || id == null} loading={mutation.isPending} onPress={() => mutation.mutate({ owner, notificationId: id! })} />}
+    {offline && <Feedback tone="info" message="Bạn đang xem thông báo đã tải." />}
+    {destination && <AppButton title="Mở tài nguyên liên quan" onPress={() => router.push(destination)} />}
+    {!item.read_at && id != null && <AppButton icon="check" title="Đánh dấu đã đọc" disabled={offline || mutation.isPending} loading={mutation.isPending && !mutation.isPaused} onPress={() => mutation.mutate({ notificationId: id })} />}
     <Feedback message={mutation.error ? discoveryError(mutation.error) : null} tone="error" />
-  </AppCard> : query.isPending ? <LoadingState /> : query.error ? <ErrorState message={discoveryError(query.error)} onRetry={() => void query.refetch()} /> : <EmptyState title="Thông báo chưa có trong danh sách đã tải" description="Mở danh sách và tải thêm để tìm thông báo. Backend chưa có API lấy riêng một thông báo." />}
+  </AppCard> : offline ? <EmptyState title="Thông báo chưa được tải" description="Kết nối mạng để tải thông báo." />
+    : query.isPending ? <LoadingState /> : query.error ? <ErrorState message={discoveryError(query.error)} onRetry={() => void query.refetch()} /> : <EmptyState title="Thông báo chưa có trong danh sách đã tải" description="Mở danh sách và tải thêm để tìm thông báo. Backend chưa có API lấy riêng một thông báo." />}
     <AppButton icon="bell" title="Danh sách thông báo" variant="ghost" onPress={() => router.replace("/notifications")} />
   </ScreenContainer>;
 }

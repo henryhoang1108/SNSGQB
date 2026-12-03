@@ -56,6 +56,7 @@ export default function PushPreferences({ owner }: { owner: string }) {
         error={draft.quiet_hours?.[field] !== undefined && !quietTime.safeParse(hours[field]).success ? "Nhập giờ theo định dạng HH:mm." : undefined}
         onChangeText={value => setDraft(previous => ({ ...previous, quiet_hours: { ...previous.quiet_hours, [field]: value } }))} />)}
     <AppButton title="Lưu cài đặt" loading={save.isPending} disabled={disabled || !Object.keys(draft).length || !validTimes} onPress={() => save.mutate(draft)} />
+    {save.isSuccess && !Object.keys(draft).length && <Feedback message="Đã lưu cài đặt thông báo." />}
     {save.error && <Feedback tone="error" message={errorMessage(save.error)} />}
   </AppCard>;
 }

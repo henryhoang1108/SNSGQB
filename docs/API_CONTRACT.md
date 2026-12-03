@@ -114,7 +114,7 @@ Giảng viên và quản trị viên dùng tài khoản đã xác thực để t
 | GET | `/lecturer/course-classes/{courseClassId}/students` | Danh sách ghi danh, thông tin sinh viên và thời điểm vào lớp |
 | POST | `/lecturer/course-classes/{courseClassId}/students` | Giảng viên phụ trách hoặc quản trị viên ghi danh theo `student_codes`, `student_user_ids` hoặc cả hai |
 
-Trên backend local, mã lớp là duy nhất trong từng học kỳ. Ghi danh đếm mỗi sinh viên một lần kể cả khi gửi cả MSSV và ID của cùng tài khoản. Kết quả trả `total_enrolled` (mới thêm), `already_enrolled_count` (đã có), `not_found_count` (tổng số định danh chưa khớp) và `not_found_codes` (các MSSV chưa khớp). ID tài khoản cần thuộc một sinh viên. MSSV có số 0 ở đầu được giữ nguyên.
+Trên backend local, mã lớp là duy nhất trong từng học kỳ. Ghi danh đếm mỗi sinh viên một lần kể cả khi gửi cả MSSV và ID của cùng tài khoản. Kết quả trả `total_enrolled` (mới thêm), `already_enrolled_count` (đã có), `not_found_count` (tổng số định danh chưa khớp), `not_found_codes` (các MSSV chưa khớp) và `not_found_user_ids` (các ID tài khoản chưa khớp). Backend cũ có thể thiếu `not_found_user_ids`. ID tài khoản cần thuộc một sinh viên. MSSV có số 0 ở đầu được giữ nguyên.
 
 Flyway V5 tạo `semesters`, `active_semester`, `course_classes` và `course_class_students`. Để dùng học kỳ mặc định trên DB local, tạo học kỳ trong `semesters` và đặt ID vào dòng duy nhất của `active_semester(semester_id)`. Khi bảng này rỗng, danh sách kỳ hiện tại rỗng và tạo lớp cần `semester_id` cụ thể. Giảng viên phụ trách lớp của kỳ đang mở cũng có quyền quản lý chủ đề của môn ở module 15c.
 

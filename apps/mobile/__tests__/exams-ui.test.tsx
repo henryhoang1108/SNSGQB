@@ -1,7 +1,7 @@
 import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, usePreventRemove } from "expo-router";
 import { api, ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
@@ -19,7 +19,7 @@ jest.mock("react-native", () => {
         React.createElement(React.Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index }))) : ListEmptyComponent, ListFooterComponent) };
 });
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ examId: "8501" }) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ examId: "8501" }), usePreventRemove: jest.fn() }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState",
   ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
@@ -150,8 +150,10 @@ test("generation uses current classes, bank topic IDs and untagged, validates we
   jest.mocked(api.post).mockResolvedValue(demoExam());
   await render(<GenerateExamScreen />);
   await until(() => expect(button("DB Dữ liệu")).toBeDefined());
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
   expect(button("OS Hệ điều hành")).toBeUndefined();
   await press("DB Dữ liệu");
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(true);
   await press("DEMO-L01");
   await until(() => expect(button("SQL · 3 câu")).toBeDefined());
   await press("SQL · 3 câu");
@@ -165,6 +167,7 @@ test("generation uses current classes, bank topic IDs and untagged, validates we
   await act(async () => toggle("Đảo phương án trả lời").props.onValueChange(true));
   await press("Tạo đề thi");
   await until(() => expect(router.replace).toHaveBeenCalledWith({ pathname: "/question/exam-detail", params: { examId: "8501" } }));
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
   expect(api.post).toHaveBeenCalledWith(base + "/generate", { subject_id: 101, class_ids: [9501], question_count: 2,
     topic_weights: { "12": 0.5, untagged: 0.5 }, shuffle_options: true, include_answer_key: false }, { skipRefresh: true });
 });

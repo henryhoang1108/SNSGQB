@@ -45,7 +45,12 @@ export async function invalidateNotifications(owner: string) {
   if (owner !== questionBankScope()) return;
   await queryClient.invalidateQueries({ queryKey: discoveryKeys.notifications(owner), exact: true }, { cancelRefetch: false });
 }
-export function useReadNotifications() {
-  return useMutation({ retry: false, mutationFn: (v: { owner: string; notificationId?: number }) => markNotifications(v.owner, v.notificationId),
-    onSuccess: (_data, v) => invalidateNotifications(v.owner), onError: (_error, v) => invalidateNotifications(v.owner) });
+export function useReadNotifications(owner: string) {
+  return useMutation({
+    scope: { id: `notification-read:${owner}` },
+    networkMode: "online",
+    retry: false,
+    mutationFn: ({ notificationId }: { notificationId?: number }) => markNotifications(owner, notificationId),
+    onSettled: () => invalidateNotifications(owner),
+  });
 }

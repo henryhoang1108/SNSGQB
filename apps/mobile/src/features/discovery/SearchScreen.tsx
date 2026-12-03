@@ -38,7 +38,7 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
     ListHeaderComponent={<View style={{ gap: 12 }}><SearchFilter input={input} onInputChange={setInput} value={type} onChange={setType} />
       <AppButton icon="people" title="Bạn bè và các mối quan hệ" variant="ghost" onPress={() => router.push("/social/relationships")} />
       {online === false && <Feedback tone="info" message="Không có mạng. Kết quả đã tải có thể đã cũ; tìm kiếm sẽ tiếp tục khi có mạng." />}
-      {!waiting && query.data?.pages[0]?.total_hits != null && <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>{query.data.pages[0].total_hits} kết quả theo backend</Text>}
+      {!waiting && query.data?.pages[0]?.total_hits != null && <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted }}>{query.data.pages[0].total_hits} kết quả</Text>}
       {!waiting && query.error && <ErrorState message={discoveryError(query.error)} onRetry={() => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={!input.trim() ? <EmptyState title="Nhập từ khóa tìm kiếm" /> : online === false ? <EmptyState title="Cần kết nối mạng để tìm kiếm" /> : waiting || query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Không có kết quả phù hợp" />}
     renderItem={({ item }) => <SearchResultCard item={item} />}

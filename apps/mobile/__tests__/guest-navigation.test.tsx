@@ -7,6 +7,7 @@ jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) })
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn((mockSelector?: any) => mockSelector ? mockSelector(mockState) : mockState) }));
 jest.mock("@/features/social/FeedScreen", () => ({ __esModule: true, default: "FeedScreen" }));
 jest.mock("@/features/chat/ConversationsScreen", () => ({ __esModule: true, default: "ConversationsScreen" }));
+jest.mock("@/features/chat/queries", () => ({ useUnreadTabBadge: jest.fn() }));
 import { createElement } from "react";
 import IndexScreen from "../app/index";
 import AuthLayout from "../app/(auth)/_layout";
@@ -15,11 +16,22 @@ import HomeTab from "../app/(tabs)/index";
 import MessagesTab from "../app/(tabs)/messages";
 import { ProtectedLayout, LecturerOnly } from "@/components/Access";
 import { useReducedMotionPreference } from "@/components/design";
+import { useUnreadTabBadge } from "@/features/chat/queries";
 let mockState: any;
 const expired = `fixture.${btoa(JSON.stringify({ exp: 1 }))}.fixture`;
 function active() { mockState.user = { userId: 7, role: "STUDENT" }; mockState.accessToken = "backend-test-fixture"; }
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
 beforeEach(() => { mockState = { hydrated: true, user: null, accessToken: null }; jest.mocked(useReducedMotionPreference).mockReturnValue(false); });
+test("the messages tab reflects the unread badge and exposes it to screen readers", () => {
+  active();
+  for (const badge of [undefined, "3", "99+"]) {
+    jest.mocked(useUnreadTabBadge).mockReturnValueOnce(badge);
+    const tab = elements(TabsLayout()).find(node => node.props?.name === "messages");
+    expect(tab.props.options.tabBarBadge).toBe(badge);
+    expect(tab.props.options.tabBarAccessibilityLabel).toBe(badge === "99+" ? "Tin nhắn, hơn 99 tin chưa đọc" : badge ? "Tin nhắn, 3 tin chưa đọc" : "Tin nhắn");
+  }
+  expect(useUnreadTabBadge).toHaveBeenLastCalledWith(true);
+});
 test("cold start waits for stored-session hydration before choosing Login", () => {
   mockState.hydrated = false; expect(IndexScreen().type).toBe("LoadingState");
   mockState.hydrated = true; expect(IndexScreen().props.href).toBe("/(auth)/login");

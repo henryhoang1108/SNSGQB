@@ -6,11 +6,13 @@ import { applyProfile, getAuthSessionVersion, invalidateSession, useAuthStore } 
 import type { Profile, ProfileUpdate } from "./model";
 import { getMyProfile, updateMyProfile } from "./service";
 
+export const profileKey = (version: number, userId: number | undefined) => ["profile", version, userId] as const;
+
 export function useMyProfile() {
   const userId = useAuthStore(s => s.user?.userId);
   const version = getAuthSessionVersion();
   const query = useQuery({
-    queryKey: ["profile", version, userId], enabled: !!userId,
+    queryKey: profileKey(version, userId), enabled: !!userId,
     queryFn: async ({ signal }) => {
       const profile = await getMyProfile(signal);
       if (profile.user_id !== userId) throw new Error("Hồ sơ trả về không khớp tài khoản đang đăng nhập.");
@@ -29,7 +31,7 @@ export function acceptProfile(profile: Profile, version: number) {
   if (version !== getAuthSessionVersion()) throw new Error("Phiên đăng nhập đã thay đổi. Vui lòng mở lại hồ sơ.");
   if (useAuthStore.getState().user?.userId !== profile.user_id) throw new Error("Hồ sơ trả về không khớp tài khoản đang đăng nhập.");
   applyProfile(profile);
-  queryClient.setQueryData(["profile", version, profile.user_id], profile);
+  queryClient.setQueryData(profileKey(version, profile.user_id), profile);
 }
 export function useUpdateMyProfile() {
   const version = getAuthSessionVersion();

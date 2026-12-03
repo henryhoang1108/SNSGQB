@@ -17,7 +17,8 @@ export const classLecturerSchema = z.object({
   id: positiveId.nullish(), full_name: text, email: text, student_lecturer_code: text, school_faculty: text,
 });
 export const enrollmentResultSchema = z.object({
-  total_enrolled: num, already_enrolled_count: num, not_found_count: num, not_found_codes: z.array(z.string()).nullish(),
+  total_enrolled: num, already_enrolled_count: num, not_found_count: num,
+  not_found_codes: z.array(z.string()).nullish(), not_found_user_ids: z.array(positiveId).nullish(),
 });
 export const createClassSchema = z.object({
   class_code: z.string().trim().min(1, "Nhập mã lớp học phần.").max(50, "Mã lớp tối đa 50 ký tự."),

@@ -13,6 +13,13 @@ import { socialError } from "./service";
 import { AuthorLine } from "./components";
 import { PostCard } from "./PostCard";
 import type { FeedItem } from "./model";
+const actionLabels = new Map([
+  ["CREATED_POST", "Đã đăng bài viết"],
+  ["PUBLISHED_LECTURE_VIDEO", "Đã đăng video bài giảng"],
+  ["SESSION_RESOLVED_APPROVED", "Phiên câu hỏi đã được duyệt"],
+  ["EARNED_BADGE", "Đã nhận huy hiệu"],
+  ["REACHED_MILESTONE", "Đã đạt cột mốc"],
+]);
 function NewActivityButton({ since, busy, refresh }: { since: number; busy: boolean; refresh: () => void }) {
   const query = useNewFeedCount(since);
   const count = query.data?.new_count;
@@ -31,8 +38,8 @@ function FeedPost({ id, active }: { id: number; active: boolean }) {
 function Activity({ item, active }: { item: FeedItem; active: boolean }) {
   const { colors: c } = useAppTheme();
   if (item.target_type === "POST" && item.target_id != null && item.target_id > 0) return <FeedPost id={item.target_id} active={active} />;
-  return <AppCard><AuthorLine author={item.actor} date={item.created_at} /><Text style={{ color: c.textMuted }}>Hoạt động: {item.action_type ?? "Chưa xác định"}</Text>
-    {item.target_type === "SESSION" && item.target_id != null && <AppButton title="Mở câu hỏi của phiên (server kiểm tra quyền)" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(item.target_id) } })} />}
+  return <AppCard><AuthorLine author={item.actor} date={item.created_at} /><Text style={{ color: c.textMuted }}>{actionLabels.get(item.action_type ?? "") ?? "Hoạt động mới"}</Text>
+    {item.target_type === "SESSION" && item.target_id != null && <AppButton title="Mở câu hỏi của phiên" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(item.target_id) } })} />}
   </AppCard>;
 }
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
@@ -58,7 +65,9 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
       {!query.error && query.data?.pages[0]?.checkedAt != null && <NewActivityButton since={query.data.pages[0].checkedAt}
         busy={query.isFetching} refresh={() => void query.refetch()} />}
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
-    ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={filter === "ALL" ? "Chưa có bài viết" : "Không có kết quả trong các bài đã tải"} />}
+    ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState
+      title={filter === "ALL" ? "Chưa có hoạt động" : "Chưa thấy kết quả phù hợp"}
+      description={filter !== "ALL" && query.hasNextPage ? "Bộ lọc áp dụng cho các mục đã tải. Tải thêm để xem các mục cũ hơn." : undefined} />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}
     renderItem={({ item }) => <MotionView trigger={filter}><Activity item={item} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>} />
     <Pressable accessibilityRole="button" accessibilityLabel="Tạo bài viết" onPress={() => router.push("/social/compose")} style={({ pressed }) => ({ ...softSurface(c, isDark), position: "absolute", right: 20, bottom: 18, width: 52, height: 52, borderRadius: 18, backgroundColor: c.hero, alignItems: "center", justifyContent: "center", shadowOpacity: 0.16, elevation: 5, opacity: pressed ? 0.8 : 1 })}><Icon name="plus" color={c.onHero} size={26} /></Pressable>

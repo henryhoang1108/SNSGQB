@@ -27,7 +27,8 @@ public class CourseClassService {
     public record Student(long userId, String studentCode, String fullName, String email, String className,
                           String schoolFaculty, String major, LocalDate dateOfBirth, OffsetDateTime enrolledAt) {}
     public record Lecturer(long id, String fullName, String email, String studentLecturerCode, String schoolFaculty) {}
-    public record EnrollmentResult(int totalEnrolled, int alreadyEnrolledCount, int notFoundCount, List<String> notFoundCodes) {}
+    public record EnrollmentResult(int totalEnrolled, int alreadyEnrolledCount, int notFoundCount,
+                                   List<String> notFoundCodes, List<Long> notFoundUserIds) {}
     public record EnrolledClass(long courseClassId, String classCode, long subjectId, String subjectCode, String subjectName,
                                 long semesterId, String semesterName, boolean activeSemester, boolean canPropose) {}
 
@@ -140,11 +141,11 @@ public class CourseClassService {
         }
 
         Set<Long> students = new LinkedHashSet<>();
-        int missingIds = 0;
+        var missingIds = new LinkedHashSet<>(requestedIds);
         if (!requestedIds.isEmpty()) {
             students.addAll(db.sql("SELECT id FROM users WHERE role = 'STUDENT' AND id IN (:ids)")
                     .param("ids", requestedIds).query(Long.class).list());
-            missingIds = requestedIds.size() - students.size();
+            missingIds.removeAll(students);
         }
         if (!missingCodes.isEmpty()) {
             // A legacy code shared by several accounts cannot identify a single student.
@@ -160,7 +161,8 @@ public class CourseClassService {
                 SELECT :classId, u.id FROM users u WHERE u.id IN (:students)
                   AND NOT EXISTS (SELECT 1 FROM course_class_students e WHERE e.course_class_id = :classId AND e.student_id = u.id)
                 """).param("classId", classId).param("students", students).update();
-        return new EnrollmentResult(added, students.size() - added, missingIds + missingCodes.size(), List.copyOf(missingCodes));
+        return new EnrollmentResult(added, students.size() - added, missingIds.size() + missingCodes.size(),
+                List.copyOf(missingCodes), List.copyOf(missingIds));
     }
 
     public List<EnrolledClass> enrolledClasses(long viewer) {

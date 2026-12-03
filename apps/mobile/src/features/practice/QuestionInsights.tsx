@@ -2,6 +2,7 @@ import { canDisplayCachedRead } from "@/api/cache-access";
 import { Text } from "react-native";
 import { AppButton, AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { formatDateTime } from "@/utils/date-time";
 import { Metrics } from "./components";
 import { useQuestionRatings, useQuestionStatistics } from "./queries";
 import { practiceError } from "./service";
@@ -41,7 +42,7 @@ export default function QuestionInsights({ questionId }: { questionId: number | 
       <Text style={{ color: c.textPrimary }}>{row.reviewer_name ?? "Người học"}</Text>
       {row.rating != null && <Text style={{ color: c.primaryDark }}>{row.rating + 1}/5 sao</Text>}
       {row.comment != null && <Text style={{ color: c.textPrimary, lineHeight: 24 }}>{row.comment}</Text>}
-      {row.created_at != null && <Text style={{ color: c.textMuted }}>{row.created_at}</Text>}
+      {formatDateTime(row.created_at) && <Text style={{ color: c.textMuted }}>{formatDateTime(row.created_at)}</Text>}
     </AppCard>)}
     {!ratings.isPending && !ratings.error && !entries.length && <EmptyState title="Chưa có dữ liệu đánh giá" />}
     {ratingsVisible && ratings.hasNextPage && <AppButton title="Tải thêm đánh giá" variant="secondary" loading={ratings.isFetchingNextPage} disabled={ratings.isFetching} onPress={() => void ratings.fetchNextPage()} />}

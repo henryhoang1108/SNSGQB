@@ -132,6 +132,7 @@ class CourseClassApiTests {
         assertEquals(0, result.required("already_enrolled_count").intValue());
         assertEquals(3, result.required("not_found_count").intValue());
         assertEquals(List.of("missing"), json.convertValue(result.required("not_found_codes"), List.class));
+        assertEquals(List.of(999, 2), json.convertValue(result.required("not_found_user_ids"), List.class));
         var before = ok(1, get(roster));
         assertEquals(2, before.size());
         assertEquals("001", before.get(0).required("student_code").textValue());

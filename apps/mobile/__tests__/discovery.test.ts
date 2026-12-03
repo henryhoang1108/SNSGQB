@@ -10,7 +10,9 @@ jest.mock("@/store/network.store", () => {
   const { create } = jest.requireActual<typeof import("zustand")>("zustand");
   return { OfflineError: class OfflineError extends Error {}, useNetworkStore: create(() => ({ online: true })) };
 });
-import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { act, createElement } from "react";
+import { createRoot } from "test-renderer";
+import { InfiniteQueryObserver, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, request, ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
@@ -19,7 +21,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { nextCursor } from "@/features/social/model";
 import { searchPageSchema, searchDestination, searchSummary, notificationSchema, notificationPageSchema, notificationDestination, uniqueNotifications, notificationType } from "../src/features/discovery/model";
 import { getNotifications, markNotifications, searchSystem, discoveryError } from "../src/features/discovery/service";
-import { discoveryKeys, invalidateNotifications, notificationPolling, scheduleSearch } from "../src/features/discovery/queries";
+import { discoveryKeys, invalidateNotifications, notificationPolling, scheduleSearch, useReadNotifications } from "../src/features/discovery/queries";
 import { getPushSettings, updatePushSettings } from "../src/features/push/settings";
 const viewer = { userId: 1, fullName: "Viewer", username: "viewer", role: "STUDENT" as const };
 const page = { items: [{ notification_id: 8, type: "NEW_COMMENT", title: "Comment", read_at: null, target: { type: "POST", target_id: 9 } }], unread_count: 3, pagination: { has_next: true, after: 8 } };
@@ -76,6 +78,39 @@ test("duplicate mark-read is locked and errors are not automatically retried", a
   let finish!: (v: unknown) => void; jest.mocked(request).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const owner = questionBankScope()!; const first = markNotifications(owner, 8); await expect(markNotifications(owner)).rejects.toThrow("Đang cập nhật");
   finish({ notification_id: 8, read: true }); await first; expect(request).toHaveBeenCalledTimes(1);
+});
+test("read receipts queued offline sync after reconnect, even after leaving the list", async () => {
+  const owner = questionBankScope()!;
+  jest.mocked(request).mockResolvedValue({ read: true });
+  const root = createRoot();
+  const client = new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } });
+  let markRead!: ReturnType<typeof useReadNotifications>["mutateAsync"];
+  function Trigger() {
+    markRead = useReadNotifications(owner).mutateAsync;
+    return null;
+  }
+  const screen = (show: boolean) => createElement(QueryClientProvider, { client }, show ? createElement(Trigger) : null);
+  onlineManager.setOnline(false);
+  useNetworkStore.setState({ online: false });
+  try {
+    await act(async () => root.render(screen(true)));
+    let receipts!: Promise<unknown[]>;
+    await act(async () => {
+      receipts = Promise.all([markRead({ notificationId: 8 }), markRead({ notificationId: 9 })]);
+    });
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => root.render(screen(false)));
+    await act(async () => {
+      useNetworkStore.setState({ online: true });
+      onlineManager.setOnline(true);
+      await receipts;
+    });
+    expect(jest.mocked(request).mock.calls.map(([path]) => path)).toEqual(["/notifications/8/read", "/notifications/9/read"]);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    onlineManager.setOnline(true);
+  }
 });
 test.each([
   ["POST", "/social/post", "postId"], ["USER", "/social/user", "userId"], ["SESSION", "/question/practice-session", "sessionId"], ["CONVERSATION", "/chat/room", "conversationId"],

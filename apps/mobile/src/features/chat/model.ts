@@ -13,6 +13,7 @@ const messageType = z.enum(["TEXT", "IMAGE", "FILE", "VIDEO", "GIF", "SYSTEM"]);
 const lastMessage = z.object({ message_id: num, content: str, message_type: messageType.nullish(), created_at: str });
 export const conversationSchema = z.object({ conversation_id: num, type: conversationType.nullish(), display_name: str, display_avatar_url: str, member_count: num,
   last_message: lastMessage.extend({ revoked: z.boolean().nullish() }).nullish(), unread_count: num, hidden_at: str, updated_at: str, muted: z.boolean().nullish() });
+export type Conversation = z.infer<typeof conversationSchema>;
 const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const groupCandidateSchema = z.object({
   user_id: id, full_name: str, avatar_url: str, friend: z.boolean().nullish(), following: z.boolean().nullish(), follower: z.boolean().nullish(),
@@ -52,6 +53,14 @@ const pin = z.string().regex(/^\d{6}$/, "PIN gồm đúng 6 chữ số");
 export const pinSchema = z.object({ pin, old_pin: pin.optional() });
 export type Message = z.infer<typeof messageSchema>;
 export type Member = z.infer<typeof memberSchema>;
+export function messagesStackTogether(newer?: Message, older?: Message) {
+  if (newer?.sender_id == null || newer.sender_id !== older?.sender_id
+    || newer.message_type === "SYSTEM" || older.message_type === "SYSTEM"
+    || newer.revoked || older.revoked) return false;
+  const elapsed = Date.parse(newer.created_at ?? "") - Date.parse(older.created_at ?? "");
+  return elapsed >= 0 && elapsed <= 5 * 60_000;
+}
+
 export function mergeMessages(pages: z.infer<typeof messagesSchema>[]) {
   const map = new Map<number, Message>();
   for (const page of pages) for (const message of page.messages ?? []) if (message.message_id != null && message.message_id > 0) {

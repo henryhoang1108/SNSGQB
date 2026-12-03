@@ -1,9 +1,9 @@
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
-jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn() }));
+jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn(), useNetworkStore: jest.fn(() => true) }));
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", Pressable: "Pressable", ScrollView: "ScrollView", Alert: { alert: jest.fn() } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ postId: "11" }), useIsFocused: jest.fn(() => true) }));
-jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
+jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionView: "MotionView" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
@@ -21,6 +21,9 @@ import FeedScreen from "../src/features/social/FeedScreen";
 import PostScreen from "../src/features/social/PostScreen";
 import { PostCard } from "../src/features/social/PostCard";
 import { useAuthStore } from "@/store/auth.store";
+import { useNetworkStore } from "@/store/network.store";
+import { ApiError } from "@/api/client";
+import { reportPost } from "../src/features/social/report";
 function elements(node: any): any[] {
   if (node == null || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -47,7 +50,7 @@ test("an empty backend feed displays the empty state and no sample posts", () =>
   jest.mocked(useSocialFeed).mockReturnValue({ data: { pages: [{ items: [] }] } } as any);
   const list = elements(FeedScreen()).find(n => n.type === "FlatList");
   expect(list.props.data).toEqual([]);
-  expect(list.props.ListEmptyComponent.props.title).toBe("Chưa có bài viết");
+  expect(list.props.ListEmptyComponent.props.title).toBe("Chưa có hoạt động");
 });
 test("the new-activity button keeps the first page baseline when older pages load", () => {
   const refetch = jest.fn();
@@ -171,6 +174,7 @@ test("a late delete result does not redirect after the user has left that route"
 
 jest.mock("../src/features/social/CommentsPanel", () => ({ CommentsPanel: "CommentsPanel" }));
 jest.mock("../src/features/social/ReportScreen", () => ({ ReportForm: "ReportForm" }));
+jest.mock("../src/features/social/report", () => ({ reportPost: jest.fn() }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("@/features/discovery/NotificationsScreen", () => ({ NotificationEntry: "NotificationEntry" }));
 jest.mock("../src/features/social/FeedHeader", () => ({ FeedHeader: "FeedHeader" }));
@@ -180,6 +184,29 @@ jest.mock("react", () => {
   return { ...jest.requireActual("react"), useEffect: jest.fn(), begin: () => { cursor = 0; }, resetState: () => { cells.length = 0; cursor = 0; },
     useState: (initial: any) => { const i = cell(initial); return [cells[i], (value: any) => { cells[i] = typeof value === "function" ? value(cells[i]) : value; }]; },
     useRef: (initial: any) => { const i = cell({ current: initial }); return cells[i]; } };
+});
+
+test("report retains the draft offline and permits retry after an unsent report", async () => {
+  const { ReportForm } = jest.requireActual<typeof import("../src/features/social/ReportScreen")>("../src/features/social/ReportScreen");
+  const render = () => { reactState.begin(); return elements(ReportForm({ owner: "scope", postId: 11 })); };
+  const button = (title: string) => render().find(node => node.props?.title === title).props;
+  const field = () => render().find(node => node.type === "AppTextInput").props;
+  jest.mocked(useNetworkStore).mockReturnValue(false);
+  button("Quấy rối").onPress();
+  field().onChangeText("Nội dung báo cáo");
+  expect(button("Gửi báo cáo").disabled).toBe(true);
+  button("Gửi báo cáo").onPress();
+  expect(reportPost).not.toHaveBeenCalled();
+  jest.mocked(useNetworkStore).mockReturnValue(true);
+  jest.mocked(reportPost).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0)).mockResolvedValueOnce({ report_id: 3 });
+  button("Gửi báo cáo").onPress();
+  await Promise.resolve();
+  expect(button("Thử gửi lại").disabled).toBe(false);
+  expect(field().value).toBe("Nội dung báo cáo");
+  button("Thử gửi lại").onPress();
+  await Promise.resolve();
+  expect(reportPost).toHaveBeenLastCalledWith("scope", { target_type: "POST", target_id: 11, violation_type: "HARASSMENT", description: "Nội dung báo cáo" });
+  expect(button("Gửi báo cáo").disabled).toBe(true);
 });
 
 test.each(["SESSION", "QUESTION"] as const)("the shared %s controls tap, choose and display server counts", type => {

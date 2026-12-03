@@ -11,7 +11,7 @@ import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { SocialSheet } from "@/features/social/SocialSheet";
 import { useChatMutation, useChatOwner, useMessages, useVisibleConversation } from "./queries";
-import { mergeMessages, type Message } from "./model";
+import { mergeMessages, messagesStackTogether, type Message } from "./model";
 import { ConnectionStatus, MessageBubble } from "./components";
 import { MessageMenu, messageActions, type MessageAction } from "./MessageMenu";
 import { ComposerBar } from "./ComposerBar";
@@ -21,6 +21,7 @@ import { useRoomComposer } from "./useRoomComposer";
 import { useRoomActivity } from "./useRoomActivity";
 import { useChatConnection } from "./connection.store";
 import { chatRealtimeAdapter } from "./realtime.adapter";
+import { formatDate } from "@/utils/date-time";
 
 import { canUseHiddenRoom, isHiddenVaultOpen, leaveHiddenRoom, returnToHiddenList, useHiddenVault } from "./hidden-vault";
 
@@ -125,8 +126,18 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
         {(mutation.error || hideError) && <Feedback tone="error" message={chatError(mutation.error ?? hideError)} />}
       </View>
       {id == null ? <EmptyState title="ID hội thoại không hợp lệ" /> : <FlatList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, flexGrow: 1, ...(rows.length ? {} : { justifyContent: "center" }) }}
-        keyExtractor={item => String(item.message_id)} renderItem={({ item }) => <MessageBubble message={item} viewerId={viewerId} showSender={type === "GROUP"} privateAccess={privateAccess} mediaActive={active}
-          onMenu={active && !mutation.isPending ? () => { if (item.message_id != null && currentMessage(item.message_id)) setMenuId(item.message_id); } : undefined} />}
+        keyExtractor={item => String(item.message_id)} renderItem={({ item, index }) => {
+          const day = formatDate(item.created_at);
+          // Inverted history is newest first. Put the divider above the oldest loaded message of each day.
+          let olderDay: string | null = null;
+          for (let i = index + 1; day && !olderDay && i < rows.length; i++) olderDay = formatDate(rows[i]?.created_at);
+          const newer = rows[index - 1];
+          return <MessageBubble message={item} viewerId={viewerId} showSender={type === "GROUP"} privateAccess={privateAccess} mediaActive={active}
+            dayLabel={day !== olderDay ? day ?? undefined : undefined}
+            joinedAbove={day === olderDay && messagesStackTogether(item, rows[index + 1])}
+            joinedBelow={messagesStackTogether(newer, item) && day === formatDate(newer?.created_at)}
+            onMenu={active && !mutation.isPending ? () => { if (item.message_id != null && currentMessage(item.message_id)) setMenuId(item.message_id); } : undefined} />;
+        }}
         onScroll={event => { nearBottom.current = event.nativeEvent.contentOffset.y < 80; }} scrollEventThrottle={100}
         onViewableItemsChanged={activity.onViewableItemsChanged} viewabilityConfig={activity.viewabilityConfig}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}

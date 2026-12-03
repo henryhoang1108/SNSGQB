@@ -17,7 +17,7 @@ import { questionBankScope } from "../src/features/questionbank/selection.store"
 import { answerRequestSchema, mapAnswer, practiceQuestionSchema, rateRequestSchema, reportRequestSchema, sessionQuestionsSchema, statisticsSchema, toggleAnswer, visibleResult } from "../src/features/practice/model";
 import { demoPracticeSession } from "./fixtures/practice";
 import { loadPracticeCatalog, loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, practiceError, sendPracticeAction } from "../src/features/practice/service";
-import { invalidatePractice, practiceKeys, recordPracticeError, recordPracticeSuccess, type PracticeMutationInput } from "../src/features/practice/queries";
+import { invalidatePractice, practiceKeys, recordPracticeError, recordPracticeSuccess, submitQuestionErrorReview, type PracticeMutationInput } from "../src/features/practice/queries";
 import { usePracticeState } from "../src/features/practice/practice.store";
 const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
 const question = () => demoPracticeSession().questions![0]!;
@@ -198,6 +198,64 @@ test("invalidation refreshes only current session/question keys", async () => {
   await invalidatePractice(owner, 8401, 84011);
   keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
   expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+});
+
+function errorReview(confirmed = true, notes?: string) {
+  return { owner: questionBankScope()!, sessionId: 8401, questionId: 84011, ratingUserId: 55,
+    decision: { is_comfirmed: confirmed, ...(notes !== undefined ? { notes } : {}) } };
+}
+
+test.each([[true, "Đáp án thiếu dữ kiện."], [false, undefined]] as const)(
+  "Game 5 sends the exact question/user IDs and boolean decision %s, then refreshes only related data",
+  async (confirmed, notes) => {
+    useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+    const input = errorReview(confirmed, notes);
+    const keys = [practiceKeys.session(input.owner, 8401), practiceKeys.statistics(input.owner, 84011), practiceKeys.ratings(input.owner, 84011)];
+    const other = practiceKeys.ratings("other", 84011);
+    [...keys, other].forEach(key => queryClient.setQueryData(key, {}));
+    jest.mocked(request).mockResolvedValueOnce("Đã ghi nhận quyết định.");
+    await expect(submitQuestionErrorReview(input)).resolves.toBe("Đã ghi nhận quyết định.");
+    expect(request).toHaveBeenCalledWith("/questions/84011/ratings/55/review-error", {
+      method: "POST", body: { is_comfirmed: confirmed, ...(notes ? { notes } : {}) }, skipRefresh: true,
+    });
+    keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true));
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  },
+);
+
+test("Game 5 blocks students and stale sessions before issuing a request", async () => {
+  const input = errorReview();
+  await expect(submitQuestionErrorReview(input)).rejects.toMatchObject({ status: 403 });
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  await expect(submitQuestionErrorReview({ ...input, owner: "old-session" })).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+  expect(request).not.toHaveBeenCalled();
+});
+
+test.each([
+  [400, "Đánh giá này không phải là báo lỗi hợp lệ."],
+  [401, "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."],
+  [403, "Bạn không có quyền thẩm định báo lỗi này."],
+  [404, "Không tìm thấy câu hỏi hoặc đánh giá."],
+])("Game 5 HTTP %s stays an error and does not record a successful refresh", async (status, message) => {
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  const input = errorReview();
+  const key = practiceKeys.ratings(input.owner, input.questionId);
+  queryClient.setQueryData(key, {});
+  jest.mocked(request).mockRejectedValueOnce(new ApiError(String(status), "Server error", status));
+  await expect(submitQuestionErrorReview(input)).rejects.toMatchObject({ status, message });
+  expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+test("Game 5 blocks a duplicate decision and rejects a malformed success response", async () => {
+  useAuthStore.setState({ user: { ...user, role: "LECTURER" } });
+  const input = errorReview();
+  let finish!: (value: unknown) => void;
+  jest.mocked(request).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = submitQuestionErrorReview(input);
+  await expect(submitQuestionErrorReview(errorReview(false))).rejects.toThrow("Đang gửi quyết định");
+  expect(request).toHaveBeenCalledTimes(1);
+  finish({ message: "Không khớp kiểu chuỗi" });
+  await expect(pending).rejects.toMatchObject({ code: "UNCERTAIN" });
 });
 test.each([null, { ...user, userId: 2 }])("logout/account switch clears selections/results and rejects old callbacks", async next => {
   const v = input(); usePracticeState.getState().change(v.owner, "8401:84011", "A", question().updated_at);

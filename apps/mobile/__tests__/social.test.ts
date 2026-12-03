@@ -1,7 +1,7 @@
 jest.mock("@/api/client", () => {
   class ApiError extends Error { code: string; status: number;
     constructor(code: string, message: string, status: number) { super(message); this.code = code; this.status = status; } }
-  return { ApiError, api: { get: jest.fn() }, request: jest.fn() };
+  return { ApiError, api: { get: jest.fn(), post: jest.fn() }, request: jest.fn() };
 });
 jest.mock("@/store/auth.store", () => {
   const { create } = jest.requireActual<typeof import("zustand")>("zustand");
@@ -16,6 +16,7 @@ import { useAuthStore, getAuthSessionVersion } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { feedPageSchema, commentSchema, postSchema, postWriteSchema, nextCursor, isMine } from "../src/features/social/model";
 import { getNewFeedCount, getSocialFeed, getPost, getComments, writeSocial, socialError, type SocialAction } from "../src/features/social/service";
+import { reportPost } from "../src/features/social/report";
 import { socialKeys, invalidateSocial, recordSocialSuccess } from "../src/features/social/queries";
 import { pickAndUploadPostImage, pickAndUploadPostImages, validateSocialImage } from "../src/features/social/media";
 import { uploadMediaItems } from "@/api/media";
@@ -39,6 +40,8 @@ test("feed content remains unstructured and no fabricated post fields are mapped
   expect(page.items?.[0]?.content).toEqual({ unknown: "data" }); expect(page.items?.[0]).not.toHaveProperty("post_id");
   expect(feedPageSchema.safeParse({ items: [{ content: "not an object" }] }).success).toBe(false);
   expect(feedPageSchema.parse({ items: [] }).items).toEqual([]);
+  expect(feedPageSchema.parse({ items: [{ action_type: "NEW_SERVER_ACTION" }] }).items?.[0]?.action_type)
+    .toBe("NEW_SERVER_ACTION");
 });
 test("pagination consumes backend after only and stops repeated cursors", () => {
   const page = { pagination: { after: 5, has_next: true } }; expect(nextCursor(page)).toBe(5);
@@ -67,6 +70,28 @@ test("post detail validates ID and preserves optional media metadata", async () 
   jest.mocked(api.get).mockResolvedValue({ ...post(), media_urls: [{ url: "https://example.org/a", type: "IMAGE", key: "k", size: 12 }], my_reaction: null });
   const result = await getPost(questionBankScope()!, 11); expect(result.media_urls?.[0]?.key).toBe("k");
   await expect(getPost(questionBankScope()!, 99)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+test("a report can be retried if loading the post failed before sending", async () => {
+  const owner = questionBankScope()!;
+  const report = { target_type: "POST", target_id: 11, violation_type: "SPAM", description: "Repeated post" } as const;
+  jest.mocked(api.get).mockRejectedValueOnce(new ApiError("NETWORK", "Offline", 0))
+    .mockResolvedValueOnce({ ...post(), author: { user_id: 8 } });
+  jest.mocked(api.post).mockResolvedValueOnce({ report_id: 4, target_id: 11, target_type: "POST" });
+  await expect(reportPost(owner, report)).rejects.toMatchObject({ code: "NETWORK" });
+  expect(api.post).not.toHaveBeenCalled();
+  await expect(reportPost(owner, report)).resolves.toMatchObject({ report_id: 4 });
+  expect(api.post).toHaveBeenCalledWith("/report", report, { skipRefresh: true });
+});
+test.each([
+  new ApiError("TIMEOUT", "Timeout", 0),
+  new ApiError("502", "Bad gateway", 502),
+  new ApiError("INVALID_RESPONSE", "Invalid response", 200),
+])("a report's result is uncertain when the POST has no reliable acknowledgement", async error => {
+  jest.mocked(api.get).mockResolvedValueOnce({ ...post(), author: { user_id: 8 } });
+  jest.mocked(api.post).mockRejectedValueOnce(error);
+  await expect(reportPost(questionBankScope()!, { target_type: "POST", target_id: 11, violation_type: "SPAM" }))
+    .rejects.toMatchObject({ code: "UNCERTAIN" });
+  expect(api.post).toHaveBeenCalledTimes(1);
 });
 test("post validation supports text/images, preserves media and rejects blank/too many images", () => {
   expect(postWriteSchema.safeParse({ ...body(), content: " " }).success).toBe(false);

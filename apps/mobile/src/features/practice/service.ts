@@ -4,6 +4,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { answerResponseSchema, mapAnswer, rateRequestSchema, rateResponseSchema, ratingsSchema, reportRequestSchema, sessionQuestionsSchema, statisticsSchema, type PracticeQuestion } from "./model";
 import { practiceCatalogFilters, practiceCatalogPage, type PracticeCatalogFilters } from "./model";
 import { usePracticeState } from "./practice.store";
+import { useAuthStore } from "@/store/auth.store";
 
 export function assertPracticeOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
@@ -55,6 +56,47 @@ export async function loadQuestionRatings(owner: string, id: number, after?: num
 }
 export type PracticeAction = { kind: "answer"; question: PracticeQuestion; selected: string[] } | { kind: "rate"; rating: number; comment?: string } | { kind: "report"; description: string };
 const inFlight = new Set<string>();
+
+const errorReviewRequest = z.object({ is_comfirmed: z.boolean(), notes: z.string().trim().optional() }).strict();
+export type ErrorReviewDecision = z.input<typeof errorReviewRequest>;
+const errorReviewMessages: Readonly<Record<number, string>> = {
+  400: "Đánh giá này không phải là báo lỗi hợp lệ.",
+  401: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  403: "Bạn không có quyền thẩm định báo lỗi này.",
+  404: "Không tìm thấy câu hỏi hoặc đánh giá.",
+};
+
+export async function reviewQuestionError(owner: string, questionId: number, ratingUserId: number, decision: ErrorReviewDecision) {
+  assertPracticeOwner(owner);
+  if (useAuthStore.getState().user?.role !== "LECTURER") {
+    throw new ApiError("FORBIDDEN", errorReviewMessages[403]!, 403);
+  }
+  idPath(questionId);
+  idPath(ratingUserId);
+  const { is_comfirmed, notes } = errorReviewRequest.parse(decision);
+  const key = `review-error:${owner}:${questionId}:${ratingUserId}`;
+  if (inFlight.has(key)) throw new Error("Đang gửi quyết định thẩm định. Vui lòng chờ.");
+  inFlight.add(key);
+  try {
+    const raw = await request<unknown>(`/questions/${questionId}/ratings/${ratingUserId}/review-error`, {
+      method: "POST", body: { is_comfirmed, ...(notes ? { notes } : {}) }, skipRefresh: true,
+    });
+    assertPracticeOwner(owner);
+    const response = z.string().safeParse(raw);
+    if (!response.success) {
+      throw new ApiError("UNCERTAIN", "Chưa xác nhận được quyết định. Hãy tải lại dữ liệu trước khi gửi lại.", 200);
+    }
+    return response.data;
+  } catch (error) {
+    if (error instanceof ApiError && errorReviewMessages[error.status]) {
+      throw new ApiError(error.code, errorReviewMessages[error.status]!, error.status);
+    }
+    throw error;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
 export async function sendPracticeAction(owner: string, questionId: number, action: PracticeAction) {
   assertPracticeOwner(owner); idPath(questionId);
   const lock = `${owner}:${questionId}:${action.kind}`;

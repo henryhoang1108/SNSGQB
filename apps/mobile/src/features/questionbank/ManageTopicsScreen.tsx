@@ -4,6 +4,8 @@ import { useLocalSearchParams } from "expo-router";
 import { ApiError } from "@/api/client";
 import { LecturerOnly } from "@/components/Access";
 import { AppButton, AppCard, AppTextInput, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { confirmDiscardChanges, useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { canDisplayCachedRead } from "@/api/cache-access";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { routeId } from "./model";
 import { useCatalogScope } from "./queries";
@@ -30,6 +32,8 @@ function TopicManager({ subjectId }: { subjectId: number }) {
   const [fieldError, setFieldError] = useState<string>();
   const topics = catalog.data ?? [];
   const original = draft?.original;
+  const dirty = !!draft && (draft.name !== (original?.name ?? "") || draft.active !== (original?.active ?? true));
+  useUnsavedChanges(dirty, mutation.isPending);
   const current = original && topics.find(item => item.id === original.id);
   const stale = !!original && (current?.version !== original.version
     || (mutation.error instanceof ApiError && mutation.error.status === 412));
@@ -60,7 +64,9 @@ function TopicManager({ subjectId }: { subjectId: number }) {
   }
 
   if (catalog.isPending) return <ScreenContainer><LoadingState /></ScreenContainer>;
-  if (catalog.error) return <ScreenContainer><ErrorState message={catalog.error.message} onRetry={() => void catalog.refetch()} /></ScreenContainer>;
+  if (catalog.error && (!draft || !canDisplayCachedRead(catalog.error))) {
+    return <ScreenContainer><ErrorState message={catalog.error.message} onRetry={() => void catalog.refetch()} /></ScreenContainer>;
+  }
   if (draft) return <ScreenContainer><AppCard>
     <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>{original ? "Chỉnh sửa chủ đề" : "Tạo chủ đề"}</Text>
     <AppTextInput label="Tên chủ đề" value={draft.name} error={fieldError} editable={!mutation.isPending}
@@ -70,14 +76,14 @@ function TopicManager({ subjectId }: { subjectId: number }) {
       <Switch accessibilityLabel="Đang sử dụng" value={draft.active} disabled={mutation.isPending}
         onValueChange={active => setDraft({ ...draft, active })} />
     </View>
-    {stale ? <>
+    {catalog.error ? <ErrorState message={catalog.error.message} onRetry={() => void catalog.refetch()} /> : stale ? <>
       <Feedback tone="error" message="Chủ đề đã thay đổi từ khi bạn mở. Dùng phiên bản mới nhất để chỉnh sửa tiếp." />
       {newer
-        ? <AppButton icon="refresh" title="Dùng phiên bản mới nhất" variant="secondary" disabled={mutation.isPending} onPress={() => open(newer)} />
+        ? <AppButton icon="refresh" title="Dùng phiên bản mới nhất" variant="secondary" disabled={mutation.isPending} onPress={() => confirmDiscardChanges(dirty, () => open(newer))} />
         : <AppButton icon="refresh" title="Tải lại danh mục" variant="secondary" loading={catalog.isFetching} onPress={() => void catalog.refetch()} />}
     </> : <Feedback tone="error" message={mutation.error?.message ?? null} />}
-    <AppButton title="Lưu chủ đề" loading={mutation.isPending} disabled={stale} onPress={save} />
-    <AppButton title="Hủy" variant="ghost" disabled={mutation.isPending} onPress={() => { setDraft(null); mutation.reset(); }} />
+    <AppButton title="Lưu chủ đề" loading={mutation.isPending} disabled={stale || !!catalog.error} onPress={save} />
+    <AppButton title="Hủy" variant="ghost" disabled={mutation.isPending} onPress={() => confirmDiscardChanges(dirty, () => { setDraft(null); mutation.reset(); })} />
   </AppCard></ScreenContainer>;
 
   return <ScreenContainer refreshControl={<RefreshControl refreshing={catalog.isRefetching} onRefresh={() => void catalog.refetch()} />}>

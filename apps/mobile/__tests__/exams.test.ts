@@ -20,7 +20,7 @@ import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { demoExam, demoExamClasses } from "./fixtures/exams";
-import { difficultySchema, examDetailSchema, examListSchema, generateExamSchema, mapGenerateForm, type GenerateForm } from "../src/features/exams/model";
+import { difficultySchema, examDetailSchema, examListSchema, generateExamSchema, mapGenerateForm, ratioProgress, type GenerateForm } from "../src/features/exams/model";
 import { generateExam, loadExam, loadExamBank, loadExamClasses, loadMyExams, requestExamExport, requestSubjectExport } from "../src/features/exams/service";
 import { examKeys, recordGeneratedExam } from "../src/features/exams/queries";
 import { exportAndShareExam, exportAndShareSubject, exportFileMetadata } from "../src/features/exams/export";
@@ -241,4 +241,10 @@ test("students cannot access exam reads, generation, or export through a local b
   await expect(generateExam(owner, body())).rejects.toMatchObject({ status: 403 });
   await expect(exportAndShareExam(owner, 8501, options)).rejects.toMatchObject({ status: 403 });
   expect(api.get).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled(); expect(FS.createDownloadResumable).not.toHaveBeenCalled(); expect(Sharing.shareAsync).not.toHaveBeenCalled();
+});
+test("ratio progress distinguishes blank, near, complete and exceeded totals in Vietnamese", () => {
+  expect(ratioProgress(["0,8", ""])).toMatchObject({ tone: "info" });
+  expect(ratioProgress(["0,8", "0,15"])).toMatchObject({ tone: "warning", message: "Tổng 0,95/1 · Còn thiếu 0,05" });
+  expect(ratioProgress(["0,8", "0,2"])).toMatchObject({ tone: "success" });
+  expect(ratioProgress(["0,8", "0,3"])).toMatchObject({ tone: "error" });
 });

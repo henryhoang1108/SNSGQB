@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clientRoleSchema } from "@sqb/contracts";
+import { formatDateTime } from "@/utils/date-time";
 
 export const genderSchema = z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]);
 export const genderLabels: Record<z.infer<typeof genderSchema>, string> = {
@@ -45,23 +46,27 @@ export const updateProfileSchema = z.object({
 }).strict();
 export type ProfileUpdate = z.infer<typeof updateProfileSchema>;
 
+function birthDateForApi(value: string) {
+  return value.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+}
 export const editProfileSchema = z.object({
   full_name: updateProfileSchema.shape.full_name.unwrap(),
   bio: updateProfileSchema.shape.bio.unwrap(),
   gender: z.union([z.literal(""), genderSchema]),
-  date_of_birth: z.string().refine(value => value === "" || validBirthDate(value), "Ngày sinh không hợp lệ (YYYY-MM-DD)."),
+  date_of_birth: z.string().refine(value => value === "" || (/^\d{2}\/\d{2}\/\d{4}$/.test(value) && validBirthDate(birthDateForApi(value))),
+    "Nhập ngày sinh theo ngày/tháng/năm và chọn ngày không ở tương lai."),
   timezone: z.string().refine(value => value === "" || updateProfileSchema.shape.timezone.safeParse(value).success, "Múi giờ không hợp lệ."),
 });
 export type EditProfileValues = z.infer<typeof editProfileSchema>;
 export function profileFormValues(profile: Profile): EditProfileValues {
   return { full_name: profile.full_name ?? "", bio: profile.bio ?? "", gender: profile.gender ?? "",
-    date_of_birth: profile.date_of_birth ?? "", timezone: profile.timezone ?? "" };
+    date_of_birth: formatDateTime(profile.date_of_birth) ?? "", timezone: profile.timezone ?? "" };
 }
 export function profileFormUpdate(values: EditProfileValues): ProfileUpdate {
   const data = editProfileSchema.parse(values);
   return updateProfileSchema.parse({ full_name: data.full_name, bio: data.bio,
     ...(data.gender ? { gender: data.gender } : {}),
-    ...(data.date_of_birth ? { date_of_birth: data.date_of_birth } : {}),
+    ...(data.date_of_birth ? { date_of_birth: birthDateForApi(data.date_of_birth) } : {}),
     ...(data.timezone ? { timezone: data.timezone } : {}),
   });
 }

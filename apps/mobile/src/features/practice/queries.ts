@@ -6,7 +6,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { nextSubmissionCursor } from "@/features/questionbank/submissions.model";
 import { submissionKeys } from "@/features/questionbank/submissions.cache";
-import { answerFailureBlock, loadPracticeCatalog, loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, sendPracticeAction, type PracticeAction } from "./service";
+import { answerFailureBlock, loadPracticeCatalog, loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, reviewQuestionError, sendPracticeAction, type ErrorReviewDecision, type PracticeAction } from "./service";
 import type { PracticeCatalogFilters } from "./model";
 import { usePracticeState } from "./practice.store";
 
@@ -53,6 +53,16 @@ export async function invalidatePractice(owner: string, sessionId: number, quest
     queryClient.invalidateQueries({ queryKey: practiceKeys.ratings(owner, questionId), exact: true }),
   ]);
 }
+
+export async function submitQuestionErrorReview(input: {
+  owner: string; sessionId: number; questionId: number; ratingUserId: number; decision: ErrorReviewDecision;
+}) {
+  const { owner, sessionId, questionId, ratingUserId, decision } = input;
+  const result = await reviewQuestionError(owner, questionId, ratingUserId, decision);
+  await invalidatePractice(owner, sessionId, questionId);
+  return result;
+}
+
 export interface PracticeMutationInput { owner: string; sessionId: number; questionId: number; action: PracticeAction }
 export function recordPracticeSuccess(result: Awaited<ReturnType<typeof sendPracticeAction>>, v: PracticeMutationInput) {
   if (v.owner !== questionBankScope()) return;

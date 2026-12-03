@@ -4,28 +4,30 @@ jest.mock("react", () => {
   return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(),
     useRef: (initial: any) => cells[cell({ current: initial })], useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; } };
 });
-jest.mock("react-native", () => ({ View: "View", Text: "Text", Pressable: "Pressable", Image: "Image", ScrollView: "ScrollView" }));
-jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), router: { push: jest.fn(), replace: jest.fn(), canDismiss: jest.fn(() => true), dismissAll: jest.fn() } }));
-jest.mock("@/components/ui", () => ({ AppButton: "AppButton", Avatar: "Avatar", ConfirmationDialog: "ConfirmationDialog", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
+jest.mock("react-native", () => ({ Alert: { alert: jest.fn() }, View: "View", Text: "Text", Pressable: "Pressable", Image: "Image", ScrollView: "ScrollView" }));
+jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), usePreventRemove: jest.fn(), router: { push: jest.fn(), replace: jest.fn(), canDismiss: jest.fn(() => true), dismissAll: jest.fn() } }));
+jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", ConfirmationDialog: "ConfirmationDialog", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/components/ExitApp", () => ({ ExitApp: "ExitApp" }));
-jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
+jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {}, spacing: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector(mockAuth) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "PostList" }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
-jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn() }));
+jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn(), useUpdateMyProfile: jest.fn() }));
 jest.mock("../src/features/profile/image", () => ({ useProfileImage: jest.fn() }));
 jest.mock("../src/features/profile/AccountDeletionStatus", () => ({ AccountDeletionStatus: "AccountDeletionStatus" }));
 jest.mock("../src/features/relationships/queries", () => ({ useMyRelationshipStats: jest.fn() }));
 import { useMyRelationshipStats } from "../src/features/relationships/queries";
-import { router, useIsFocused } from "expo-router";
+import { Alert } from "react-native";
+import { router, useIsFocused, usePreventRemove } from "expo-router";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { useSocialOwner } from "../src/features/social/queries";
-import { useMyProfile } from "../src/features/profile/hooks";
+import { useMyProfile, useUpdateMyProfile } from "../src/features/profile/hooks";
 import { useProfileImage } from "../src/features/profile/image";
 import ProfileScreen from "../src/features/profile/ProfileScreen";
+import EditProfileScreen from "../src/features/profile/EditProfileScreen";
 import { ProfileDetails } from "../src/features/profile/ProfileDetails";
 import type { Profile } from "../src/features/profile/model";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
@@ -69,6 +71,38 @@ test("edit, appearance and notification settings keep their existing navigation"
   openMenu(); button("Cài đặt thông báo").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings/notifications");
   openMenu(); button("Bạn bè và lời mời").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/social/relationships");
 });
+test("profile edits prevent leaving until discarded or saved", async () => {
+  const save = jest.fn().mockResolvedValue({ ...profile, bio: "Saved biography" });
+  jest.mocked(useUpdateMyProfile).mockReturnValue({ mutateAsync: save, reset: jest.fn(), isPending: false } as any);
+  const edit = () => {
+    const form = nodes(EditProfileScreen()).find(node => typeof node.type === "function");
+    hooks.begin();
+    return nodes(form.type(form.props));
+  };
+  const field = () => edit().find(node => node.props?.label === "Giới thiệu");
+  expect(field().props.value).toBe(profile.bio);
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
+  field().props.onChangeText("Saved biography");
+  expect(field().props.value).toBe("Saved biography");
+  const [guarded, onRemove] = jest.mocked(usePreventRemove).mock.lastCall!;
+  expect(guarded).toBe(true);
+  const repeat = jest.fn();
+  onRemove!({ data: { action: { type: "GO_BACK" } }, repeat });
+  expect(Alert.alert).toHaveBeenCalledWith("Bỏ thay đổi chưa lưu?", expect.any(String), [
+    { text: "Ở lại", style: "cancel" },
+    expect.objectContaining({ text: "Bỏ thay đổi" }),
+  ]);
+  expect(repeat).not.toHaveBeenCalled();
+  edit().find(node => node.props?.title === "Lưu thay đổi").props.onPress();
+  await settle();
+  expect(field().props.value).toBe("Saved biography");
+  expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false);
+  field().props.onChangeText("Another draft");
+  edit();
+  jest.mocked(usePreventRemove).mock.lastCall![1]!({ data: { action: { type: "GO_BACK" } }, repeat });
+  jest.mocked(Alert.alert).mock.lastCall?.[2]?.find(action => action.text === "Bỏ thay đổi")?.onPress?.();
+  expect(repeat).toHaveBeenCalledTimes(1);
+});
 test.each([["Đổi ảnh đại diện", "AVATAR"], ["Đổi ảnh bìa", "COVER"]] as const)("%s still calls the existing upload flow with %s", async (title, purpose) => {
   openMenu(); button(title).props.onPress(); expect(mutateAsync).not.toHaveBeenCalled();
   expect(nodes(render()).find(node => node.type === "SocialSheet").props.closeRequested).toBe(true);
@@ -82,7 +116,7 @@ test("duplicate image actions are locked; cancel and upload failure never claim 
   const close = nodes(render()).find(node => node.type === "SocialSheet").props.onClose; close(); close(); expect(mutateAsync).toHaveBeenCalledTimes(1); finish(null); await settle();
   expect(nodes(render()).some(node => node.props?.message?.startsWith("Đã cập nhật ảnh"))).toBe(false);
   jest.mocked(useProfileImage).mockReturnValue({ mutateAsync, error: new Error("Upload failed") } as any);
-  expect(nodes(render()).some(node => node.props?.message === "Upload failed")).toBe(true);
+  expect(nodes(render()).some(node => node.props?.message === "Không cập nhật được ảnh. Vui lòng thử lại.")).toBe(true);
 });
 test("pending/mismatched profiles do not enable posts, details or image updates", () => {
   jest.mocked(useMyProfile).mockReturnValue({ data: { ...profile, user_id: 99 }, refetch } as any);

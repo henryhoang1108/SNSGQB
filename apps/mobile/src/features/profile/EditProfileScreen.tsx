@@ -3,19 +3,28 @@ import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { AppButton, AppCard, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
 import { useMyProfile, useUpdateMyProfile } from "./hooks";
 import { editProfileSchema, genderLabels, genderSchema, profileFormUpdate, profileFormValues } from "./model";
 import type { EditProfileValues, Profile } from "./model";
 
+function formatBirthDateInput(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join("/");
+}
+
 function EditForm({ profile }: { profile: Profile }) {
   const { colors: c, typography, spacing } = useAppTheme();
   const [values, setValues] = useState(() => profileFormValues(profile));
+  const baseline = useRef(values);
   const [errors, setErrors] = useState<Partial<Record<keyof EditProfileValues, string>>>({});
   const [saved, setSaved] = useState(false);
   const update = useUpdateMyProfile();
   const saving = useRef(false);
+  const dirty = (Object.keys(values) as (keyof EditProfileValues)[]).some(key => values[key] !== baseline.current[key]);
+  useUnsavedChanges(dirty, update.isPending);
   function change<K extends keyof EditProfileValues>(key: K, value: EditProfileValues[K]) {
     setValues(v => ({ ...v, [key]: value })); setErrors(e => ({ ...e, [key]: undefined })); setSaved(false); update.reset();
   }
@@ -31,7 +40,9 @@ function EditForm({ profile }: { profile: Profile }) {
     saving.current = true;
     try {
       const result = await update.mutateAsync(profileFormUpdate(parsed.data));
-      setValues(profileFormValues(result)); setSaved(true);
+      baseline.current = profileFormValues(result);
+      setValues(baseline.current);
+      setSaved(true);
     } catch { /* mutation state renders the error */ }
     finally { saving.current = false; }
   }
@@ -42,9 +53,10 @@ function EditForm({ profile }: { profile: Profile }) {
       <AppTextInput label="Giới thiệu" value={values.bio} editable={!update.isPending} multiline maxLength={500} error={errors.bio}
         style={{ minHeight: 112 }} onChangeText={v => change("bio", v)} />
       <Text style={{ ...typography.caption, color: c.textMuted }}>{values.bio.length}/500 ký tự</Text>
-      <AppTextInput label="Ngày sinh (YYYY-MM-DD)" value={values.date_of_birth} editable={!update.isPending} placeholder="YYYY-MM-DD"
-        maxLength={10} autoCorrect={false} error={errors.date_of_birth} onChangeText={v => change("date_of_birth", v)} />
-      <Text style={{ ...typography.caption, color: c.textMuted }}>Để trống ngày sinh sẽ giữ giá trị đã lưu. API chưa đặc tả cách xóa trường này.</Text>
+      <AppTextInput label="Ngày sinh (ngày/tháng/năm)" value={values.date_of_birth} editable={!update.isPending} placeholder="Ví dụ: 25/08/2004"
+        maxLength={10} keyboardType="number-pad" autoCorrect={false} error={errors.date_of_birth}
+        onChangeText={v => change("date_of_birth", formatBirthDateInput(v))} />
+      <Text style={{ ...typography.caption, color: c.textMuted }}>Để trống để giữ ngày sinh đã lưu.</Text>
       <Text style={{ ...typography.caption, color: c.textPrimary, fontWeight: "600" }}>Giới tính</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {genderSchema.options.map(value => <AppButton key={value} title={`${values.gender === value ? "✓ " : ""}${genderLabels[value]}`}

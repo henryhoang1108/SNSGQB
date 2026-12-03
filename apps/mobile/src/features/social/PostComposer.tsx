@@ -56,6 +56,12 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   const closePreview = () => { reviewed.current = null; setPreview(null); };
   const changed = () => { setDirty(true); closePreview(); setError(null); mutation.reset(); };
   const imageCount = media.filter(item => item.type === "IMAGE").length;
+  const words = countWords(content);
+  const hasContent = !!content.trim() || media.length > 0;
+  const wordHint = words > SOCIAL_WORD_LIMIT ? "Vượt giới hạn" : words === SOCIAL_WORD_LIMIT ? "Đã đạt giới hạn" :
+    words >= SOCIAL_WORD_LIMIT * 0.9 ? "Gần giới hạn" : hasContent ? "Trong giới hạn" : "Chưa có nội dung";
+  const wordColor = words > SOCIAL_WORD_LIMIT ? c.danger : words === SOCIAL_WORD_LIMIT ? c.success :
+    words >= SOCIAL_WORD_LIMIT * 0.9 ? c.warning : hasContent ? c.success : c.textMuted;
   const canAddImage = !disabled && imageCount < MAX_POST_IMAGES;
   const addImage = (source: ImageSource) => {
     if (!current() || busy.current || !canAddImage) return;
@@ -98,7 +104,7 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   return <ScreenContainer>
     <PostAudience value={visibility} disabled={disabled} onChange={value => { if (current() && !disabled) { setVisibility(value); changed(); } }} />
     <AppTextInput label="Nội dung bài viết" placeholder="Chia sẻ câu hỏi hoặc bài viết…" style={{ minHeight: 150 }} multiline value={content} editable={!disabled} onChangeText={text => { if (current() && !disabled) { setContent(text); changed(); } }} />
-    <Text accessibilityLiveRegion="polite" style={{ color: countWords(content) > SOCIAL_WORD_LIMIT ? c.danger : c.textMuted, textAlign: "right", fontSize: 12 }}>{countWords(content)}/{SOCIAL_WORD_LIMIT} từ</Text>
+    <Text accessibilityLiveRegion="polite" style={{ color: wordColor, textAlign: "right", fontSize: 12 }}>{words}/{SOCIAL_WORD_LIMIT} từ · {wordHint}</Text>
     {!!media.length && <ComposerAttachments media={media} disabled={disabled} onRemove={index => { if (current() && !disabled) { setMedia(values => values.filter((_, i) => i !== index)); changed(); } }} />}
     {lecture && viewer.role === "LECTURER" && <LectureVideoPicker owner={owner} disabled={mutation.isPending || mutation.isSuccess} hasVideo={media.some(item => item.type === "VIDEO")}
       onPending={value => { busy.current = value; setUploading(value); if (value) closePreview(); }}
@@ -118,7 +124,7 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
       {!imageCount && <Text style={{ color: c.textMuted, fontSize: 12 }}>Chọn nhiều ảnh hoặc chụp ảnh · Tối đa 4 ảnh</Text>}
     </Pressable>}
     <Feedback tone="error" message={error || mutationError} />
-    {mutation.isSuccess && <Feedback tone="success" message="Server đã xác nhận lưu bài viết. Mở bảng tin để kiểm tra; không gửi lại." />}
+    {mutation.isSuccess && <Feedback tone="success" message="Đã lưu bài viết. Bạn có thể xem lại trong Bảng tin." />}
     <AppButton icon="eye" title="Xem trước bài viết" disabled={disabled} onPress={() => {
       if (!current() || disabled || busy.current || submitting.current) return;
       const parsed = postWriteSchema.safeParse({ content, visibility, media_urls: media });

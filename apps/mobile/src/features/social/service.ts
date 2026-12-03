@@ -13,7 +13,10 @@ export async function getSocialFeed(owner: string, after?: number, signal?: Abor
   assertSocialOwner(owner);
   if (after != null) validId(after);
   const raw = await api.get<unknown>("/activity-feeds", { limit: 20, ...(after == null ? {} : { after }) }, { signal });
-  assertSocialOwner(owner); return parse(feedPageSchema, raw);
+  assertSocialOwner(owner);
+  const result = feedPageSchema.safeParse(raw);
+  if (!result.success) throw new ApiError("INVALID_RESPONSE", "Không đọc được dữ liệu Bảng tin. Hãy thử tải lại.", 200);
+  return result.data;
 }
 const feedCount = z.object({ new_count: z.number().int().nonnegative().safe().optional() });
 export async function getNewFeedCount(owner: string, since: number, signal?: AbortSignal) {

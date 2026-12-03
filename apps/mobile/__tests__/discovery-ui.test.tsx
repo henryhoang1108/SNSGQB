@@ -69,21 +69,39 @@ test("disabling quiet hours saves the other edits even after an invalid time was
   save().onPress();
   expect(mutate).toHaveBeenCalledWith({ sound_enabled: false, quiet_hours: { enabled: false } });
 });
-test("opening unread notification awaits backend success; read-all uses no invented ID", () => {
+test("opening an unread notification navigates immediately and marks it independently", () => {
   const mutate = jest.fn(); jest.mocked(useReadNotifications).mockReturnValue({ mutate } as any);
   const list = elements(expand(NotificationsScreen())).find(n => n.type === "FlatList"); const row = list.props.renderItem({ item });
-  elements(row).find(n => n.props?.title === "Mở thông báo").props.onPress(); expect(router.push).not.toHaveBeenCalled();
-  expect(mutate.mock.calls[0]![0]).toEqual({ owner: "owner", notificationId: 8 }); mutate.mock.calls[0]![1].onSuccess();
+  elements(row).find(n => n.props?.title === "Mở thông báo").props.onPress();
   expect(router.push).toHaveBeenCalledWith({ pathname: "/social/post", params: { postId: "9" } });
-  elements(list.props.ListHeaderComponent).find(n => n.props?.title === "Đánh dấu tất cả đã đọc").props.onPress(); expect(mutate).toHaveBeenLastCalledWith({ owner: "owner" });
+  expect(mutate).toHaveBeenCalledWith({ notificationId: 8 });
+  elements(list.props.ListHeaderComponent).find(n => n.props?.title === "Đánh dấu tất cả đã đọc").props.onPress(); expect(mutate).toHaveBeenLastCalledWith({});
 });
-test("notification with no supported route opens details; late read callback cannot navigate after logout", () => {
+test("a notification with no supported route opens details and a stale tap after logout does nothing", () => {
   const mutate = jest.fn(); jest.mocked(useReadNotifications).mockReturnValue({ mutate } as any);
   const list = elements(expand(NotificationsScreen())).find(n => n.type === "FlatList");
   const row = list.props.renderItem({ item: { ...item, target: { type: "QUESTION", target_id: 9 }, read_at: "2026-11-10" } });
   elements(row).find(n => n.props?.title === "Mở thông báo").props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/notifications/detail", params: { notificationId: "8" } });
-  jest.mocked(router.push).mockClear(); const unread = list.props.renderItem({ item }); elements(unread).find(n => n.props?.title === "Mở thông báo").props.onPress();
-  jest.mocked(questionBankScope).mockReturnValue(null); mutate.mock.calls[0]![1].onSuccess(); expect(router.push).not.toHaveBeenCalled();
+  jest.mocked(router.push).mockClear();
+  jest.mocked(questionBankScope).mockReturnValue(null);
+  const unread = list.props.renderItem({ item }); elements(unread).find(n => n.props?.title === "Mở thông báo").props.onPress();
+  expect(router.push).not.toHaveBeenCalled();
+  expect(mutate).not.toHaveBeenCalled();
+});
+test("offline notification opens cached detail while another read is queued", () => {
+  jest.mocked(useNetworkStore).mockReturnValue(false);
+  const mutate = jest.fn();
+  jest.mocked(useReadNotifications).mockReturnValue({ mutate, isPending: true, isPaused: true, variables: { notificationId: 7 } } as any);
+  const list = elements(expand(NotificationsScreen())).find(n => n.type === "FlatList");
+  const row = elements(list.props.renderItem({ item }));
+  const open = row.find(n => n.props?.title === "Mở thông báo");
+  expect(open.props.disabled).toBeFalsy();
+  open.props.onPress();
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/notifications/detail", params: { notificationId: "8" } });
+  expect(mutate).toHaveBeenCalledWith({ notificationId: 8 });
+  const detail = elements(expand(NotificationDetailScreen()));
+  expect(detail.some(n => n.props?.item === item)).toBe(true);
+  expect(detail.find(n => n.props?.title === "Đánh dấu đã đọc").props.disabled).toBe(true);
 });
 test("notification pagination cannot overlap a current fetch", () => {
   const fetchNextPage = jest.fn(); jest.mocked(useNotifications).mockReturnValue({ hasNextPage: true, isFetching: true, fetchNextPage } as any);

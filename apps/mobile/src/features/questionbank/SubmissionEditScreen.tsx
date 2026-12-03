@@ -13,6 +13,7 @@ import { useSubmissionEdit } from "./submissions.edit.store";
 import { useManageSubmission, useMySubmission } from "./submissions.queries";
 import { ProposalHeading } from "./ProposalHeading";
 import { canDisplayCachedRead } from "@/api/cache-access";
+import { errorMessage, validationMessage } from "@/utils/errors";
 
 export default function SubmissionEditScreen() {
   const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
@@ -37,7 +38,7 @@ export default function SubmissionEditScreen() {
   useEffect(() => {
     if (!owner || owner !== questionBankScope() || id == null || !query.data || !mayManageSubmission(query.data)) return;
     try { state.start(owner, id, query.data); setPrefillError(null); }
-    catch (error) { setPrefillError(error instanceof Error ? error.message : "Không thể prefill an toàn."); }
+    catch (error) { setPrefillError(errorMessage(error)); }
   }, [query.data, owner, id]);
   usePreventRemove(!!draft && state.dirty && !allowLeave, ({ repeat }) => {
     if (owner !== questionBankScope() || !useSubmissionEdit.getState().dirty) { setAllowLeave(true); repeat(); return; }
@@ -51,7 +52,7 @@ export default function SubmissionEditScreen() {
   };
   const check = () => {
     const result = proposalSchema.safeParse(draft);
-    if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map(i => [i.path.join("."), i.message]))); return false; }
+    if (!result.success) { setErrors(Object.fromEntries(result.error.issues.map(i => [i.path.join("."), validationMessage(i)]))); return false; }
     setErrors({}); setChecked(true); return true;
   };
   const save = () => {

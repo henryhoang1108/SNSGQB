@@ -1,10 +1,9 @@
 import { useNetworkStore } from "@/store/network.store";
-import { useRef, useState } from "react";
-import { canDisplayCachedRead } from "@/api/cache-access";
+import { useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AppButton, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { AppButton, Avatar, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useHiddenVault } from "./hidden-vault";
 import { useChatOwner, useChatPresence, useConversations } from "./queries";
@@ -12,11 +11,12 @@ import { chatError } from "./service";
 import { ConnectionStatus } from "./components";
 import { Brand } from "@/components/design";
 import { ChatArtwork } from "@/components/ReferenceArtwork";
-import { formatDateTime } from "@/utils/date-time";
+import { formatTime } from "@/utils/date-time";
+import { conversationPreview, conversationTime, latestFirst, unreadLabel, visibleInbox } from "./inbox";
 export default function ConversationsScreen() {
   const { colors: c } = useAppTheme(); const owner = useChatOwner(); const query = useConversations(); const vault = useHiddenVault(); const online = useNetworkStore(state => state.online);
-  const seen = new Set<number>();
-  const rows = (canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(page => page.items ?? []) ?? [] : []).filter(item => item.hidden_at == null && (vault.owner !== owner || item.conversation_id == null || !vault.knownHidden[item.conversation_id])).filter(row => row.conversation_id == null || (!seen.has(row.conversation_id) && !!seen.add(row.conversation_id)));
+  const knownHidden = vault.owner === owner ? vault.knownHidden : undefined;
+  const rows = useMemo(() => visibleInbox(query.data, query.error, knownHidden).sort(latestFirst), [query.data, query.error, knownHidden]);
   const [visible, setVisible] = useState<number[]>([]);
   const onVisible = useRef(({ viewableItems }: { viewableItems: { item: { conversation_id?: number | null }; isViewable: boolean }[] }) => {
     setVisible(viewableItems.flatMap(({ item, isViewable }) => isViewable && item.conversation_id != null ? [item.conversation_id] : []));
@@ -27,8 +27,8 @@ export default function ConversationsScreen() {
   return <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
-    contentContainerStyle={{ padding: 20, gap: 10, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
-    ListHeaderComponent={<View style={{ gap: 20 }}>
+    contentContainerStyle={{ padding: 20, gap: 5, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
+    ListHeaderComponent={<View style={{ gap: 16, paddingBottom: 6 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand small /><AppButton compact iconOnly icon="settings" title="Cài đặt giao diện" variant="ghost" onPress={() => router.push("/settings")} /></View>
       <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8, rowGap: 8, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
         <View style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 6 }}><Text accessibilityRole="header" style={{ fontSize: 24, letterSpacing: -0.5, fontWeight: "700", color: c.textPrimary }}>Tin nhắn</Text><ConnectionStatus owner={owner} compact /></View>
@@ -36,15 +36,37 @@ export default function ConversationsScreen() {
       </View>
       {query.error && <ErrorState message={chatError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải hội thoại" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có hội thoại" illustration={<ChatArtwork />} />}
-    renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Mở hội thoại ${item.display_name ?? "chưa có tên"}${item.unread_count ? `, ${item.unread_count} tin chưa đọc` : ""}`} accessibilityState={{ disabled: item.conversation_id == null }} disabled={item.conversation_id == null} onPress={() => { if (item.conversation_id != null) router.push({ pathname: "/chat/room", params: { conversationId: String(item.conversation_id) } }); }} style={({ pressed }) => ({ backgroundColor: pressed ? c.surfaceMuted : c.surface, borderRadius: 10, padding: 14, flexDirection: "row", gap: 12, alignItems: "center", borderWidth: 0.5, borderColor: c.divider })}>
-      <Avatar uri={item.display_avatar_url} name={item.display_name} size={46} />
-      <View style={{ flex: 1, gap: 4 }}><Text numberOfLines={1} style={{ color: c.textPrimary, fontWeight: "600", fontSize: 15, lineHeight: 22 }}>{item.display_name ?? "Chưa có tên hội thoại"}</Text>
-        {item.type === "DIRECT" && item.conversation_id != null && activePeers.has(item.conversation_id) && <Text style={{ color: c.success, fontSize: 12 }}>Đang hoạt động</Text>}
-        {(item.last_message?.revoked || item.last_message?.content != null) && <Text numberOfLines={2} style={{ color: c.textMuted, lineHeight: 20 }}>{item.last_message.revoked ? "Tin nhắn đã được thu hồi" : item.last_message.content}</Text>}
-        {formatDateTime(item.updated_at) && <Text style={{ color: c.textMuted, fontSize: 11 }}>{formatDateTime(item.updated_at)}</Text>}
-      </View>
-      {(item.unread_count ?? 0) > 0 && <View style={{ backgroundColor: c.primarySoft, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" }}><Text style={{ color: c.primaryDark, fontWeight: "700", fontSize: 12 }}>{item.unread_count}</Text></View>}
-    </Pressable>}
+    renderItem={({ item }) => {
+      const id = item.conversation_id;
+      const name = item.display_name ?? "Chưa có tên hội thoại";
+      const time = formatTime(conversationTime(item));
+      const preview = conversationPreview(item.last_message);
+      const unread = Math.max(0, item.unread_count ?? 0);
+      const peerActive = item.type === "DIRECT" && id != null && activePeers.has(id);
+      const label = [`Mở hội thoại ${name}`, peerActive && "Đang hoạt động", preview, time, unread > 0 && `${unread} tin chưa đọc`].filter(Boolean).join(", ");
+      return (
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: id == null }} disabled={id == null}
+          onPress={() => { if (id != null) router.push({ pathname: "/chat/room", params: { conversationId: String(id) } }); }}
+          style={({ pressed }) => ({ backgroundColor: pressed ? c.surfaceMuted : unread ? c.primarySoft : c.surface, borderRadius: 14,
+            paddingHorizontal: 12, paddingVertical: 10, flexDirection: "row", gap: 10, alignItems: "center", borderWidth: 0.5, borderColor: c.divider })}>
+          <View>
+            <Avatar uri={item.display_avatar_url} name={name} size={44} />
+            {peerActive && <View style={{ position: "absolute", right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: c.surface, backgroundColor: c.success }} />}
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+              <Text numberOfLines={1} style={{ flex: 1, color: c.textPrimary, fontWeight: unread ? "700" : "600", fontSize: 15 }}>{name}</Text>
+              {time && <Text style={{ color: unread ? c.primaryDark : c.textMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{time}</Text>}
+            </View>
+            {(preview || unread > 0) && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text numberOfLines={1} style={{ flex: 1, color: unread ? c.textPrimary : c.textMuted, fontWeight: unread ? "600" : "400", fontSize: 13 }}>{preview}</Text>
+              {unread > 0 && <Text style={{ backgroundColor: c.hero, color: c.onHero, fontWeight: "700", fontSize: 11, overflow: "hidden",
+                minWidth: 19, borderRadius: 11, textAlign: "center", paddingHorizontal: 5, paddingVertical: 2 }}>{unreadLabel(unread)}</Text>}
+            </View>}
+          </View>
+        </Pressable>
+      );
+    }}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
   </SafeAreaView>;
 }

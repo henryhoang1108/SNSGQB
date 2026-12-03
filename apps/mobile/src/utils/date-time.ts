@@ -16,3 +16,12 @@ export function formatDateTime(value?: string | null, timeZone?: string): string
     return `${part("day")}/${part("month")}/${part("year")} · ${part("hour")}:${part("minute")}`;
   } catch { return null; }
 }
+
+export function formatDate(value?: string | null, timeZone?: string): string | null {
+  return formatDateTime(value, timeZone)?.split(" · ")[0] ?? null;
+}
+
+export function formatTime(value?: string | null, timeZone?: string): string | null {
+  const formatted = formatDateTime(value, timeZone);
+  return formatted?.split(" · ")[1] ?? null;
+}

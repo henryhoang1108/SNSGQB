@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { AppButton, AppTextInput, Feedback } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -22,7 +22,14 @@ export function QuestionOptionsEditor({ options, questionIndex: i, disabled, err
           <View style={{ height: 23, width: 23, borderRadius: 8, borderWidth: 1, borderColor: c.primaryDark, backgroundColor: o.is_correct ? c.primary : c.surface, alignItems: "center", justifyContent: "center" }}>{o.is_correct && <Icon name="check" size={15} color={c.textOnPrimary} />}</View>
           <Text style={{ flexShrink: 1, color: c.textPrimary, fontSize: 12 }}>Đáp án đúng</Text>
         </Pressable>
-        <AppButton compact iconOnly icon="close" title={`Xóa phương án ${oi + 1}`} variant="ghost" disabled={disabled} onPress={() => onChange(opts => opts.filter((_, k) => k !== oi))} />
+        <AppButton compact iconOnly icon="close" title={`Xóa phương án ${oi + 1}`} variant="ghost" disabled={disabled} onPress={() => {
+          const remove = () => onChange(opts => opts.filter((_, k) => k !== oi));
+          if (!o.text.trim() && !o.media_url && o.media_id == null && !o.is_correct) { remove(); return; }
+          Alert.alert("Xóa phương án?", "Nội dung và ảnh của phương án này sẽ bị bỏ.", [
+            { text: "Giữ lại", style: "cancel" },
+            { text: "Xóa", style: "destructive", onPress: remove },
+          ]);
+        }} />
       </View>
       <AppTextInput label="Nội dung phương án" placeholder="Nhập phương án trả lời…" multiline value={o.text} error={errors[`questions.${i}.options.${oi}.text`]} editable={!disabled} onChangeText={text => onChange(opts => opts.map((a, k) => k === oi ? { ...a, text } : a))} />
       <QuestionImageControl disabled={disabled} optionNumber={oi + 1} urls={o.media_url ? [o.media_url] : []} mediaId={o.media_id}

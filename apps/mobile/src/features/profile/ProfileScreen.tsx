@@ -118,7 +118,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
     {query.isPending && <LoadingState message="Đang tải hồ sơ…" />}
     {query.error && <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={() => void query.refetch()} />}
     {image.isPending && <Feedback tone="info" message="Đang cập nhật ảnh…" />}
-    {image.error && <Feedback message={errorMessage(image.error)} tone="error" />}
+    {image.error && <Feedback message={errorMessage(image.error, "Không cập nhật được ảnh. Vui lòng thử lại.")} tone="error" />}
     <Feedback message={feedback} /><Feedback message={logoutError} tone="error" />
   </View>;
   const overlays = <>

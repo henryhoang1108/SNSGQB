@@ -1,3 +1,4 @@
+import { useEffect, useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { nextPageCursor, type PageCursor } from "@/api/pagination";
@@ -12,6 +13,7 @@ import { nextCursor } from "@/features/social/model";
 import { getConversations, getVaultConversations, verifyVisibleConversation, getChatPresence, getGroupCandidates, getGroupInvitations, getMembers, getMessages, writeChat, type ExtendedChatAction } from "./service";
 import { assertHiddenVaultGrant, useHiddenVault } from "./hidden-vault";
 import { applyConversationDeletion, applyMessageDeletion, keepMessageRevocations, type ConversationPages, type MessagePages } from "./message-cache";
+import { countUnreadMessages, unreadLabel, visibleInbox } from "./inbox";
 export const chatKeys = { root: (owner: string | null) => ["chat", owner] as const,
   hidden: (owner: string | null) => ["chat", owner, "hidden"] as const,
   conversations: (owner: string | null) => ["chat", owner, "conversations"] as const,
@@ -77,13 +79,30 @@ function protectConversationPreviews(owner: string | null, previous: unknown, da
 }
 
 export function useChatOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
-export function useConversations() {
+export function useConversations(enabled = true) {
   const owner = useChatOwner(); const active = useIsFocused(); const foreground = useChatForeground(); const online = useNetworkStore(s => s.online);
   const connected = useChatConnection(s => s.owner === owner && s.state === "connected");
-  return useInfiniteQuery({ queryKey: chatKeys.conversations(owner), enabled: !!owner && active && foreground && online !== false, initialPageParam: undefined as PageCursor | undefined,
+  return useInfiniteQuery({ queryKey: chatKeys.conversations(owner), enabled: enabled && !!owner && active && foreground && online !== false, initialPageParam: undefined as PageCursor | undefined,
     structuralSharing: (old, next) => protectConversationPreviews(owner, old, next as ConversationPages),
-    queryFn: ({ pageParam, signal }) => getConversations(owner!, pageParam, signal), getNextPageParam: (last, _pages, previous, cursors) => nextPageCursor(last, previous, cursors),
-    staleTime: 10_000, retry: retryCatalog, networkMode: "always", refetchInterval: chatPollInterval(active, foreground, online, connected) });
+    queryFn: ({ pageParam, signal }) => getConversations(owner!, pageParam, signal, 50), getNextPageParam: (last, _pages, previous, cursors) => nextPageCursor(last, previous, cursors),
+    staleTime: 10_000, retry: retryCatalog, networkMode: "always", refetchInterval: chatPollInterval(enabled && active, foreground, online, connected) });
+}
+
+export function useUnreadTabBadge(enabled: boolean) {
+  const owner = useChatOwner();
+  const focused = useIsFocused();
+  const foreground = useChatForeground();
+  const online = useNetworkStore(s => s.online);
+  const knownHidden = useHiddenVault(s => s.owner === owner ? s.knownHidden : undefined);
+  const { data, error, hasNextPage, isFetching, fetchNextPage } = useConversations(enabled);
+  const count = useMemo(() => countUnreadMessages(visibleInbox(data, error, knownHidden)), [data, error, knownHidden]);
+  const loadMore = enabled && !!owner && focused && foreground && online !== false
+    && !error && hasNextPage && !isFetching && count <= 99;
+  useEffect(() => {
+    // The backend returns unread counts per conversation. Pages share the inbox cache.
+    if (loadMore) void fetchNextPage({ cancelRefetch: false });
+  }, [loadMore, data?.pages.length, fetchNextPage]);
+  return enabled && count > 0 && (!hasNextPage || count > 99) ? unreadLabel(count) : undefined;
 }
 export function useChatPresence(ids: number[]) {
   const owner = useChatOwner(); const focused = useIsFocused(); const foreground = useChatForeground();

@@ -24,6 +24,7 @@ import { useHiddenVault } from "../src/features/chat/hidden-vault";
 import { chatKeys, invalidateChat, scrubDeniedConversation } from "../src/features/chat/queries";
 import { chatPollInterval } from "../src/features/chat/connection.store";
 import { createChatResync } from "../src/features/chat/lifecycle";
+import { countUnreadMessages, rankGroupCandidates, unreadLabel, visibleInbox } from "../src/features/chat/inbox";
 const user = { userId: 1, fullName: "Test", username: "test", role: "STUDENT" as const };
 beforeEach(() => { jest.clearAllMocks(); useHiddenVault.setState({ owner: null, knownHidden: {}, visibleHidden: {} }); jest.mocked(getAuthSessionVersion).mockReturnValue(1); useAuthStore.setState({ user }); queryClient.clear(); jest.mocked(api.get).mockResolvedValue({}); jest.mocked(request).mockResolvedValue({}); jest.mocked(api.post).mockResolvedValue(null); });
 afterAll(() => queryClient.clear());
@@ -32,6 +33,28 @@ test("conversation list DTO retains backend unread/last message and nullable met
   jest.mocked(api.get).mockResolvedValue(data); await expect(getConversations(questionBankScope()!, 1728100000000)).resolves.toEqual(data);
   expect(api.get).toHaveBeenCalledWith("/conversations", { limit: 20, after: 1728100000000 }, { signal: undefined });
   expect(conversationsSchema.parse({ items: [] }).items).toEqual([]);
+});
+test("the unread total combines visible pages without counting duplicates, hidden chats or unauthorized cache", () => {
+  const data = { pages: [
+    { items: [{ conversation_id: 1, unread_count: 3 }, { conversation_id: 2, unread_count: 200 }] },
+    { items: [{ conversation_id: 1, unread_count: 3 }, { conversation_id: 3, unread_count: 2 }, { conversation_id: 4, unread_count: 50, hidden_at: "hidden" }, { conversation_id: 5, unread_count: 0 }] },
+  ] };
+  expect(countUnreadMessages(visibleInbox(data, null, { 2: true }))).toBe(5);
+  expect(unreadLabel(countUnreadMessages(visibleInbox(data, null)))).toBe("99+");
+  expect(countUnreadMessages(visibleInbox(data, new ApiError("AUTH_REQUIRED", "Error", 401)))).toBe(0);
+});
+
+test("suggestions prefer a verified peer even without an avatar and leave ambiguous profiles in candidate order", () => {
+  const candidates = [
+    { user_id: 1, full_name: "An", avatar_url: "same" },
+    { user_id: 2, full_name: "An", avatar_url: "same" },
+    { user_id: 3, full_name: "Bình" },
+  ];
+  const rows = [
+    { conversation_id: 10, type: "DIRECT" as const, display_name: "An", display_avatar_url: "same", last_message: { created_at: "2026-12-02T15:00:00Z" } },
+    { conversation_id: 11, type: "DIRECT" as const, display_name: "Bình", last_message: { created_at: "2026-12-02T14:00:00Z" } },
+  ];
+  expect(rankGroupCandidates(candidates, rows, id => id === 11 ? 3 : undefined).map(row => row.user_id)).toEqual([3, 1, 2]);
 });
 test("messages use messages[] and ID cursor; no fake read receipt fields", async () => {
   const raw = { conversation_id: 4, conversation_type: "DIRECT", messages: [{ message_id: 9, content: "Text", sender_id: 2, read: true, read_by: [1] }], pagination: { after: 9, has_next: true } };

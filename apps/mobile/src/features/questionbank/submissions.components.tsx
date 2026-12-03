@@ -4,6 +4,7 @@ import { Image, Text, View } from "react-native";
 import { AppCard } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { formatDateTime } from "@/utils/date-time";
 import type { SubmissionDetail, SubmissionSummary } from "./submissions.model";
 import { submissionStatus, statusLabels } from "./submissions.model";
 import { difficultyLabels } from "./proposal.model";
@@ -28,7 +29,7 @@ export function SubmissionInfo({ item }: { item: SubmissionDetail | SubmissionSu
     {!item.class_code && item.course_class_id != null && <Text style={{ color: c.textMuted }}>ID lớp: {item.course_class_id}</Text>}
     {!item.semester_name && item.semester_id != null && <Text style={{ color: c.textMuted }}>ID học kỳ: {item.semester_id}</Text>}
     {item.content != null && <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{item.content}</Text>}
-    {item.created_at != null && <Text style={{ color: c.textMuted, fontSize: 12 }}>Gửi lúc: {item.created_at}</Text>}
+    {formatDateTime(item.created_at) && <Text style={{ color: c.textMuted, fontSize: 12 }}>Gửi lúc: {formatDateTime(item.created_at)}</Text>}
     {"question_counts" in item && item.question_counts != null && <Text style={{ color: c.textMuted }}>{item.question_counts} câu hỏi</Text>}
     {"approved_question_count" in item && item.approved_question_count != null && <Text style={{ color: c.textMuted }}>Được duyệt: {item.approved_question_count}</Text>}
   </View>;

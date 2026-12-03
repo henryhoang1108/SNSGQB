@@ -15,6 +15,8 @@ export function ClassEnrollmentForm({ classId }: { classId: number }) {
   const [ids, setIds] = useState("");
   const [error, setError] = useState<string | null>(null);
   const result = mutation.data;
+  const unidentified = result?.not_found_count != null &&
+    result.not_found_count > (result.not_found_codes?.length ?? 0) + (result.not_found_user_ids?.length ?? 0);
 
   function submit() {
     if (submitting.current) return;
@@ -24,7 +26,11 @@ export function ClassEnrollmentForm({ classId }: { classId: number }) {
       submitting.current = true;
       mutation.mutate(input, {
         onSuccess: data => {
-          if (data.not_found_count === 0) { setCodes(""); setIds(""); }
+          if (data.not_found_codes != null || data.not_found_count === 0) setCodes(data.not_found_codes?.join(", ") ?? "");
+          const allMissingCodesKnown = data.not_found_count != null && data.not_found_count === (data.not_found_codes?.length ?? 0);
+          if (data.not_found_user_ids != null || allMissingCodesKnown) {
+            setIds(data.not_found_user_ids?.join(", ") ?? "");
+          }
         },
         onSettled: () => { submitting.current = false; },
       });
@@ -38,12 +44,14 @@ export function ClassEnrollmentForm({ classId }: { classId: number }) {
       onChangeText={value => { setIds(value); setError(null); mutation.reset(); }} />
     <Feedback tone="error" message={error ?? (mutation.error ? classWriteError(mutation.error) : null)} />
     {result && <>
-      <Feedback message={[
+      <Feedback tone={result.not_found_count ? "info" : "success"} message={[
         result.total_enrolled != null && `Đã thêm ${result.total_enrolled}`,
         result.already_enrolled_count != null && `Đã có trong lớp ${result.already_enrolled_count}`,
         result.not_found_count != null && `Không tìm thấy ${result.not_found_count}`,
       ].filter(Boolean).join(" · ") || "Đã ghi nhận yêu cầu ghi danh."} />
       {!!result.not_found_codes?.length && <Text selectable style={{ color: colors.textMuted }}>MSSV chưa tìm thấy · {result.not_found_codes.join(", ")}</Text>}
+      {!!result.not_found_user_ids?.length && <Text selectable style={{ color: colors.textMuted }}>ID tài khoản chưa tìm thấy · {result.not_found_user_ids.join(", ")}</Text>}
+      {unidentified && <Feedback tone="info" message="Máy chủ chưa chỉ rõ tất cả tài khoản bị lỗi. Hãy đối chiếu danh sách lớp trước khi gửi lại." />}
     </>}
     <AppButton title="Xác nhận ghi danh" loading={mutation.isPending} disabled={!codes.trim() && !ids.trim()} onPress={submit} />
     <AppButton title="Đóng biểu mẫu" variant="ghost" disabled={mutation.isPending} onPress={() => setOpen(false)} />

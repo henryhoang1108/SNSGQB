@@ -1,7 +1,7 @@
 import { TargetReactions } from "@/features/social/TargetReactions";
 import { CommentsButton } from "@/features/social/CommentsButton";
 import { useEffect } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { AppButton, AppCard, Feedback } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope } from "@/features/questionbank/selection.store";
@@ -52,11 +52,17 @@ export default function PracticeQuestionCard({ owner, sessionId, question }: { o
       <Feedback tone="error" message={showError ? practiceError(mutation.error) : answer?.blocked === "uncertain" ? "Tải lại câu hỏi để kiểm tra lần nộp vừa rồi." : null} />
       <AppButton title="Nộp đáp án" loading={mutation.isPending} disabled={disabled || invalidKeys || !selected.length || question.question_id == null} onPress={() => {
         if (disabled || invalidKeys || !selected.length || !question.question_id || owner !== questionBankScope()) return;
-        mutation.mutate({ owner, sessionId, questionId: question.question_id, action: { kind: "answer", question, selected } });
+        const questionId = question.question_id;
+        Alert.alert("Nộp đáp án?", `Bạn đã chọn: ${selected.join(", ")}. Sau khi nộp, bạn không thể đổi đáp án.`, [
+          { text: "Xem lại", style: "cancel" },
+          { text: "Nộp đáp án", onPress: () => {
+            if (owner === questionBankScope()) mutation.mutate({ owner, sessionId, questionId, action: { kind: "answer", question, selected } });
+          } },
+        ]);
       }} />
     </AppCard>
     <AnswerFeedback result={result} />
-    {answered && !result && <Feedback tone="info" message="Đã trả lời nhưng backend chưa trả kết quả chi tiết. Ứng dụng không tự suy ra đúng/sai." />}
+    {answered && !result && <Feedback tone="info" message="Đã nhận đáp án. Kết quả chấm chưa có, hãy tải lại câu hỏi sau." />}
     {history?.selected_options && <View style={{ gap: 6 }}><Text style={{ color: c.textMuted }}>Phương án đã nộp</Text>{history.selected_options.map((o, i) => <Text key={i} style={{ color: c.textPrimary }}>{o.key}{o.text ? ` · ${o.text}` : ""}</Text>)}</View>}
     {history?.question_updated_since_answer === true && <Feedback tone="info" message="Câu hỏi đã thay đổi. Kết quả được chấm theo phiên bản lúc bạn nộp bài." />}
     <QuestionActions owner={owner} sessionId={sessionId} question={question} />

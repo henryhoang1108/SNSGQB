@@ -11,6 +11,7 @@ export function FeedHeader({ filter, onFilter }: { filter: FeedFilter; onFilter:
   const { colors: c, isDark } = useAppTheme(); const paper = softSurface(c, isDark);
   return <View style={{ gap: 18 }}>
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand /><View style={{ flexDirection: "row", gap: 4 }}><NotificationEntry compact />
+      <AppButton compact iconOnly icon="calendar" title="Điểm danh hằng ngày" variant="ghost" onPress={() => router.push("/game")} />
       <AppButton compact iconOnly icon="play" title="Video bài giảng" variant="ghost" onPress={() => router.push("/social/videos")} />
       <AppButton compact iconOnly icon="settings" title="Giao diện và cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
     </View>

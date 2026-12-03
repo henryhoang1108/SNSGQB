@@ -12,7 +12,18 @@ export async function reportPost(owner: string, input: z.input<typeof reportSche
   try {
     const post = await getPost(owner, body.target_id); assertSocialOwner(owner);
     if (isMine(post.author, useAuthStore.getState().user?.userId)) throw new Error("Không thể báo cáo bài viết của chính mình.");
-    const data = response.safeParse(await api.post<unknown>("/report", body, { skipRefresh: true })); assertSocialOwner(owner);
+    let raw: unknown;
+    try {
+      raw = await api.post<unknown>("/report", body, { skipRefresh: true });
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status >= 500 ||
+        (error.status >= 200 && error.status < 300))) {
+        throw new ApiError("UNCERTAIN", "Chưa xác nhận được báo cáo. Không gửi lại ngay.", 0);
+      }
+      throw error;
+    }
+    assertSocialOwner(owner);
+    const data = response.safeParse(raw);
     if (!data.success || data.data.target_id != null && data.data.target_id !== body.target_id || data.data.target_type != null && data.data.target_type !== "POST") throw new ApiError("UNCERTAIN", "Chưa xác nhận được báo cáo. Không gửi lại ngay.", 0);
     return data.data;
   } finally { locks.delete(key); }

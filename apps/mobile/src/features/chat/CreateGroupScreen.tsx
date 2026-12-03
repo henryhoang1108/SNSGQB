@@ -22,7 +22,7 @@ function CreateGroup({ owner }: { owner: string }) {
         if (owner === questionBankScope() && result.kind === "group" && result.data.conversation_id != null) router.replace({ pathname: "/chat/room", params: { conversationId: String(result.data.conversation_id) } });
       }, onSettled: () => { sending.current = false; } });
     }}>
-      <UserPicker selected={ids} onChange={setIds} disabled={disabled} maximum={99} />
+      <UserPicker selected={ids} onChange={setIds} disabled={disabled} maximum={99} showSuggestions />
       <Feedback tone="info" message="Chọn từ 2 đến 99 người. Bạn bè được thêm trực tiếp. Người theo dõi hoặc bạn đang theo dõi sẽ nhận lời mời." />
     </GroupInfoEditor>
     <Feedback tone="error" message={error || (mutation.error ? chatError(mutation.error) : null)} />

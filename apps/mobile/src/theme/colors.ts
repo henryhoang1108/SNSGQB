@@ -7,6 +7,7 @@ export const lightColors = {
   textOnPrimary: "#293B36", border: "#DCE4DE", divider: "#E8EDE8",
   danger: "#A43E3E", dangerSurface: "#FAECEA", textOnDanger: "#FFFFFF",
   success: "#326A4D", warning: "#805B22", info: "#406878",
+  inputComplete: "#E0F2E4", inputIncomplete: "#FFF0CC",
   disabled: "#E1E7E2", disabledText: "#67766D", overlay: "#16251ECC",
   skeleton: "#E1E7E2", like: "#A43E3E", love: "#A43E3E", wow: "#805B22",
 };
@@ -20,6 +21,7 @@ export const darkColors: AppColors = {
   textOnPrimary: "#293B36", border: "#424D57", divider: "#35404A",
   danger: "#F0A5A5", dangerSurface: "#402C30", textOnDanger: "#291618",
   success: "#99C2A1", warning: "#DDC18C", info: "#A0C5D1",
+  inputComplete: "#294638", inputIncomplete: "#4C3C24",
   disabled: "#354048", disabledText: "#9AA7B0", overlay: "#000000B8",
   skeleton: "#354048", like: "#F0A5A5", love: "#F0A5A5", wow: "#DDC18C",
 };

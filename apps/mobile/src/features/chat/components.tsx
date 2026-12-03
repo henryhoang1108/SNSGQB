@@ -19,17 +19,31 @@ export function ConnectionStatus({ owner, compact = false, onReconnect, disabled
     {onReconnect && <AppButton compact iconOnly icon="refresh" title="Kết nối lại tin nhắn" variant="ghost" disabled={disabled || state === "connecting"} onPress={onReconnect} />}
   </View>;
 }
-export function MessageBubble({ message, viewerId, showSender = false, onMenu, privateAccess, mediaActive = true }: { message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void; privateAccess?: () => boolean; mediaActive?: boolean }) {
+export function MessageBubble({ message, viewerId, showSender = false, onMenu, privateAccess, mediaActive = true, joinedAbove = false, joinedBelow = false, dayLabel }: {
+  message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void; privateAccess?: () => boolean; mediaActive?: boolean;
+  joinedAbove?: boolean; joinedBelow?: boolean; dayLabel?: string;
+}) {
   const { colors: c } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
   const date = formatDateTime(message.created_at);
-  if (message.message_type === "SYSTEM") return <View style={{ alignItems: "center", paddingVertical: 6, gap: 2 }}>
-    <Text selectable style={{ color: c.textMuted, fontSize: 13, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
-    {date && <Text style={{ color: c.textMuted, fontSize: 11 }}>{date}</Text>}
+  const time = date?.split(" · ")[1];
+  const divider = dayLabel && <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 5 }}>
+    <Text accessibilityRole="header" style={{ color: c.textMuted, backgroundColor: c.surfaceMuted, borderRadius: 12, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, fontWeight: "600" }}>{dayLabel}</Text>
   </View>;
-  return <View style={{ alignItems: own ? "flex-end" : "flex-start", paddingVertical: 3 }}><Pressable disabled={!onMenu} onLongPress={onMenu} delayLongPress={350} accessibilityRole={onMenu ? "button" : undefined}
+  if (message.message_type === "SYSTEM") return <>
+    {divider}
+    <View style={{ alignItems: "center", paddingVertical: 6, gap: 2 }}>
+      <Text selectable style={{ color: c.textMuted, fontSize: 13, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
+      {time && <Text accessibilityLabel={date ?? undefined} style={{ color: c.textMuted, fontSize: 11 }}>{time}</Text>}
+    </View>
+  </>;
+  return <>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 5, paddingBottom: joinedBelow ? 1 : 5 }}>
+    <Pressable disabled={!onMenu} onLongPress={onMenu} delayLongPress={350} accessibilityRole={onMenu ? "button" : undefined}
     accessibilityLabel={onMenu ? `Tùy chọn tin nhắn${own ? " của bạn" : ""}` : undefined} style={{ maxWidth: "86%" }}>
-    <AppCard style={{ paddingVertical: 9, paddingHorizontal: 12, gap: 5, borderRadius: 16, borderBottomRightRadius: own ? 4 : 16, borderBottomLeftRadius: own ? 16 : 4, borderWidth: own ? 0 : 0.5, borderColor: c.divider, shadowOpacity: 0, elevation: 0, backgroundColor: own ? c.primarySoft : c.surface }}>
-    {showSender && !own && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Avatar name={message.sender_name} uri={message.avatar_url} size={24} />
+    <AppCard style={{ paddingVertical: 8, paddingHorizontal: 12, gap: 3, borderRadius: 16,
+      borderTopLeftRadius: !own && joinedAbove ? 5 : 16, borderTopRightRadius: own && joinedAbove ? 5 : 16,
+      borderBottomLeftRadius: own ? 16 : joinedBelow ? 5 : 8, borderBottomRightRadius: own ? joinedBelow ? 5 : 8 : 16,
+      borderWidth: own ? 0 : 0.5, borderColor: c.divider, shadowOpacity: 0, elevation: 0, backgroundColor: own ? c.primarySoft : c.surface }}>
+    {showSender && !own && !joinedAbove && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Avatar name={message.sender_name} uri={message.avatar_url} size={24} />
       <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, flexShrink: 1 }}>{message.sender_name ?? "Thành viên"}</Text></View>}
     {message.revoked ? <Text style={{ color: c.textMuted }}>Tin nhắn đã được thu hồi</Text> : <>
       {message.reply_to_message && <View style={{ borderLeftWidth: 2, borderLeftColor: c.primary, paddingLeft: 9 }}>
@@ -50,11 +64,11 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, p
       })}
     </>}
     <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
-      {date && <Text accessibilityLabel={date} style={{ color: c.textMuted, fontSize: 10 }}>{date.split(" · ").at(-1)}{message.edited ? " · Đã sửa" : ""}</Text>}
+      {time && <Text accessibilityLabel={date ?? undefined} style={{ color: c.textMuted, fontSize: 10 }}>{time}{message.edited ? " · Đã sửa" : ""}</Text>}
       {own && !message.revoked && <View accessible accessibilityLabel="Tin nhắn đã gửi"><Icon name="check" size={12} color={c.primaryDark} /></View>}
       {onMenu && <Pressable accessibilityRole="button" accessibilityLabel="Tùy chọn tin nhắn" hitSlop={8} onPress={onMenu} style={({ pressed }) => ({ padding: 4, borderRadius: 6, opacity: pressed ? 0.5 : 0.8 })}><Icon name="more" size={17} color={c.textMuted} /></Pressable>}
     </View>
-  </AppCard></Pressable></View>;
+  </AppCard></Pressable></View></>;
 }
 function MessageFile({ uri, canOpen }: { uri: string; canOpen?: () => boolean }) {
   const [error, setError] = useState<string | null>(null);

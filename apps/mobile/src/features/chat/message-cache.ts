@@ -5,6 +5,7 @@ import { conversationsSchema, messagesSchema } from "./model";
 
 export type MessagePages = InfiniteData<z.infer<typeof messagesSchema>, number | undefined>;
 export type ConversationPages = InfiniteData<z.infer<typeof conversationsSchema>, PageCursor | undefined>;
+export const directPeerKey = (owner: string, id: number) => ["chat", owner, "direct-peer", id] as const;
 export function applyConversationDeletion(data: ConversationPages | undefined, conversationId: number, messageId: number, scope: "ME" | "EVERYONE") {
   if (!data) return data;
   return { ...data, pages: data.pages.map(page => ({ ...page, items: page.items?.map(item => item.conversation_id === conversationId && item.last_message?.message_id === messageId

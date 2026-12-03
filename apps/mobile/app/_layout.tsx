@@ -59,7 +59,7 @@ export default function RootLayout() {
         <Stack.Screen name="question" options={{ headerShown: false }} />
         <Stack.Screen name="social" options={{ headerShown: false }} />
         <Stack.Screen name="exam" options={{ title: "Đề thi" }} />
-        <Stack.Screen name="game" options={{ title: "Minigame" }} />
+        <Stack.Screen name="game" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: "Giao diện & cài đặt" }} />
         <Stack.Screen name="profile" options={{ title: "Chỉnh sửa hồ sơ" }} />
       </Stack>}

@@ -10,10 +10,11 @@ test("profile editing enforces limits, actual dates and supported timezones", ()
   expect(editProfileSchema.safeParse({ ...form, full_name: " " }).success).toBe(false);
   expect(editProfileSchema.safeParse({ ...form, full_name: "x".repeat(101) }).success).toBe(false);
   expect(editProfileSchema.safeParse({ ...form, bio: "x".repeat(501) }).success).toBe(false);
-  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "2025-02-29" }).success).toBe(false);
-  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "2999-01-01" }).success).toBe(false);
+  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "29/02/2025" }).success).toBe(false);
+  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "01/01/2999" }).success).toBe(false);
   expect(editProfileSchema.safeParse({ ...form, timezone: "Invalid/Zone" }).success).toBe(false);
-  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "2004-02-29", timezone: "Asia/Ho_Chi_Minh" }).success).toBe(true);
+  expect(editProfileSchema.safeParse({ ...form, date_of_birth: "29/02/2004", timezone: "Asia/Ho_Chi_Minh" }).success).toBe(true);
+  expect(profileFormUpdate({ ...form, date_of_birth: "29/02/2004" }).date_of_birth).toBe("2004-02-29");
 });
 test("sends only fields supported by UpdateProfileRequest and omits unspecified date/gender/timezone", () => {
   expect(profileFormUpdate(form)).toEqual({ full_name: "Nguyễn An", bio: "" });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
+import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useRef } from "react";
@@ -9,6 +10,7 @@ import { Icon, MotionView, useReducedMotionPreference } from "./design";
 import type { IconName } from "./design";
 import { softSurface } from "@/theme/surfaces";
 import { AnimatedSymbol } from "./AnimatedPopover";
+import { userFacingErrorText } from "@/utils/errors";
 
 export function AppButton({ title, onPress, onLongPress, loading = false, disabled = false, variant = "primary", style, accessibilityLabel, icon, symbol, description, compact = false, selected, iconOnly = false }: {
   title: string; onPress: () => void; loading?: boolean; disabled?: boolean;
@@ -40,21 +42,46 @@ export function AppButton({ title, onPress, onLongPress, loading = false, disabl
   </Pressable></Animated.View>;
 }
 
-export function AppTextInput({ label, error, trailing, ...props }: TextInputProps & { label: string; error?: string; trailing?: ReactNode }) {
+function AnimatedInputFrame({ color, backgroundColor, style, children }: {
+  color: string; backgroundColor: string; style: ViewStyle; children: ReactNode;
+}) {
+  const frame = useAnimatedStyle(() => ({
+    borderColor: withTiming(color, { duration: 180, reduceMotion: ReduceMotion.System }),
+    backgroundColor: withTiming(backgroundColor, { duration: 180, reduceMotion: ReduceMotion.System }),
+  }), [color, backgroundColor]);
+  return <Reanimated.View style={[style, frame]}>{children}</Reanimated.View>;
+}
+
+export function AppTextInput({ label, error, trailing, status, ...props }: TextInputProps & {
+  label: string; error?: string; trailing?: ReactNode; status?: "neutral" | "incomplete" | "complete";
+}) {
   const { colors: c, mode, spacing, radius, typography } = useAppTheme();
   const [focused, setFocused] = useState(false);
+  const fieldError = error && userFacingErrorText(error, "Giá trị chưa hợp lệ. Vui lòng kiểm tra lại.");
+  const color = fieldError ? c.danger : status === "incomplete" ? c.warning : status === "complete" ? c.success : focused ? c.primaryDark : c.border;
+  const surface = props.editable === false ? c.disabled : c.surface;
+  const backgroundColor = props.editable === false ? surface
+    : fieldError ? c.dangerSurface : status === "incomplete" ? c.inputIncomplete : status === "complete" ? c.inputComplete : surface;
+  const borderStyle: ViewStyle = {
+    flexDirection: "row", alignItems: "center", borderWidth: status !== undefined || error || focused ? 1 : 0.5,
+    borderRadius: radius.sm,
+  };
+  const input = <>
+    <TextInput keyboardAppearance={mode} {...props} accessibilityLabel={props.accessibilityLabel ?? label} placeholderTextColor={c.textMuted}
+      accessibilityHint={fieldError ?? props.accessibilityHint}
+      onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
+      selectionColor={c.primary} style={[{ ...typography.body, color: c.textPrimary, padding: spacing.md,
+        minHeight: 48, flex: 1, textAlignVertical: props.multiline ? "top" : "center" }, props.style]} />
+    {status === "complete" && !fieldError && <View pointerEvents="none" accessible={false} accessibilityElementsHidden style={{ paddingRight: spacing.sm }}>
+      <Icon name="check" color={c.success} size={18} />
+    </View>}
+    {trailing}
+  </>;
   return <View style={{ gap: spacing.sm }}>
     <Text style={{ ...typography.caption, fontWeight: "600", color: c.textPrimary }}>{label}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: error || focused ? 1 : 0.5, borderColor: error ? c.danger : focused ? c.primaryDark : c.border,
-      borderRadius: radius.sm, backgroundColor: props.editable === false ? c.disabled : c.surface }}>
-      <TextInput keyboardAppearance={mode} {...props} accessibilityLabel={props.accessibilityLabel ?? label} placeholderTextColor={c.textMuted}
-        accessibilityHint={error ?? props.accessibilityHint}
-        onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }}
-        selectionColor={c.primary} style={[{ ...typography.body, color: c.textPrimary, padding: spacing.md,
-          minHeight: 48, flex: 1, textAlignVertical: props.multiline ? "top" : "center" }, props.style]} />
-      {trailing}
-    </View>
-    {error && <Text accessibilityRole="alert" style={{ ...typography.caption, color: c.danger }}>{error}</Text>}
+    {status === undefined ? <View style={[borderStyle, { borderColor: color, backgroundColor: surface }]}>{input}</View>
+      : <AnimatedInputFrame color={color} backgroundColor={backgroundColor} style={borderStyle}>{input}</AnimatedInputFrame>}
+    {fieldError && <Text accessibilityRole="alert" style={{ ...typography.caption, color: c.danger }}>{fieldError}</Text>}
   </View>;
 }
 
@@ -98,13 +125,14 @@ export function EmptyState({ title, description, illustration }: { title: string
   return <View style={{ padding: spacing.xl, gap: spacing.sm, ...(illustration ? { alignItems: "center" as const, paddingVertical: 40 } : {}) }}>{illustration ?? <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 4 }}><Icon name="grid" color={c.primaryDark} size={24} /></View>}<Text style={{ ...typography.subheading, color: c.textPrimary }}>{title}</Text>
     {description && <Text style={{ ...typography.body, color: c.textMuted }}>{description}</Text>}</View>;
 }
-export function Feedback({ message, tone = "success" }: { message: string | null; tone?: "success" | "error" | "info" }) {
+export function Feedback({ message, tone = "success" }: { message: string | null; tone?: "success" | "error" | "info" | "warning" }) {
   const { colors: c, spacing, radius } = useAppTheme();
   if (!message) return null;
+  const accent = tone === "error" ? c.danger : tone === "warning" ? c.warning : tone === "success" ? c.success : c.primaryDark;
   return <View style={{ padding: spacing.md, borderRadius: radius.sm, backgroundColor: tone === "error" ? c.dangerSurface : c.primarySoft, flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>
-    <Icon name={tone === "error" ? "warning" : tone === "success" ? "check" : "info"} color={tone === "error" ? c.danger : tone === "success" ? c.success : c.primaryDark} size={20} />
+    <Icon name={tone === "error" || tone === "warning" ? "warning" : tone === "success" ? "check" : "info"} color={accent} size={20} />
     <Text accessibilityRole={tone === "error" ? "alert" : "text"} accessibilityLiveRegion="polite"
-      style={{ flex: 1, color: tone === "error" ? c.danger : tone === "success" ? c.success : c.textPrimary, lineHeight: 22 }}>{message}</Text>
+      style={{ flex: 1, color: tone === "info" ? c.textPrimary : accent, lineHeight: 22 }}>{tone === "error" ? userFacingErrorText(message) : message}</Text>
   </View>;
 }
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {

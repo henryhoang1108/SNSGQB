@@ -1,14 +1,15 @@
 import { z } from "zod";
 const id = z.number().int().positive().safe();
 const str = z.string().nullish(); const num = z.number().int().safe().nullish();
-const ratio = z.number().finite().min(0).max(1);
+const ratio = z.number({ invalid_type_error: "Nhập một số từ 0 đến 1." }).finite("Nhập một số từ 0 đến 1.").min(0, "Giá trị nhỏ nhất là 0.").max(1, "Giá trị lớn nhất là 1.");
 const distribution = z.object({ easy: ratio.optional(), medium: ratio.optional(), hard: ratio.optional(), unclassified: ratio.optional() });
 const sumsToOne = (values: (number | undefined)[]) => Math.abs(values.reduce<number>((sum, v) => sum + (v ?? 0), 0) - 1) <= 1e-6;
 export const difficultySchema = distribution.refine(d => sumsToOne(Object.values(d)), "Tổng tỷ lệ độ khó phải bằng 1");
 const topicKey = z.string().refine(key => key === "untagged" || (/^[1-9]\d*$/.test(key) && Number.isSafeInteger(Number(key))), "Chọn chủ đề của môn học");
 const topicWeights = z.record(topicKey, ratio).refine(values => sumsToOne(Object.values(values)), "Tổng trọng số chủ đề phải bằng 1");
-export const generateExamSchema = z.object({ subject_id: id, class_ids: z.array(id).min(1, "Chọn ít nhất một lớp"),
-  title: z.string().optional(), question_count: z.number().int().positive("Số câu phải là số nguyên dương").max(2147483647).optional(),
+const examSubject = z.number({ invalid_type_error: "Chọn môn học để tạo đề.", required_error: "Chọn môn học để tạo đề." }).int().positive().safe();
+export const generateExamSchema = z.object({ subject_id: examSubject, class_ids: z.array(id).min(1, "Chọn ít nhất một lớp"),
+  title: z.string().optional(), question_count: z.number({ invalid_type_error: "Nhập số câu bằng chữ số." }).int("Số câu phải là số nguyên.").positive("Số câu phải là số nguyên dương").max(2147483647, "Số câu vượt quá giới hạn.").optional(),
   difficulty_distribution: difficultySchema.optional(), topic_weights: topicWeights.optional(),
   shuffle_options: z.boolean().optional(), include_answer_key: z.boolean().optional() });
 export type GenerateExam = z.infer<typeof generateExamSchema>;
@@ -41,13 +42,25 @@ export type ExportOptions = z.infer<typeof exportOptionsSchema>;
 export type SubjectExportOptions = z.infer<typeof subjectExportOptions>;
 export interface GenerateForm { subjectId: number | null; classIds: number[]; title: string; count: string; useDifficulty: boolean; easy: string; medium: string; hard: string; unclassified: string; topics: { key: string; weight: string }[]; shuffle: boolean; answerKey: boolean }
 function decimal(value: string) { return value.trim() ? Number(value.replace(",", ".")) : NaN; }
+export function ratioProgress(inputs: readonly string[]) {
+  const values = inputs.map(decimal);
+  if (values.some(value => !ratio.safeParse(value).success)) {
+    return { tone: "info", message: "Điền đủ các giá trị từ 0 đến 1 để tính tổng." } as const;
+  }
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const number = (value: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 8 }).format(value);
+  if (sumsToOne(values)) return { tone: "success", message: "Tổng bằng 1. Đã đủ." } as const;
+  const remainder = number(Math.abs(1 - total));
+  return total < 1
+    ? { tone: total >= 0.9 ? "warning" : "info", message: `Tổng ${number(total)}/1 · Còn thiếu ${remainder}` } as const
+    : { tone: "error", message: `Tổng ${number(total)}/1 · Vượt ${remainder}` } as const;
+}
 export function mapGenerateForm(form: GenerateForm): GenerateExam {
   const topic_weights: Record<string, number> = Object.create(null);
   for (const topic of form.topics) {
     const name = topic.key;
     if (Object.hasOwn(topic_weights, name)) throw new Error("Các chủ đề phải không trùng.");
-    const weight = decimal(topic.weight); if (!Number.isFinite(weight)) throw new Error("Trọng số chủ đề phải là số hữu hạn.");
-    topic_weights[name] = weight;
+    topic_weights[name] = decimal(topic.weight);
   }
   return generateExamSchema.parse({ subject_id: form.subjectId, class_ids: [...new Set(form.classIds)],
     ...(form.title.trim() ? { title: form.title.trim() } : {}), ...(form.count.trim() ? { question_count: decimal(form.count) } : {}),

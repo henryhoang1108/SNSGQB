@@ -122,7 +122,7 @@ test("enrolling by code and ID shows the batch result and refetches the roster a
   });
   jest.mocked(api.post).mockImplementation(async () => {
     saved = true;
-    return { total_enrolled: 1, already_enrolled_count: 0, not_found_count: 1, not_found_codes: ["missing"] };
+    return { total_enrolled: 1, already_enrolled_count: 0, not_found_count: 2, not_found_codes: ["missing"], not_found_user_ids: [999] };
   });
   await render(<CourseClassDetailScreen />);
   await waitFor(() => expect(button("Ghi danh sinh viên")).toBeDefined());
@@ -131,14 +131,16 @@ test("enrolling by code and ID shows the batch result and refetches the roster a
   await act(async () => field("ID tài khoản sinh viên")!.props.onChangeText("4.7"));
   await act(async () => button("Xác nhận ghi danh")!.props.onPress());
   expect(api.post).not.toHaveBeenCalled();
-  await act(async () => field("ID tài khoản sinh viên")!.props.onChangeText("4; 4"));
+  await act(async () => field("ID tài khoản sinh viên")!.props.onChangeText("4; 4; 999"));
   await act(async () => button("Xác nhận ghi danh")!.props.onPress());
   await waitFor(() => {
     expect(root.container.queryAll(n => n.type === "Text" && n.children.includes("Minh"))).toHaveLength(1);
-    expect(root.container.queryAll(n => n.type === "Feedback" && n.props.message?.includes("Đã thêm 1 · Đã có trong lớp 0 · Không tìm thấy 1"))).toHaveLength(1);
+    expect(root.container.queryAll(n => n.type === "Feedback" && n.props.message?.includes("Đã thêm 1 · Đã có trong lớp 0 · Không tìm thấy 2"))).toHaveLength(1);
+    expect(field("Mã số sinh viên")!.props.value).toBe("missing");
+    expect(field("ID tài khoản sinh viên")!.props.value).toBe("999");
     expect(client.getQueryData(teachingKeys.detail(questionBankScope(), 42))).toMatchObject({ total_students: 1 });
   });
-  expect(api.post).toHaveBeenCalledWith(path + "/42/students", { student_codes: ["004", "missing"], student_user_ids: [4] }, { skipRefresh: true });
+  expect(api.post).toHaveBeenCalledWith(path + "/42/students", { student_codes: ["004", "missing"], student_user_ids: [4, 999] }, { skipRefresh: true });
 });
 
 test("a lecturer cannot enroll in a colleague's class, and student service calls send no request", async () => {

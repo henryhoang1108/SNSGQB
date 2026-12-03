@@ -1,4 +1,11 @@
-import { formatDateTime } from "../src/utils/date-time";
+import { formatDate, formatDateTime } from "../src/utils/date-time";
+
+test("the calendar date follows the display timezone across midnight", () => {
+  const timestamp = "2026-12-01T17:03:00Z";
+  expect(formatDate(timestamp, "Asia/Ho_Chi_Minh")).toBe("02/12/2026");
+  expect(formatDate(timestamp, "UTC")).toBe("01/12/2026");
+  expect(formatDate("invalid")).toBeNull();
+});
 
 test.each([
   ["2026-11-11T01:05:06.123Z", "11/11/2026 · 08:05"],
