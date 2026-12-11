@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { z } from "zod";
 import { api, ApiError, request } from "@/api/client";
 import { questionBankScope } from "@/features/questionbank/selection.store";
@@ -9,7 +10,7 @@ import { useAuthStore } from "@/store/auth.store";
 export function assertPracticeOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
 }
-function idPath(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID không hợp lệ."); return id; }
+function idPath(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); return id; }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw);
   if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi luyện tập không hợp lệ.", 200);
@@ -26,7 +27,7 @@ export async function loadPracticeSession(owner: string, id: number, signal?: Ab
   const previous = usePracticeState.getState();
   const raw = await api.get<unknown>(`/sessions/${id}/questions`, undefined, { signal });
   assertPracticeOwner(owner); const data = parse(sessionQuestionsSchema, raw);
-  if (data.session_id != null && data.session_id !== id) throw new ApiError("INVALID_RESPONSE", "ID phiên phản hồi không khớp.", 200);
+  if (data.session_id != null && data.session_id !== id) throw new ApiError("INVALID_RESPONSE", "Dữ liệu nhận về chưa khớp. Vui lòng tải lại.", 200);
   if (previous.owner === owner && !signal?.aborted) {
     for (const q of data.questions ?? []) {
       const key = `${id}:${q.question_id}`;
@@ -101,7 +102,7 @@ export async function sendPracticeAction(owner: string, questionId: number, acti
   assertPracticeOwner(owner); idPath(questionId);
   const lock = `${owner}:${questionId}:${action.kind}`;
   if (inFlight.has(lock)) throw new Error("Yêu cầu đang được gửi. Vui lòng chờ.");
-  if (action.kind === "answer" && action.question.question_id !== questionId) throw new Error("ID câu hỏi không khớp.");
+  if (action.kind === "answer" && action.question.question_id !== questionId) throw new Error("Dữ liệu nhận về chưa khớp. Vui lòng tải lại.");
   const body = action.kind === "answer" ? mapAnswer(action.question, action.selected)
     : action.kind === "rate" ? rateRequestSchema.parse(action) : reportRequestSchema.parse(action);
   inFlight.add(lock);
@@ -134,5 +135,5 @@ export function practiceError(error: unknown) {
     if (error.status === 409) return "Bạn đã trả lời câu này. Hãy tải lại để xem kết quả.";
     if (error.status === 412) return "Câu hỏi đã thay đổi. Hãy tải lại câu hỏi, đọc lại và chọn đáp án mới.";
   }
-  return error instanceof Error ? error.message : "Không thực hiện được yêu cầu.";
+  return errorMessage(error, "Không thực hiện được yêu cầu.");
 }

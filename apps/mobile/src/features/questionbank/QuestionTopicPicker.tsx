@@ -21,7 +21,7 @@ export function QuestionTopicPicker({ subjectId, value, savedName, disabled, onC
   }
   return <View style={{ gap: 8 }}>
     <Text style={{ ...typography.caption, color: colors.textPrimary }}>Chủ đề (tùy chọn)</Text>
-    <AppButton title={value == null ? "Chọn chủ đề" : label ?? `Chủ đề #${value}`} variant="secondary"
+    <AppButton title={value == null ? "Chọn chủ đề" : label ?? "Chủ đề"} variant="secondary"
       disabled={disabled} onPress={() => setOpen(!open)} />
     {open && <>
       {catalog.isPending ? <LoadingState /> : catalog.error

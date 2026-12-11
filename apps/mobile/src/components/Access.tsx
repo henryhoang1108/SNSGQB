@@ -1,6 +1,7 @@
 import { Redirect, router, Slot } from "expo-router";
 import { Text, View } from "react-native";
 import { useAuthStore } from "@/store/auth.store";
+import { hasSession } from "@/features/auth/access-policy";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { AppButton, Feedback, LoadingState, ScreenContainer } from "./ui";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
@@ -24,9 +25,9 @@ export function SessionRequired({ fullSafeArea = true, feature }: { fullSafeArea
 }
 
 export function ProtectedLayout({ children }: { children?: React.ReactNode }) {
-  const { user, accessToken, hydrated } = useAuthStore();
-  if (!hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
-  if ((!user || !accessToken || isKnownExpiredToken(accessToken))) return <Redirect href="/(auth)/login" />;
+  const auth = useAuthStore();
+  if (!auth.hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
+  if (!hasSession(auth)) return <Redirect href="/(auth)/login" />;
   return <>{children ?? <Slot />}</>;
 }
 export function LecturerOnly({ children }: { children: React.ReactNode }) {

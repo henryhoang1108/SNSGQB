@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { z } from "zod";
 import { searchSystem } from "@/features/discovery/service";
 import { api, ApiError, request } from "@/api/client";
@@ -9,7 +10,7 @@ import { recordBlock, useBlockState } from "./block-state";
 export function assertRelationOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
 }
-function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID người dùng không hợp lệ."); }
+function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi quan hệ người dùng không hợp lệ.", 200); return result.data; }
 export async function searchUsers(owner: string, term: string, after?: number, signal?: AbortSignal) {
   assertRelationOwner(owner); return searchSystem(owner, term, "USER", after, signal);
@@ -19,7 +20,7 @@ export async function getPublicUser(owner: string, id: number, signal?: AbortSig
   if (useBlockState.getState().owner === owner && useBlockState.getState().blocked[id]) throw new ApiError("BLOCKED", "Bạn đã chặn tài khoản này. Bỏ chặn để xem hồ sơ.", 403);
   const raw = await api.get<unknown>(`/users/${id}`, undefined, { signal }); assertRelationOwner(owner);
   const profile = parse(publicUserSchema, raw);
-  if (profile.user_id != null && profile.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Hồ sơ không khớp ID yêu cầu.", 200);
+  if (profile.user_id != null && profile.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Dữ liệu nhận về chưa khớp. Vui lòng tải lại.", 200);
   return profile;
 }
 export async function getRelationshipStats(owner: string, id: number, signal?: AbortSignal) {
@@ -29,7 +30,7 @@ export async function getRelationshipStats(owner: string, id: number, signal?: A
   }
   const raw = await api.get<unknown>(`/users/${id}/relationship-stats`, undefined, { signal }); assertRelationOwner(owner);
   const stats = parse(relationshipStatsSchema, raw);
-  if (stats.user_id != null && stats.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Thống kê quan hệ không khớp ID yêu cầu.", 200);
+  if (stats.user_id != null && stats.user_id !== id) throw new ApiError("INVALID_RESPONSE", "Dữ liệu nhận về chưa khớp. Vui lòng tải lại.", 200);
   return stats;
 }
 export const listPaths = { friends: "/friendships", received: "/friendships/requests/received", sent: "/friendships/requests/sent", following: "/follows/following", followers: "/follows/followers", blocked: "/blocks" } as const;
@@ -97,7 +98,7 @@ export class BlockVerificationError extends ApiError {
   readonly blockVerificationFailed = true;
   constructor(error: unknown) {
     super(error instanceof ApiError ? error.code : "BLOCK_UNKNOWN",
-      error instanceof Error ? error.message : "Chưa xác minh được danh sách chặn.",
+      errorMessage(error, "Chưa xác minh được danh sách chặn."),
       error instanceof ApiError ? error.status : 0);
   }
 }
@@ -138,10 +139,10 @@ export function relationshipError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === "ROLE" || error.code === "SELF") return error.message;
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code)) return "Kết quả có thể chưa xác định do kết nối/phản hồi gián đoạn. Tải lại trạng thái trước khi thử tiếp; không tự gửi lại.";
-    if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên được cấp hợp lệ.";
-    if (error.status === 403) return "Backend từ chối: tài khoản không hoạt động, quan hệ bị chặn hoặc thao tác không đủ quyền/cùng vai trò.";
+    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 403) return "Không thực hiện được thao tác này với tài khoản đó.";
     if (error.status === 404) return "Không tìm thấy tài khoản hoặc quan hệ/lời mời hiện không còn tồn tại.";
     if (error.status === 409) return "Quan hệ đã thay đổi, lời mời đang chờ/đã được chấp nhận hoặc người dùng đã bị chặn. Hãy tải lại dữ liệu.";
   }
-  return error instanceof Error ? error.message : "Không thực hiện được thao tác quan hệ.";
+  return errorMessage(error, "Không thực hiện được thao tác quan hệ.");
 }

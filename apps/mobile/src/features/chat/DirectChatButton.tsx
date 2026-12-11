@@ -11,7 +11,7 @@ export function DirectChatButton({ owner, userId, compact = false, onFeedback }:
   const sameTarget = mutation.variables?.owner === owner && mutation.variables.action.kind === "direct" && mutation.variables.action.targetUserId === userId;
   const knownId = sameTarget && mutation.data?.kind === "direct" ? mutation.data.data.conversation_id : null;
   const error = sameTarget && mutation.error ? chatError(mutation.error, "direct") : null;
-  const info = mutation.isSuccess && sameTarget && (!compact || knownId == null) ? compact ? "Chưa mở được hội thoại. Vui lòng kiểm tra danh sách tin nhắn." : "Server đã trả hội thoại. Nếu thiếu ID, hãy kiểm tra danh sách tin nhắn trước khi tạo lại." : null;
+  const info = mutation.isSuccess && sameTarget && (!compact || knownId == null) ? compact ? "Chưa mở được hội thoại. Vui lòng kiểm tra danh sách tin nhắn." : "Đã tạo hội thoại. Nếu chưa thấy, hãy mở danh sách tin nhắn." : null;
   const message = error ?? info; const tone = error ? "error" as const : "info" as const;
   useEffect(() => { onFeedback?.(message ? { owner, userId, tone, message } : null); }, [onFeedback, message, tone, owner, userId]);
   return <><AppButton compact={compact} icon={compact ? "chat" : undefined} title={knownId != null ? "Mở hội thoại" : "Nhắn tin"} disabled={mutation.isPending || (mutation.isSuccess && sameTarget && knownId == null)} loading={mutation.isPending} onPress={() => {

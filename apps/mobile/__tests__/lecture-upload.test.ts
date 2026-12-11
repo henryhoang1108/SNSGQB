@@ -70,7 +70,7 @@ test("resumes server-confirmed parts, reads the exact remaining bytes, and retur
 test("a failed part skips completion, and retry with the same UUID can recover a completed object", async () => {
   backend.mockResolvedValueOnce(reply({ id, part_size: 2, uploaded_parts: [] })).mockResolvedValueOnce(signed);
   jest.mocked(uploadBytes).mockResolvedValueOnce({ ok: false, status: 503 } as Awaited<ReturnType<typeof uploadBytes>>);
-  await expect(uploadLectureVideo(owner, upload, signal, jest.fn())).rejects.toThrow("503");
+  await expect(uploadLectureVideo(owner, upload, signal, jest.fn())).rejects.toThrow("Tải phần video thất bại");
   expect(backend).toHaveBeenCalledTimes(2);
   expect(handle.close).toHaveBeenCalledTimes(1);
   backend.mockResolvedValueOnce(reply({ id, part_size: 2, media }));

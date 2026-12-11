@@ -15,7 +15,7 @@ export const searchResult = z.object({ type: searchType.nullish(), relevance_sco
 });
 export const searchPageSchema = z.object({ items: z.array(searchResult).nullish(), pagination, total_hits: num });
 export type SearchResult = z.infer<typeof searchResult>;
-export type Destination = { pathname: "/social/post" | "/social/user" | "/question/subject" | "/question/practice-session" | "/chat/room"; params: Record<string, string> };
+export type Destination = { pathname: "/social/post" | "/social/user" | "/question/subject" | "/question/practice-session" | "/chat/room" | "/badges/detail"; params: Record<string, string> };
 function target(pathname: Destination["pathname"], key: string, value: unknown): Destination | null {
   const parsed = id.safeParse(value); return parsed.success ? { pathname, params: { [key]: String(parsed.data) } } : null;
 }
@@ -35,7 +35,7 @@ export function searchDestination(item: SearchResult): Destination | null {
 }
 export function searchSummary(item: SearchResult) {
   switch (item.type) {
-    case "USER": return { title: item.user?.full_name ?? "Người dùng", body: [item.user?.school_faculty, item.user?.major, item.user?.bio].filter(Boolean).join(" · "), avatar: item.user?.avatar_url };
+    case "USER": return { title: item.user?.full_name ?? "Người dùng", body: [item.user?.school_faculty, item.user?.major, item.user?.bio].filter(Boolean).join(" · "), avatar: item.user?.avatar_url, frame: item.user?.avatar_frame_url ?? item.user?.frame_url };
     case "POST": return { title: item.post?.author_name ?? "Bài viết", body: item.post?.content };
     case "SUBJECT": return { title: item.subject?.subject_name ?? "Môn học", body: item.subject?.subject_code };
     case "QUESTION": return { title: item.question?.question_code ?? "Câu hỏi", body: item.question?.content };
@@ -65,7 +65,8 @@ export function notificationDestination(item: Notification): Destination | null 
     case "POST": return target("/social/post", "postId", item.target.target_id);
     case "SESSION": return target("/question/practice-session", "sessionId", item.target.target_id);
     case "CONVERSATION": return target("/chat/room", "conversationId", item.target.target_id);
-    default: return null; // No badge route or standalone question endpoint/route.
+    case "BADGE": return target("/badges/detail", "badgeId", item.target.target_id);
+    default: return null; // No standalone question endpoint/route.
   }
 }
 export function uniqueNotifications(pages: z.infer<typeof notificationPageSchema>[]) {

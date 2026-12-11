@@ -22,7 +22,7 @@ export function ReviewWarnings({ warnings, sessionId, questionId }: {
   return <View style={{ gap: 8 }}>
     {warnings.map((w, i) => <View key={w.similar_question_id ?? i}>
       <Feedback tone="info" message={[w.kind ? kinds[w.kind] : "Có cảnh báo trùng",
-        w.similar_question_id != null ? `Câu #${w.similar_question_id}` : null,
+        w.similar_question_id != null ? "Câu hỏi tương tự" : null,
         w.scope && scopes[w.scope], w.tier, w.similarity_score != null ? `${Math.round(w.similarity_score * 100)}%` : null,
         w.hamming_distance != null ? `Khoảng cách Hamming ${w.hamming_distance}` : null, w.matched_snippet].filter(Boolean).join(" · ")} />
       {w.media_url && <SocialImage uri={w.media_url} />}
@@ -44,9 +44,9 @@ type EditLog = NonNullable<ReviewQuestion["edit_log"]>;
 function snapshotText(state: EditLog["before_state"]) {
   if (!state) return "Chưa có dữ liệu";
   const options = (state.options ?? []).map(o => [o.key, o.text, o.is_correct ? "✓" : null,
-    o.media_url ?? (o.media_id ? `Ảnh #${o.media_id}` : null)].filter(Boolean).join(" · "));
+    o.media_url ?? (o.media_id ? "Ảnh đính kèm" : null)].filter(Boolean).join(" · "));
   return [state.content, ...options,
-    state.explanation, state.topic_id != null && `Chủ đề #${state.topic_id}`, state.difficulty && difficultyLabels[state.difficulty],
+    state.explanation, state.topic_id != null && "Chủ đề", state.difficulty && difficultyLabels[state.difficulty],
     state.status, state.rejection_code, state.rejection_reason].filter(Boolean).join("\n") || "Chưa có dữ liệu";
 }
 export function ReviewHistory({ log }: { log: EditLog }) {

@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { api, ApiError, request } from "@/api/client";
 import { z } from "zod";
 import { questionBankScope } from "./selection.store";
@@ -29,12 +30,12 @@ const locks = new Set<string>();
 export function submissionMutationError(error: unknown) {
   if (error instanceof ApiError) {
     if (["NETWORK", "TIMEOUT", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả sửa/xóa chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Không gửi lại ngay; hãy tải lại chi tiết hoặc xác minh với người quản lý.";
-    if (error.status === 401) return "Cần phiên backend hợp lệ. Yêu cầu sửa/xóa không được tự gửi lại.";
-    if (error.status === 403) return `Backend từ chối: không có quyền hoặc phiên không còn được phép sửa/xóa. Đang làm mới dữ liệu. ${error.message}`;
+    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi thử lại.";
+    if (error.status === 403) return "Bạn không có quyền sửa/xóa phiên này, hoặc phiên đã được chuyển sang duyệt. Đang làm mới dữ liệu.";
     if (error.status === 404) return "Không tìm thấy phiên hoặc phiên đã bị xóa. Danh sách và chi tiết đang được làm mới.";
     if (error.status === 409) return `Phiên đã thay đổi hoặc có xung đột. Đang làm mới dữ liệu; nội dung sửa được giữ lại. ${error.message}`;
   }
-  return error instanceof Error ? error.message : "Không thực hiện được thao tác. Không có dữ liệu nào bị xóa ở phía ứng dụng.";
+  return errorMessage(error, "Không thực hiện được thao tác. Không có dữ liệu nào bị xóa ở phía ứng dụng.");
 }
 export async function mutateSubmission(owner: string, id: number, draft?: EditProposal) {
   assertSubmissionScope(owner);
@@ -45,7 +46,7 @@ export async function mutateSubmission(owner: string, id: number, draft?: EditPr
   try {
     const current = await getMySubmission(owner, id);
     assertSubmissionScope(owner);
-    if (!mayManageSubmission(current)) throw new ApiError("STATE_CHANGED", "Phiên đã đổi trạng thái; chỉ phiên PENDING được sửa/xóa.", 409);
+    if (!mayManageSubmission(current)) throw new ApiError("STATE_CHANGED", "Phiên đã được đưa vào duyệt nên không sửa hoặc xóa được nữa.", 409);
     // Explicitly disable token-refresh replay for both PUT and DELETE.
     await request<unknown>(`/sessions/my-submissions/${id}`, { method: draft ? "PUT" : "DELETE", body: payload, skipRefresh: true });
     assertSubmissionScope(owner);

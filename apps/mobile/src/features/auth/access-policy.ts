@@ -18,3 +18,8 @@ export function isOnboardingApi(path: string, method: string) {
   return method === "POST" && (path === "/auth/change-password" ||
     path === "/auth/email-verification/request" || path === "/auth/email-verification/confirm");
 }
+
+/** Signed in: a live, unexpired token, or reopened offline from the profile saved on this device. */
+export function hasSession(s: { user: unknown; accessToken: string | null; offline?: boolean }) {
+  return !!s.user && (s.offline === true || (!!s.accessToken && !isKnownExpiredToken(s.accessToken)));
+}

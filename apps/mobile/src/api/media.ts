@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { assertOnline } from "@/store/network.store";
 
 export type UploadFile = Omit<components["schemas"]["PresignFileItem"], "file_size"> & { data: Blob };
-const httpsUrl = z.string().url().refine(value => value.startsWith("https://"), "URL tải lên phải dùng HTTPS.");
+const httpsUrl = z.string().url().refine(value => value.startsWith("https://"), "Liên kết tải lên không an toàn. Vui lòng thử lại.");
 const responseSchema = z.object({ presigned_urls: z.array(z.object({
   object_key: z.string().min(1), upload_url: httpsUrl, public_url: httpsUrl,
   expires_in_seconds: z.number().positive(),
@@ -45,7 +45,7 @@ export async function uploadMediaItems(files: UploadFile[], options: UploadOptio
       // R2 expects binary bytes, with no API bearer token or envelope.
       const result = await fetch(signed.upload_url, { method: "PUT", body: file.data,
         headers: { "Content-Type": file.content_type }, signal: controller.signal });
-      if (!result.ok) throw new Error(`Tải tệp thất bại (HTTP ${result.status}).`);
+      if (!result.ok) throw new Error(`Tải tệp thất bại.`);
     } finally { clearTimeout(timeout); options.signal?.removeEventListener("abort", abort); }
   }
   const urls = response.presigned_urls.map(item => item.public_url);

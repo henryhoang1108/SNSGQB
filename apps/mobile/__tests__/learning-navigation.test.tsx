@@ -5,6 +5,8 @@ jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard"
 jest.mock("@/components/design", () => ({ Eyebrow: "Eyebrow", Icon: "Icon", Brand: "Brand", StudyArtwork: "StudyArtwork" }));
 jest.mock("@/components/ReferenceArtwork", () => ({ LeafSprig: "LeafSprig" }));
 jest.mock("@/components/SegmentedControl", () => ({ SegmentedControl: "SegmentedControl" }));
+jest.mock("../src/features/questionbank/CatalogHero", () => ({ CatalogHero: "CatalogHero" }));
+jest.mock("@/components/Chip", () => ({ Chip: "Chip", SearchField: "SearchField" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 let mockRole = "STUDENT";
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector({ user: { role: mockRole } }) }));
@@ -90,7 +92,7 @@ test("the learning catalog also opens the existing video library", () => {
 });
 
 test("the teaching management entry is visible only to lecturers", () => {
-  const entry = () => nodes(CatalogScreen().props.header).find(node => node.props?.title === "Quản lý lớp học phần");
+  const entry = () => nodes(CatalogScreen().props.header).find(node => node.props?.accessibilityLabel === "Quản lý lớp học phần");
   expect(entry()).toBeUndefined();
   mockRole = "LECTURER";
   entry().props.onPress();

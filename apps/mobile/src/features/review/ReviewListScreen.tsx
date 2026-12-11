@@ -38,16 +38,16 @@ function ReviewList() {
   function selectCourse(value?: number) { setCourse(value); setPage(undefined); setShowClasses(false); }
   return <ScreenContainer refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}>
     <ProposalHeading title="Xét duyệt câu hỏi" description="Các phiên thuộc lớp học phần bạn phụ trách." icon="check" />
-    <AppTextInput label="Tìm tiêu đề, mã phiên, môn, lớp, học kỳ hoặc ID phiên" value={search} returnKeyType="search"
+    <AppTextInput label="Tìm theo tiêu đề, mã phiên, môn hoặc lớp" value={search} returnKeyType="search"
       onChangeText={value => { setSearch(value); setPage(undefined); }} />
-    <AppButton title={course == null ? "Tất cả lớp phụ trách" : selected?.class_code ?? `Lớp #${course}`}
+    <AppButton title={course == null ? "Tất cả lớp phụ trách" : selected?.class_code ?? "Lớp học phần"}
       variant="secondary" onPress={() => setShowClasses(!showClasses)} />
     {showClasses && <View style={{ gap: 8 }}>
       {course != null && <AppButton title="Tất cả lớp phụ trách" variant="ghost" onPress={() => selectCourse()} />}
       {classes.error ? <ErrorState message={errorMessage(classes.error)} onRetry={() => void classes.refetch()} />
         : classes.isPending ? <LoadingState /> : !choices.length ? <EmptyState title="Chưa có lớp phụ trách" />
         : choices.map((c, i) => <AppButton key={c.course_class_id ?? i} compact variant="ghost" selected={course === c.course_class_id}
-          title={[c.class_code, c.subject_name, c.semester_name].filter(Boolean).join(" · ") || `Lớp #${c.course_class_id}`}
+          title={[c.class_code, c.subject_name, c.semester_name].filter(Boolean).join(" · ") || "Lớp học phần"}
           disabled={c.course_class_id == null} onPress={() => selectCourse(c.course_class_id!)} />)}
     </View>}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

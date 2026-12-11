@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View, type ViewProps } from "react-native";
+import type { StickyQuestion } from "@/components/StickyQuestionHeader";
 import { AppButton, AppCard, AppTextInput, Feedback } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -10,7 +11,9 @@ import { QuestionImageControl } from "./QuestionImageControl";
 import { QuestionOptionsEditor } from "./QuestionOptionsEditor";
 import { QuestionTopicPicker } from "./QuestionTopicPicker";
 
-export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourceLabel, onMediaBusyChange }: {
+type Track = (index: number, item: StickyQuestion) => { onLayout: NonNullable<ViewProps["onLayout"]> };
+export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourceLabel, onMediaBusyChange, track, focusIndex }: {
+  track?: Track; focusIndex?: number;
   draft: Proposal; disabled: boolean; errors: Record<string, string>;
   subjectId?: number | null;
   edit: (fn: (draft: Proposal) => Proposal) => void;
@@ -24,21 +27,22 @@ export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourc
     <ProposalFields draft={draft} disabled={locked} titleError={errors.title} onEdit={edit} sourceLabel={sourceLabel} />
     <ProposalSection title={`Câu hỏi · ${draft.questions.length}`} detail="Ít nhất 3 câu mỗi phiên. Có thể chọn nhiều đáp án đúng." icon="book" />
     <Feedback tone="error" message={errors.questions || null} />
-    {draft.questions.map((q, i) => <ProposalQuestionCard key={i} question={q} subjectId={subjectId} index={i} disabled={locked} errors={errors} onMediaBusyChange={mediaBusy}
+    {draft.questions.map((q, i) => <ProposalQuestionCard key={i} track={track} defaultOpen={focusIndex != null ? i === focusIndex : undefined} question={q} subjectId={subjectId} index={i} disabled={locked} errors={errors} onMediaBusyChange={mediaBusy}
       update={fn => edit(d => ({ ...d, questions: d.questions.map((value, j) => j === i ? fn(value) : value) }))}
       remove={() => Alert.alert("Xóa câu hỏi?", "Nội dung câu này sẽ bị xóa khỏi bản nháp.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => edit(d => ({ ...d, questions: d.questions.filter((_, j) => j !== i) })) }])} />)}
     <AppButton icon="plus" title="Thêm câu hỏi" variant="secondary" disabled={locked} onPress={() => edit(d => ({ ...d, questions: [...d.questions, newQuestion()] }))} />
   </>;
 }
 
-export function ProposalQuestionCard({ question: q, subjectId, index: i, disabled, errors, update, remove, onMediaBusyChange }: {
+export function ProposalQuestionCard({ question: q, subjectId, index: i, disabled, errors, update, remove, onMediaBusyChange, track, defaultOpen, removeLabel }: {
+  track?: Track; defaultOpen?: boolean; removeLabel?: string;
   question: DraftQuestion; index: number; disabled: boolean; errors: Record<string, string>;
   subjectId?: number | null;
   update: (fn: (question: DraftQuestion) => DraftQuestion) => void; remove: () => void;
   onMediaBusyChange?: (busy: boolean) => void;
 }) {
   const { colors: c } = useAppTheme();
-  const [open, setOpen] = useState(i === 0);
+  const [open, setOpen] = useState(defaultOpen ?? i === 0);
   // Keep validation failures visible even when a card was collapsed.
   const hasErrors = Object.keys(errors).some(key => key === `questions.${i}` || key.startsWith(`questions.${i}.`));
   const expanded = open || hasErrors;
@@ -46,7 +50,8 @@ export function ProposalQuestionCard({ question: q, subjectId, index: i, disable
     // Editing clears parent errors; retain the open card and keyboard focus.
     if (!disabled) { setOpen(true); update(fn); }
   };
-  return <AppCard style={{ padding: 18, gap: 18, ...(hasErrors ? { borderColor: c.danger } : {}) }}>
+  return <AppCard style={{ padding: 18, gap: 18, ...(hasErrors ? { borderColor: c.danger } : {}) }}
+    {...(expanded ? track?.(i, { number: i + 1, detail: q.content.trim() ? undefined : "Chưa có nội dung", content: q.content.trim() || null }) : undefined)}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Câu ${i + 1}: ${expanded ? "Thu gọn" : "Mở nội dung"}`} accessibilityState={{ expanded }}
         onPress={() => setOpen(value => !value)} style={{ flex: 1, minHeight: 48, flexDirection: "row", gap: 12, alignItems: "center" }}>
@@ -54,7 +59,7 @@ export function ProposalQuestionCard({ question: q, subjectId, index: i, disable
         <View style={{ flex: 1, gap: 4 }}><Text style={{ fontSize: 16, fontWeight: "600", color: c.textPrimary }}>Câu {i + 1}</Text><Text numberOfLines={1} style={{ color: hasErrors ? c.danger : c.textMuted, fontSize: 12 }}>{hasErrors ? "Cần kiểm tra lại nội dung" : q.content.trim() || "Nhập nội dung câu hỏi"}</Text></View>
         <View style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}><Icon name="chevron" size={15} color={c.textMuted} /></View>
       </Pressable>
-      <AppButton compact iconOnly icon="trash" title={`Xóa câu hỏi ${i + 1}`} variant="ghost" disabled={disabled} onPress={remove} />
+      <AppButton compact iconOnly icon="trash" title={removeLabel ?? `Xóa câu hỏi ${i + 1}`} variant="ghost" disabled={disabled} onPress={remove} />
     </View>
     {expanded && <>
       {subjectId != null && <QuestionTopicPicker subjectId={subjectId} value={q.topic_id}

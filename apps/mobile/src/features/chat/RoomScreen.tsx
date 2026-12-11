@@ -1,9 +1,9 @@
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useEffect, useRef, useState } from "react";
-import { Alert, AppState, FlatList, KeyboardAvoidingView, Platform, ScrollView, Text, View, type TextInputInstance } from "react-native";
+import { ActivityIndicator, Alert, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type TextInputInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
-import { AppButton, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { AppButton, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -12,7 +12,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { SocialSheet } from "@/features/social/SocialSheet";
 import { useChatMutation, useChatOwner, useMessages, useVisibleConversation } from "./queries";
 import { mergeMessages, messagesStackTogether, type Message } from "./model";
-import { ConnectionStatus, MessageBubble } from "./components";
+import { ConnectionDot, ConnectionStatus, MessageBubble } from "./components";
 import { MessageMenu, messageActions, type MessageAction } from "./MessageMenu";
 import { ComposerBar } from "./ComposerBar";
 import { chatError } from "./service";
@@ -21,7 +21,7 @@ import { useRoomComposer } from "./useRoomComposer";
 import { useRoomActivity } from "./useRoomActivity";
 import { useChatConnection } from "./connection.store";
 import { chatRealtimeAdapter } from "./realtime.adapter";
-import { formatDate } from "@/utils/date-time";
+import { formatDate, chatDayLabel } from "@/utils/date-time";
 
 import { canUseHiddenRoom, isHiddenVaultOpen, leaveHiddenRoom, returnToHiddenList, useHiddenVault } from "./hidden-vault";
 
@@ -40,7 +40,7 @@ function RoomAccess({ owner, id, vault }: { owner: string; id: number | null; va
     return () => { leaveHiddenRoom(owner, id); };
   }, [vault, focused, owner, id]);
 
-  if (id == null) return <ScreenContainer><EmptyState title="ID hội thoại không hợp lệ" /></ScreenContainer>;
+  if (id == null) return <ScreenContainer><EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /></ScreenContainer>;
   if (vault && focused && isHiddenVaultOpen(owner, state) && state.roomId === id && state.visibleHidden[id]) {
     return <Room key={state.epoch} owner={owner} id={id} vaultEpoch={state.epoch} />;
   }
@@ -110,22 +110,50 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const type = history?.conversation_type;
   const canSend = active && connected && !query.isPending;
   if (vaultEpoch !== undefined && !foreground) return <ScreenContainer>{null}</ScreenContainer>;
-  return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
-    <Stack.Screen options={{ headerLeft: () => <AppButton compact iconOnly icon="back" title="Quay lại" variant="ghost" onPress={() => { if (vaultEpoch !== undefined && id != null) returnToHiddenList(owner, id); if (router.canGoBack()) router.back(); else router.replace(vaultEpoch === undefined ? "/chat" : "/chat/hidden"); }} /> }} />
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={88}>
-      <View style={{ paddingHorizontal: 14, paddingBottom: 8, gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={{ flex: 1, color: c.textPrimary, fontWeight: "600", fontSize: 14 }}>{type === "GROUP" ? history?.group_name || "Nhóm trò chuyện" : type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn"}</Text>
+  // One header for the whole room: who you are talking to, plus the room actions.
+  const peer = type === "DIRECT" ? rows.find(m => m.sender_id != null && m.sender_id !== viewerId && m.message_type !== "SYSTEM") : undefined;
+  const roomName = type === "GROUP" ? history?.group_name || "Nhóm trò chuyện" : peer?.sender_name || (type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn");
+  const roomAvatar = type === "GROUP" ? history?.group_avatar_url : peer?.avatar_url;
+  const openPeer = vaultEpoch !== undefined || id == null ? undefined
+    : type === "GROUP" ? () => router.push({ pathname: "/chat/group", params: { conversationId: String(id) } })
+    : peer?.sender_id != null ? () => router.push({ pathname: "/social/user", params: { userId: String(peer.sender_id) } }) : undefined;
+  const goBack = () => { if (vaultEpoch !== undefined && id != null) returnToHiddenList(owner, id); if (router.canGoBack()) router.back(); else router.replace(vaultEpoch === undefined ? "/chat" : "/chat/hidden"); };
+  const backButton = <AppButton compact iconOnly icon="back" title="Quay lại" variant="ghost" onPress={goBack} />;
+  return <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
+    <Stack.Screen options={{ headerShown: false, title: roomName, headerLeft: () => backButton }} />
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={0}>
+      <View style={{ paddingHorizontal: 4, paddingBottom: 6, gap: 6, backgroundColor: c.surface, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {backButton}
+          <Pressable accessibilityRole={openPeer ? "button" : undefined} accessibilityLabel={openPeer ? (type === "GROUP" ? `Thông tin nhóm ${roomName}` : `Trang cá nhân của ${roomName}`) : undefined}
+            disabled={!openPeer} onPress={openPeer} style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4, paddingRight: 6, borderRadius: 14, opacity: pressed ? 0.7 : 1 })}>
+            <View>
+              <Avatar uri={roomAvatar} name={roomName} size={40} />
+              {vaultEpoch !== undefined && <View style={{ position: "absolute", right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: c.textPrimary, borderWidth: 2, borderColor: c.surface, alignItems: "center", justifyContent: "center" }}><Icon name="lock" size={9} color={c.surface} /></View>}
+            </View>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.textPrimary, fontWeight: "700", fontSize: 16 }}>{roomName}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <ConnectionDot owner={owner} />
+                <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12 }}>{vaultEpoch !== undefined ? "Hội thoại ẩn" : type === "GROUP" ? "Nhóm · chạm để xem thành viên" : type === "DIRECT" ? (peer ? "Chạm để xem trang cá nhân" : "Trò chuyện riêng") : "Đang tải…"}</Text>
+              </View>
+            </View>
+          </Pressable>
           {type === "GROUP" && vaultEpoch === undefined && <AppButton compact iconOnly icon="people" title="Thành viên / Quản lý nhóm" variant="ghost" onPress={() => router.push({ pathname: "/chat/group", params: { conversationId: String(id) } })} />}
-          <AppButton compact iconOnly icon="refresh" title="Đồng bộ lịch sử" variant="ghost" disabled={!focused || !foreground || id == null || query.isFetching} onPress={() => void query.refetch()} />
-          {onHide && <AppButton compact iconOnly icon="lock" title="Ẩn hội thoại" variant="ghost" disabled={id == null || mutation.isPending || hidePending} onPress={() => Alert.alert("Ẩn hội thoại?", "Hội thoại sẽ được chuyển vào kho ẩn. Cần PIN để mở lại.", [{ text: "Hủy", style: "cancel" }, { text: "Ẩn", onPress: onHide }])} />}
+          <AppButton compact iconOnly icon="more" title="Tùy chọn hội thoại" variant="ghost" disabled={id == null} onPress={() => Alert.alert(roomName || "Hội thoại", undefined, [
+            { text: "Đồng bộ lịch sử", onPress: () => { if (focused && foreground && !query.isFetching) void query.refetch(); } },
+            ...(openPeer ? [{ text: type === "GROUP" ? "Thông tin nhóm" : "Xem trang cá nhân", onPress: openPeer }] : []),
+            ...(onHide && !mutation.isPending && !hidePending ? [{ text: "Ẩn hội thoại", style: "destructive" as const, onPress: () => Alert.alert("Ẩn hội thoại?", "Hội thoại sẽ được chuyển vào kho ẩn. Cần PIN để mở lại.", [{ text: "Hủy", style: "cancel" }, { text: "Ẩn", onPress: onHide }]) }] : []),
+            { text: "Đóng", style: "cancel" as const },
+          ])} />
         </View>
-        <ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} />
+        <View style={{ paddingHorizontal: 6 }}><ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} /></View>
         {query.error && <ErrorState message={chatError(query.error)} onRetry={() => {
           if (focused && foreground) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
         }} />}
         {(mutation.error || hideError) && <Feedback tone="error" message={chatError(mutation.error ?? hideError)} />}
       </View>
-      {id == null ? <EmptyState title="ID hội thoại không hợp lệ" /> : <FlatList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, flexGrow: 1, ...(rows.length ? {} : { justifyContent: "center" }) }}
+      {id == null ? <EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /> : <FlatList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, flexGrow: 1, ...(rows.length ? {} : { justifyContent: "center" }) }}
         keyExtractor={item => String(item.message_id)} renderItem={({ item, index }) => {
           const day = formatDate(item.created_at);
           // Inverted history is newest first. Put the divider above the oldest loaded message of each day.
@@ -133,7 +161,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
           for (let i = index + 1; day && !olderDay && i < rows.length; i++) olderDay = formatDate(rows[i]?.created_at);
           const newer = rows[index - 1];
           return <MessageBubble message={item} viewerId={viewerId} showSender={type === "GROUP"} privateAccess={privateAccess} mediaActive={active}
-            dayLabel={day !== olderDay ? day ?? undefined : undefined}
+            dayLabel={day !== olderDay ? chatDayLabel(item.created_at) ?? undefined : undefined}
             joinedAbove={day === olderDay && messagesStackTogether(item, rows[index + 1])}
             joinedBelow={messagesStackTogether(newer, item) && day === formatDate(newer?.created_at)}
             onMenu={active && !mutation.isPending ? () => { if (item.message_id != null && currentMessage(item.message_id)) setMenuId(item.message_id); } : undefined} />;
@@ -141,8 +169,14 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
         onScroll={event => { nearBottom.current = event.nativeEvent.contentOffset.y < 80; }} scrollEventThrottle={100}
         onViewableItemsChanged={activity.onViewableItemsChanged} viewabilityConfig={activity.viewabilityConfig}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải tin nhắn" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có tin nhắn" illustration={<Icon name="chat" size={44} color={c.primary} />} />}
-        ListFooterComponent={query.hasNextPage ? <AppButton title="Tải tin cũ hơn" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage || !focused || !foreground} onPress={() => void query.fetchNextPage()} /> : undefined} />}
+        ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải tin nhắn" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
+          description={type === "GROUP" ? "Nhóm chưa có tin nhắn nào. Hãy mở đầu cuộc trò chuyện!" : "Hai bạn chưa nhắn tin với nhau. Gửi lời chào để bắt đầu nhé."} />}
+        onEndReachedThreshold={0.3} onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError && focused && foreground) void query.fetchNextPage(); }}
+        ListFooterComponent={query.hasNextPage ? <View style={{ paddingVertical: 10, alignItems: "center" }}>{query.isFetchingNextPage ? <ActivityIndicator color={c.primaryDark} />
+          : <AppButton compact title="Tải tin cũ hơn" variant="ghost" disabled={!focused || !foreground} onPress={() => void query.fetchNextPage()} />}</View> : undefined} />}
+      {rows.length === 0 && !query.isPending && canSend && !composer.draft && <View style={{ alignItems: "center", paddingBottom: 8 }}>
+        <AppButton compact title="👋  Gửi lời chào" variant="secondary" onPress={() => { composer.change("Xin chào! 👋"); input.current?.focus(); }} />
+      </View>}
       <ComposerBar composer={composer} active={active} canSend={canSend} inputRef={input} reply={reply} replyUnavailable={replyUnavailable}
         onChange={value => { composer.change(value); activity.typing(!!value.trim()); }} onBlur={activity.stop} onSend={() => { if (!canSend) return; activity.stop(); void composer.send(); }} />
     </KeyboardAvoidingView>

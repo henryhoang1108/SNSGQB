@@ -10,7 +10,7 @@ export default function SocialLayout() {
     <Stack.Screen name="post" options={{ title: "Bài viết" }} />
     <Stack.Screen name="compose" options={{ title: "Soạn bài viết", gestureEnabled: false }} />
     <Stack.Screen name="comments" options={{ title: "Bình luận" }} />
-    <Stack.Screen name="report" options={{ title: "Báo cáo bài viết" }} />
+    <Stack.Screen name="report" options={{ title: "Báo cáo vi phạm" }} />
     <Stack.Screen name="people" options={{ title: "Tìm kiếm người dùng" }} />
     <Stack.Screen name="relationships" options={{ title: "Các mối quan hệ" }} />
     <Stack.Screen name="user" options={{ title: "Hồ sơ người dùng" }} />

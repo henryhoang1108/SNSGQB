@@ -19,6 +19,7 @@ const leaderboard = z.object({
   my_rank: z.object({ ...person, rank: count, top_percent: points, total_participants: count }).nullish(),
   pagination,
 });
+const leaderboardSearch = z.object({ entries: z.array(entry), after: z.union([z.string(), z.number()]).nullish() });
 export const predictionResponse = z.object({
   prediction_id: id.nullish(), game_type: text, target_type: text, target_id: id.nullish(),
   prediction_data: z.record(z.unknown()).nullish(), actual_data: z.record(z.unknown()).nullish(),
@@ -43,8 +44,14 @@ async function readPage<T>(owner: string, schema: z.ZodType<T>, path: string,
   return result.data;
 }
 
-export function getLeaderboard(owner: string, filter: RankingFilter, cursor?: Cursor, signal?: AbortSignal) {
-  return readPage(owner, leaderboard, "/games/leaderboard", { ...filter, ...cursor, limit: 20 }, signal);
+export function getLeaderboard(owner: string, filter: RankingFilter, cursor?: Cursor, signal?: AbortSignal, anchorUserId?: number | null) {
+  // The anchor only positions the first page; later pages follow the server cursors.
+  const anchor = anchorUserId != null && !cursor ? { anchor_user_id: anchorUserId } : {};
+  return readPage(owner, leaderboard, "/games/leaderboard", { ...filter, ...anchor, ...cursor, limit: 20 }, signal);
+}
+
+export function searchLeaderboard(owner: string, filter: RankingFilter, q: string, after?: string, signal?: AbortSignal) {
+  return readPage(owner, leaderboardSearch, "/games/leaderboard/search", { ...filter, q, ...(after ? { after } : {}) }, signal);
 }
 
 export function getPredictionHistory(owner: string, cursor?: Cursor, signal?: AbortSignal) {
@@ -71,10 +78,29 @@ function useGamePages<T extends Page>(key: readonly unknown[], enabled: boolean,
   });
 }
 
-export function useLeaderboard(owner: string, period: LeaderboardPeriod, subjectId: number | null) {
+export function useLeaderboard(owner: string, period: LeaderboardPeriod, subjectId: number | null, anchorUserId: number | null = null) {
   const selected = period === "SUBJECT" ? subjectId : null;
-  return useGamePages(["game-leaderboard", owner, period, selected], period === "SEMESTER" || selected != null,
-    (cursor, signal) => getLeaderboard(owner, period === "SUBJECT" ? { period, subject_id: selected! } : { period }, cursor, signal));
+  return useGamePages(anchorUserId == null ? ["game-leaderboard", owner, period, selected] : ["game-leaderboard", owner, period, selected, "anchor", anchorUserId],
+    period === "SEMESTER" || selected != null,
+    (cursor, signal) => getLeaderboard(owner, period === "SUBJECT" ? { period, subject_id: selected! } : { period }, cursor, signal, anchorUserId));
+}
+
+/** Finds people on the selected leaderboard by name or student code. */
+export function useLeaderboardSearch(owner: string, period: LeaderboardPeriod, subjectId: number | null, term: string) {
+  const focused = useIsFocused();
+  const offline = useNetworkStore(state => state.online) === false;
+  const selected = period === "SUBJECT" ? subjectId : null;
+  return useInfiniteQuery({
+    queryKey: ["game-leaderboard-search", owner, period, selected, term],
+    enabled: !!term && (period === "SEMESTER" || selected != null) && focused && !offline,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => searchLeaderboard(owner, period === "SUBJECT" ? { period, subject_id: selected! } : { period }, term, pageParam, signal),
+    getNextPageParam: (last, _pages, used, all) => {
+      const after = last.after == null ? undefined : String(last.after);
+      return after && last.entries.length > 0 && after !== used && !all.includes(after) ? after : undefined;
+    },
+    retry: retryCatalog,
+  });
 }
 
 export function usePredictionHistory(owner: string) {

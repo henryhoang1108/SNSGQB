@@ -15,12 +15,12 @@ export async function resolveChatTransport(endpoint: string, signal?: AbortSigna
     // No JWT in discovery, URLs or query parameters. Authentication stays in STOMP CONNECT.
     const response = await fetch(info.href, { headers: { Accept: "application/json" }, signal: controller.signal });
     if (controller.signal.aborted) throw new Error("Đã dừng kết nối tin nhắn.");
-    if (response.status >= 500) throw new Error(`Máy chủ chat tạm thời không khả dụng (HTTP ${response.status}).`);
+    if (response.status >= 500) throw new Error(`Máy chủ chat tạm thời không khả dụng.`);
     if (!response.ok) return socket.href; // A raw STOMP endpoint need not expose SockJS /info.
     const capabilities: unknown = await response.json();
     if (controller.signal.aborted) throw new Error("Đã dừng kết nối tin nhắn.");
     if (capabilities && typeof capabilities === "object" && "websocket" in capabilities && typeof capabilities.websocket === "boolean") {
-      if (!capabilities.websocket) throw new Error("Máy chủ chat hiện chưa bật kết nối WebSocket.");
+      if (!capabilities.websocket) throw new Error("Trò chuyện trực tiếp tạm thời chưa sẵn sàng. Tin nhắn vẫn được cập nhật định kỳ.");
       socket.pathname += "/websocket";
     }
     return socket.href;

@@ -8,6 +8,7 @@ import { nativePushAvailable, requestPushPermission } from "./native";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useDiscoveryOwner } from "@/features/discovery/queries";
 import PushPreferences from "./PushPreferences";
+import { confirmAction } from "@/utils/confirm";
 
 export default function PushSettingsScreen() {
   const { colors, typography } = useAppTheme();
@@ -49,7 +50,7 @@ export default function PushSettingsScreen() {
     <Text accessibilityRole="header" style={{ ...typography.heading, color: colors.textPrimary }}>Thông báo trên thiết bị này</Text>
     {!available && <Feedback tone="info" message="Thông báo đẩy cần bản native có cấu hình Firebase." />}
     <AppButton icon="bell" title="Cho phép thông báo" disabled={!available || busy} onPress={() => void update(true)} />
-    <AppButton title="Hủy liên kết thông báo đẩy" variant="secondary" disabled={!available || busy} onPress={() => void update(false)} />
+    <AppButton title="Hủy liên kết thông báo đẩy" variant="secondary" disabled={!available || busy} onPress={() => confirmAction("Hủy liên kết thông báo đẩy?", "Thiết bị này sẽ không nhận thông báo đẩy nữa.", "Hủy liên kết", () => void update(false))} />
     <Feedback tone={feedback?.tone} message={feedback?.message ?? null} />
   </AppCard></ScreenContainer>;
 }

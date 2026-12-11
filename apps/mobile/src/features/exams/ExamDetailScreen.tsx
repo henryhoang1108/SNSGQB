@@ -15,7 +15,7 @@ export default function ExamDetailScreen() {
   const data = !isMissingExam(query.error) && canDisplayCachedRead(query.error) ? query.data : undefined;
   if (role !== "LECTURER") return <ScreenContainer><Feedback tone="info" message="Xem đề thi dành cho giảng viên." /></ScreenContainer>;
   return <ScreenContainer>
-    {id == null ? <EmptyState title="ID đề không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
+    {id == null ? <EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /> : query.isPending ? <LoadingState /> : <>
       {query.error && <ErrorState message={examError(query.error)} onRetry={() => void query.refetch()} />}
       {data && <>
         <AppCard><ExamInfo exam={data} /></AppCard><ExamMatrices exam={data} />

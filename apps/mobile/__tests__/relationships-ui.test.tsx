@@ -13,6 +13,7 @@ jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankS
 jest.mock("../src/features/relationships/queries", () => ({ useRelationOwner: jest.fn(() => "scope"), usePublicUser: jest.fn(), useRelationList: jest.fn(), useRelationMutation: jest.fn() }));
 jest.mock("../src/features/relationships/service", () => ({ relationshipError: (error: Error) => error.message }));
 jest.mock("../src/features/chat/DirectChatButton", () => ({ DirectChatButton: "DirectChatButton" }));
+jest.mock("@/features/badges/components", () => ({ BadgePreview: "BadgePreview" }));
 import { ReactionTotals } from "../src/features/social/ReactionPicker";
 import { Alert } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -57,20 +58,30 @@ test("live social card actions invoke inline reaction and comment handlers", () 
   expect(onReaction).toHaveBeenCalledTimes(1); expect(onComments).toHaveBeenCalledTimes(1);
 });
 
-test("common post controls hide captions but retain accessible action labels and real counts", () => {
-  const nodes = elements(PostBody({ post: { react_count: 7, comment_count: 9, my_reaction: "LOVE" }, reactionLabel: "Yêu thích", reactionSymbol: "❤️", onReaction: jest.fn(), onComments: jest.fn() }));
-  const buttons = nodes.filter(n => n.type === "AppButton"); expect(buttons.every(n => n.props.iconOnly)).toBe(true); expect(buttons.find(n => n.props.title === "Yêu thích").props.symbol).toBe("❤️");
-  const visible = text(PostBody({ post: { react_count: 7, comment_count: 9 }, onReaction: jest.fn(), onComments: jest.fn() })); expect(visible).toContain("7"); expect(visible).toContain("9"); expect(visible).not.toContain("cảm xúc"); expect(visible).not.toContain("bình luận");
+test("post actions are labelled like common social apps and show real counts", () => {
+  const nodes = elements(PostBody({ post: { react_count: 7, comment_count: 9, my_reaction: "LOVE" }, reactionLabel: "Yêu thích", reactionIcon: "heartFill", reactionTint: "#A43E3E", onReaction: jest.fn(), onComments: jest.fn() }));
+  const buttons = nodes.filter(n => n.type === "AppButton"); expect(buttons.some(n => n.props.iconOnly)).toBe(false);
+  const love = buttons.find(n => n.props.title === "Yêu thích"); expect(love.props.icon).toBe("heartFill"); expect(love.props.tint).toBe("#A43E3E"); expect(love.props.selected).toBe(true);
+  expect(buttons.map(n => n.props.title)).toContain("Bình luận");
+  const visible = text(PostBody({ post: { react_count: 7, comment_count: 9 }, onReaction: jest.fn(), onComments: jest.fn() })); expect(visible).toContain("7"); expect(visible).toContain("9 bình luận");
+  // Nothing to summarise when a post has no reactions or comments yet.
+  expect(text(PostBody({ post: { react_count: 0, comment_count: 0 }, onReaction: jest.fn(), onComments: jest.fn() }))).not.toContain("bình luận");
 });
 
 test("holding the reaction icon opens selection without invoking the tap action", () => {
   const react = jest.fn(), choose = jest.fn();
   const button = elements(PostBody({ post: {}, onReaction: react, onChooseReaction: choose })).find(n => n.type === "AppButton" && n.props.title === "Thích");
-  button.props.onLongPress(); expect(choose).toHaveBeenCalledTimes(1); expect(react).not.toHaveBeenCalled(); expect(button.props.iconOnly).toBe(true);
+  button.props.onLongPress(); expect(choose).toHaveBeenCalledTimes(1); expect(react).not.toHaveBeenCalled();
 });
 
 test("author line formats timestamps and does not leak raw ISO/invalid dates into the UI", () => {
-  const valid = text(AuthorLine({ author: { full_name: "Author" }, date: "2026-11-11T18:30:00" })); expect(valid).toContain("11/11/2026 · 18:30"); expect(valid).not.toContain("T18:30:00");
+  jest.useFakeTimers({ now: new Date("2026-12-11T12:00:00") });
+  try {
+    const old = AuthorLine({ author: { full_name: "Author" }, date: "2026-11-11T18:30:00" });
+    expect(text(old)).toContain("11/11/2026"); expect(text(old)).not.toContain("T18:30:00");
+    expect(old.props.accessibilityLabel).toContain("11/11/2026 · 18:30");
+    expect(text(AuthorLine({ author: { full_name: "Author" }, date: "2026-12-11T09:00:00" }))).toContain("3 giờ");
+  } finally { jest.useRealTimers(); }
   expect(text(AuthorLine({ author: { full_name: "Author" }, date: "invalid-server-date" }))).not.toContain("invalid-server-date");
 });
 
@@ -102,9 +113,12 @@ test("an old block-list page cannot hide a profile again after a newer unblock a
   const profile = renderProfile();
   expect(text(profile)).not.toContain("Bạn đã chặn tài khoản này");
   expect(profile.props.enabled).toBe(true);
+  expect(elements(profile).find(node => node.type === "BadgePreview")?.props.userId).toBe(2);
   // A subsequent, authoritative block still hides the profile immediately.
   useBlockState.setState({ owner: "scope", blocked: { 2: true }, revision: 3 });
-  expect(renderProfile().props.enabled).toBe(false);
+  const blockedProfile = renderProfile();
+  expect(blockedProfile.props.enabled).toBe(false);
+  expect(elements(blockedProfile).some(node => node.type === "BadgePreview")).toBe(false);
 });
 
 test("profile controls have distinct sibling keys and reset identity for another user or session", () => {
@@ -196,6 +210,8 @@ test("compact follow keeps the real unfollow action and no success explanation",
   const mutate = jest.fn(); jest.mocked(useRelationMutation).mockReturnValue({ mutate, isSuccess: true, variables: { owner: "scope" } } as any);
   const nodes = elements(RelationshipButtons({ owner: "scope", userId: 2, compact: true, actions: ["unfollow"] }));
   const button = nodes.find(node => node.type === "AppButton"); expect(button.props.title).toBe("Đang theo dõi"); expect(button.props.selected).toBe(true); button.props.onPress();
+  expect(mutate).not.toHaveBeenCalled();
+  jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find(b => b.text === "Xác nhận")!.onPress!();
   expect(mutate).toHaveBeenCalledWith({ owner: "scope", userId: 2, action: "unfollow" }); expect(nodes.some(node => node.props?.tone === "success")).toBe(false);
 });
 test("menu block still confirms, waits for server success and retains a readable error", () => {
@@ -262,7 +278,12 @@ test("person rows open profiles from the avatar/name and keep unfriend in the me
 test("accept/decline/cancel actions carry peer user ID, not invented friendship IDs", () => {
   const mutate = jest.fn(); jest.mocked(useRelationMutation).mockReturnValue({ mutate } as any);
   const nodes = elements(RelationshipButtons({ owner: "scope", userId: 42, actions: ["accept", "decline", "cancel"] }));
-  for (const title of ["Chấp nhận", "Từ chối", "Rút lời mời"]) nodes.find(n => n.props?.title === title).props.onPress();
+  for (const title of ["Chấp nhận", "Từ chối", "Rút lời mời"]) {
+    nodes.find(n => n.props?.title === title).props.onPress();
+    // Declining and withdrawing ask first; accepting runs straight away.
+    if (title !== "Chấp nhận") jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find(b => b.text === "Xác nhận")!.onPress!();
+  }
+  expect(jest.mocked(Alert.alert).mock.calls.map(call => call[0]).slice(-2)).toEqual(["Từ chối?", "Rút lời mời?"]);
   expect(mutate.mock.calls.map(call => call[0])).toEqual(["accept", "decline", "cancel"].map(action => ({ owner: "scope", userId: 42, action })));
 });
 test.each(["block", "unfriend"] as const)("%s requires confirmation and never optimistically changes state", action => {

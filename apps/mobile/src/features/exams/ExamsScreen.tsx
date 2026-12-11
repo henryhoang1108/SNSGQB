@@ -1,3 +1,4 @@
+import { useTabBarInset } from "@/components/TabBarInset";
 import { useState } from "react";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -21,7 +22,7 @@ export default function ExamsScreen({ fullSafeArea = false }: { fullSafeArea?: b
 }
 
 function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolean }) {
-  const { colors } = useAppTheme();
+  const { colors } = useAppTheme(); const tab = useTabBarInset();
   const [filters, setFilters] = useState<ExamFilters>({});
   const [picking, setPicking] = useState(false);
   const [showBank, setShowBank] = useState(false);
@@ -36,13 +37,19 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
   const data = canDisplayCachedRead(query.error) ? query.data : undefined;
   const page = data?.pagination;
   function choose(subject?: number) { setFilters({ subject_id: subject }); setPicking(false); setShowBank(false); }
-  return <SafeAreaView edges={fullSafeArea ? ["top","bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: colors.background }}>
+  return <SafeAreaView edges={tab.edges(!!fullSafeArea)} style={{ flex: 1, backgroundColor: colors.background }}>
     <FlatList data={data?.items ?? []} keyExtractor={(row,i) => String(row.exam_id ?? `missing-${i}`)}
-      contentContainerStyle={{ padding: 20, gap: 16, flexGrow: 1 }}
+      contentContainerStyle={{ padding: 20, paddingBottom: 20 + tab.space, gap: 16, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
       ListHeaderComponent={<View style={{ gap: 12 }}>
-        <AppButton title="Tạo đề thi" icon="plus" onPress={() => router.push("/question/exam-generate")} />
-        <AppButton title={selected?.name ?? "Tất cả môn học"} icon="book" variant="secondary" onPress={() => setPicking(!picking)} />
+        <View style={{ gap: 2, paddingHorizontal: 2 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 28, fontWeight: "800", letterSpacing: -0.5 }}>Đề thi</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Tạo đề từ ngân hàng câu hỏi, xem lại và xuất PDF/Excel</Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><AppButton title="Tạo đề thi" icon="plus" onPress={() => router.push("/question/exam-generate")} /></View>
+          <View style={{ flex: 1 }}><AppButton title={selected?.name ?? "Tất cả môn học"} icon="book" variant="secondary" onPress={() => setPicking(!picking)} /></View>
+        </View>
         {picking && <>
           <AppButton title="Hiển thị mọi môn" variant="ghost" onPress={() => choose()} />
           {subjects.isPending && <LoadingState />}
@@ -65,12 +72,19 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
           {classes.error && <ErrorState message="Không tải được danh sách lớp phụ trách." onRetry={() => void classes.refetch()} />}
           {canExportSubject && <ExamExportPanel key={filters.subject_id} owner={owner} id={filters.subject_id} subject />}
         </>}
-        <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Đề thi của tôi</Text>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2, paddingTop: 6 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: "800" }}>Đề thi của tôi</Text>
+          {!!data?.items?.length && <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>{data.items.length} đề trên trang này</Text>}
+        </View>
         {query.error && <ErrorState message={examError(query.error)} onRetry={() => void query.refetch()} />}
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có đề thi" />}
-      renderItem={({ item }) => <AppCard><ExamInfo exam={item} /><AppButton icon="exam" title="Xem đề thi" variant="secondary"
-        disabled={item.exam_id == null} onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })} /></AppCard>}
+      renderItem={({ item }) => <AppCard><ExamInfo exam={item} />
+        <View style={{ height: 1, backgroundColor: colors.divider }} />
+        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+          <AppButton compact icon="chevron" title="Xem đề thi" variant="secondary"
+            disabled={item.exam_id == null} onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })} />
+        </View></AppCard>}
       ListFooterComponent={(page?.has_prev || page?.has_next) ? <View style={{ flexDirection: "row", gap: 10 }}>
         <AppButton title="Trang trước" variant="secondary" disabled={query.isFetching || !page.has_prev || page.before == null}
           onPress={() => { if (page.before != null) setFilters({ subject_id: filters.subject_id, before: page.before }); }} />

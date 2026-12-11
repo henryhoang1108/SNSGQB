@@ -1,3 +1,4 @@
+import { haptics } from "@/utils/haptics";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, View } from "react-native";
 import { useIsFocused } from "expo-router";
@@ -8,10 +9,13 @@ import { useReactionState, useSocialOwner, useSocialWrite } from "./queries";
 import { socialError } from "./service";
 import type { ReactionResponse, ReactionTarget, ReactionType } from "./model";
 
-import { ReactionPicker, ReactionTotals, reactionOptions } from "./ReactionPicker";
+import { ReactionPicker, ReactionTotals, reactionOptions, reactionTone } from "./ReactionPicker";
+import { useAppTheme } from "@/theme/useAppTheme";
+import type { IconName } from "@/components/design";
 
 export function useReactionControls(owner: string | null, target: ReactionTarget, initial: ReactionResponse, enabled: boolean, reactedByMe = false) {
   const response = useReactionState(owner, target);
+  const { colors } = useAppTheme();
   const mutation = useSocialWrite();
   const [choosing, setChoosing] = useState(false);
   const lock = useRef(false);
@@ -30,11 +34,12 @@ export function useReactionControls(owner: string | null, target: ReactionTarget
     if (!current() || lock.current || mutation.isPending) return;
     lock.current = true;
     setChoosing(false);
+    haptics.pop();
     mutation.mutate({ owner: owner!, action: { kind: "reaction", target, reaction: value } }, { onSettled: () => { lock.current = false; } });
   }
   const error = mutation.variables?.owner === owner ? mutation.error : null;
   return {
-    selected, label: option?.label ?? (selected === undefined && reactedByMe ? "Cảm xúc" : "Thích"), symbol: option?.symbol,
+    selected, label: option?.label ?? (selected === undefined && reactedByMe ? "Cảm xúc" : "Thích"), icon: (option?.icon ?? "like") as IconName, tint: option ? reactionTone(option.value, colors) : undefined,
     total: response?.total_count ?? initial.total_count, counts: response?.reaction_counts ?? initial.reaction_counts,
     pending: mutation.isPending, close: () => setChoosing(false),
     togglePicker: () => { if (current()) setChoosing(value => !value); },
@@ -54,9 +59,9 @@ export function TargetReactions({ target, initial }: { target: ReactionTarget; i
   const reaction = useReactionControls(owner, target, initial ?? {}, enabled);
   return <View style={{ gap: 4 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      <AppButton compact iconOnly icon="like" symbol={reaction.symbol} title={reaction.label}
+      <AppButton compact iconOnly icon={reaction.icon} tint={reaction.tint} title={reaction.label}
         accessibilityLabel={"Cảm xúc: " + reaction.label + ". Chạm để thả hoặc gỡ; giữ để chọn loại"}
-        selected={!!reaction.selected} variant={reaction.selected ? "primary" : "ghost"}
+        selected={!!reaction.selected} variant="ghost"
         disabled={!enabled || reaction.pending} loading={reaction.pending}
         onPress={reaction.toggle} onLongPress={reaction.togglePicker} />
       <ReactionTotals total={reaction.total} counts={reaction.counts} />

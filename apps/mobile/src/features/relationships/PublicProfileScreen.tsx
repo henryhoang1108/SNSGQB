@@ -16,6 +16,7 @@ import { RelationshipButtons } from "./components";
 import { DirectChatButton } from "@/features/chat/DirectChatButton";
 import type { DirectChatFeedback } from "@/features/chat/DirectChatButton";
 import { useBlockState } from "./block-state";
+import { BadgePreview } from "@/features/badges/components";
 
 export default function PublicProfileScreen() {
   const params = useLocalSearchParams<{ userId?: string | string[] }>(); const id = routeId(params.userId); const owner = useRelationOwner();
@@ -47,6 +48,7 @@ export default function PublicProfileScreen() {
     { label: "Khoa / Trường", value: profile?.school_faculty, icon: "school" },
     { label: "Chuyên ngành", value: profile?.major, icon: "book" }, { label: "Lớp", value: profile?.class_name, icon: "people" },
   ];
+  const subline = [role, profile?.class_name || profile?.major || profile?.school_faculty].filter(Boolean).join(" · ");
   const stats = [{ label: "Bạn bè", value: profile?.friends_count }, { label: "Người theo dõi", value: profile?.followers_count }, { label: "Đang theo dõi", value: profile?.following_count }].filter(item => item.value != null);
   const showingMenu = focused && menu?.owner === owner && menu?.id === id && (ready || knownBlocked);
   const profileHeader = <View style={{ gap: 16 }}>
@@ -57,41 +59,67 @@ export default function PublicProfileScreen() {
     </AppCard> : id == null ? <EmptyState title="Không tìm thấy người dùng" /> : (blocks.error || blocks.blockListIncomplete) && !hasBlockSnapshot ? <ErrorState message="Chưa xác minh được danh sách chặn. Vui lòng thử lại." onRetry={refresh} />
       : !blocks.data || blocks.hasNextPage || query.isPending ? <LoadingState message="Đang tải hồ sơ…" /> : query.error && !ready ? <ErrorState message={profileError(query.error)} onRetry={refresh} /> : ready ? <>
       {query.error && <ErrorState message={profileError(query.error)} onRetry={refresh} />}
-      <View style={{ backgroundColor: c.surface, borderRadius: 20, overflow: "hidden", borderWidth: 0.5, borderColor: c.border }}>
-        <View style={{ height: 140, backgroundColor: c.primarySoft, overflow: "hidden" }}>
+      <View style={{ marginHorizontal: -18, marginTop: -18 }}>
+        <View style={{ height: 196, backgroundColor: c.hero, overflow: "hidden" }}>
           {cover ? <Image source={{ uri: cover }} resizeMode="cover" accessibilityLabel="Ảnh bìa" onError={() => setFailedCover(cover)} style={{ width: "100%", height: "100%" }} />
-            : <View pointerEvents="none" accessible={false} style={{ flex: 1 }}><View style={{ position: "absolute", right: -35, top: -65, width: 260, height: 230, borderRadius: 110, backgroundColor: c.primary, opacity: 0.42, transform: [{ rotate: "-20deg" }] }} /><View style={{ position: "absolute", left: -35, bottom: -100, width: 270, height: 160, borderRadius: 90, backgroundColor: c.surface, opacity: 0.5, transform: [{ rotate: "15deg" }] }} /></View>}
-        </View>
-        <View style={{ paddingHorizontal: 18, paddingBottom: 18, gap: 12 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: -38 }}>
-            <Avatar uri={profile!.avatar_url} name={profile!.full_name} size={84} />
-            <AppButton compact iconOnly icon="more" title="Tùy chọn hồ sơ" variant="ghost" onPress={openMenu} />
+            : <View pointerEvents="none" accessible={false} style={{ flex: 1 }}>
+              <View style={{ position: "absolute", right: -60, top: -110, width: 300, height: 300, borderRadius: 150, backgroundColor: c.heroShape, opacity: 0.7 }} />
+              <View style={{ position: "absolute", left: -70, bottom: -140, width: 280, height: 260, borderRadius: 140, backgroundColor: c.heroShape, opacity: 0.45 }} />
+              <View style={{ position: "absolute", left: "38%", top: 34, width: 70, height: 70, borderRadius: 35, borderWidth: 10, borderColor: c.heroShape, opacity: 0.5 }} />
+              {Array.from({ length: 18 }, (_, i) => <View key={i} style={{ position: "absolute", left: 18 + (i % 6) * 22, top: 22 + Math.floor(i / 6) * 22, width: 4, height: 4, borderRadius: 2, backgroundColor: c.onHero, opacity: 0.18 }} />)}
+            </View>}
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 70, backgroundColor: "rgba(0,0,0,0.12)" }} />
+          <View style={{ position: "absolute", top: 10, right: 12, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.32)" }}>
+            <AppButton compact iconOnly icon="more" title="Tùy chọn hồ sơ" variant="ghost" tint="#FFFFFF" onPress={openMenu} />
           </View>
-          <View style={{ gap: 7 }}><Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 24, lineHeight: 31, fontWeight: "700", letterSpacing: -0.5 }}>{profile!.full_name ?? "Người dùng"}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              {role && <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: c.primarySoft }}><Icon name="school" size={12} color={c.primaryDark} /><Text style={{ fontSize: 11, fontWeight: "600", color: c.primaryDark }}>{role}</Text></View>}
-              {relationships?.is_following === true && <Text style={{ color: c.textMuted, fontSize: 12 }}>Theo dõi bạn</Text>}
+        </View>
+        <View style={{ alignItems: "center", marginTop: -62, paddingHorizontal: 18, gap: 12 }}>
+          <View style={{ padding: 4, borderRadius: 64, backgroundColor: c.background }}>
+            <View style={{ padding: 3, borderRadius: 60, borderWidth: 3, borderColor: relationships?.is_friend ? c.accent : c.primary }}>
+              <Avatar uri={profile!.avatar_url} frameUri={profile!.frame_url} name={profile!.full_name} size={104} />
             </View>
-            {profile!.bio ? <Text style={{ color: c.textPrimary, fontSize: 14, lineHeight: 22 }}>{profile!.bio}</Text> : null}
           </View>
-          {stats.length > 0 && <View style={{ flexDirection: "row", borderTopWidth: 0.5, borderTopColor: c.divider, paddingTop: 14 }}>{stats.map((item, index) => <View key={item.label} accessible accessibilityLabel={`${item.value} ${item.label}`} style={{ flex: 1, gap: 4, alignItems: "center", paddingHorizontal: 4, borderLeftWidth: index ? 0.5 : 0, borderLeftColor: c.divider }}>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.textPrimary, fontSize: 20, fontWeight: "700" }}>{item.value}</Text><Text style={{ color: c.textMuted, fontSize: 11, textAlign: "center" }}>{item.label}</Text>
+          <View style={{ alignItems: "center", gap: 6 }}>
+            <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.7, textAlign: "center" }}>{profile!.full_name ?? "Người dùng"}</Text>
+            {!!subline && <Text style={{ color: c.textMuted, fontSize: 14, textAlign: "center" }}>{subline}</Text>}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
+              {relationships?.is_friend === true && pill(c, "people", "Bạn bè", true)}
+              {relationships?.is_following === true && pill(c, "person", "Theo dõi bạn")}
+              {relationships?.is_followed === true && relationships?.is_friend !== true && pill(c, "check", "Bạn đang theo dõi")}
+            </View>
+            {profile!.bio ? <Text style={{ color: c.textPrimary, fontSize: 15, lineHeight: 22, textAlign: "center", marginTop: 4, maxWidth: 420 }}>{profile!.bio}</Text> : null}
+          </View>
+          {stats.length > 0 && <View style={{ flexDirection: "row", alignSelf: "stretch", paddingVertical: 4 }}>{stats.map(item => <View key={item.label} accessible accessibilityLabel={`${item.value} ${item.label}`}
+            style={{ flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 1 }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: c.textPrimary, fontSize: 21, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{item.value}</Text>
+            <Text style={{ color: c.textMuted, fontSize: 12 }}>{item.label}</Text>
           </View>)}</View>}
+          <View style={{ alignSelf: "stretch", gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {actions.includes("request") && <RelationshipButtons key={`friendship:${owner}:${id}`} owner={owner!} userId={id!} actions={["request"]} compact style={{ flex: 1 }} />}
+              {relationships?.is_friend === true && <AppButton compact selected icon="people" title="Bạn bè" variant="secondary" style={{ flex: 1 }} onPress={openMenu} />}
+              {relationships?.is_friend !== true && relationships?.friend_request_status === "PENDING" && <AppButton compact icon="clock" title="Lời mời đang chờ" variant="secondary" style={{ flex: 1 }} onPress={openMenu} />}
+              <View style={{ flex: 1 }}><DirectChatButton key={`direct-chat:${owner}:${id}`} owner={owner!} userId={id!} compact onFeedback={setDirectFeedback} /></View>
+            </View>
+            {follow.length > 0 && <RelationshipButtons key={`following:${owner}:${id}`} owner={owner!} userId={id!} actions={follow} compact />}
+            {focused && directFeedback?.owner === owner && directFeedback.userId === id && <Feedback tone={directFeedback.tone} message={directFeedback.message} />}
+          </View>
         </View>
       </View>
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {actions.includes("request") && <RelationshipButtons key={`friendship:${owner}:${id}`} owner={owner!} userId={id!} actions={["request"]} compact style={{ flex: 1, minWidth: 130 }} />}
-          {relationships?.is_friend === true && <AppButton compact selected icon="people" title="Bạn bè" variant="secondary" style={{ flex: 1, minWidth: 130 }} onPress={openMenu} />}
-          {relationships?.is_friend !== true && relationships?.friend_request_status === "PENDING" && <AppButton compact icon="clock" title="Lời mời đang chờ" variant="secondary" style={{ flex: 1, minWidth: 130 }} onPress={openMenu} />}
-          <View style={{ flex: 1, minWidth: 130 }}><DirectChatButton key={`direct-chat:${owner}:${id}`} owner={owner!} userId={id!} compact onFeedback={setDirectFeedback} /></View>
+      {details.some(item => !!item.value) && <View style={{ gap: 10 }}>
+        <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 }}>Giới thiệu</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {details.filter(item => !!item.value).map(item => <View key={item.label} accessible accessibilityLabel={`${item.label}: ${item.value}`}
+            style={{ flexGrow: 1, flexBasis: "45%", minHeight: 72, gap: 8, padding: 14, borderRadius: 18, backgroundColor: c.surface, borderWidth: 0.5, borderColor: c.border }}>
+            <View style={{ width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}><Icon name={item.icon} size={15} color={c.primaryDark} /></View>
+            <View style={{ gap: 2 }}>
+              <Text style={{ color: c.textMuted, fontSize: 11, fontWeight: "600" }}>{item.label}</Text>
+              <Text numberOfLines={2} style={{ color: c.textPrimary, fontSize: 14, lineHeight: 19, fontWeight: "600" }}>{item.value}</Text>
+            </View>
+          </View>)}
         </View>
-        {focused && directFeedback?.owner === owner && directFeedback.userId === id && <Feedback tone={directFeedback.tone} message={directFeedback.message} />}
-        {follow.length > 0 && <RelationshipButtons key={`following:${owner}:${id}`} owner={owner!} userId={id!} actions={follow} compact />}
-      </View>
-      {details.some(item => !!item.value) && <AppCard style={{ padding: 16, gap: 14 }}><Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>Thông tin</Text>
-        {details.filter(item => !!item.value).map(item => <View key={item.label} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}><Icon name={item.icon} size={18} color={c.textMuted} /><View style={{ flex: 1, gap: 2 }}><Text style={{ color: c.textMuted, fontSize: 11 }}>{item.label}</Text><Text style={{ color: c.textPrimary, fontSize: 14, lineHeight: 20 }}>{item.value}</Text></View></View>)}
-      </AppCard>}
+      </View>}
+      <BadgePreview userId={id!} />
     </> : <EmptyState title="Không tìm thấy hồ sơ" />}
   </View>;
   return <PostList collection={{ kind: "user", userId: id ?? 0 }} title="Bài viết" profileHeader={profileHeader} enabled={ready}
@@ -103,6 +131,7 @@ export default function PublicProfileScreen() {
       <ProfileMenuLink icon="send" title="Lời mời đã gửi" onPress={() => { setMenu(null); openRelationships("sent"); }} />
       <ProfileMenuLink icon="lock" title="Danh sách đã chặn" onPress={() => { setMenu(null); openRelationships("blocked"); }} />
       <ProfileMenuLink icon="refresh" title="Làm mới hồ sơ" onPress={() => { setMenu(null); refresh(); }} />
+      {id !== user?.userId && <ProfileMenuLink icon="warning" title="Báo cáo tài khoản" onPress={() => { setMenu(null); router.push({ pathname: "/social/report", params: { targetType: "USER", targetId: String(id) } }); }} />}
     </SocialSheet>}
   </PostList>;
 }
@@ -116,4 +145,12 @@ function ProfileMenuLink({ icon, title, onPress }: { icon: IconName; title: stri
   return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ minHeight: 50, padding: 12, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 10, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
     <Icon name={icon} size={20} color={c.textMuted} /><Text style={{ flex: 1, fontSize: 15, color: c.textPrimary }}>{title}</Text>
   </Pressable>;
+}
+
+/** Plain render helper (not a component) so relationship labels stay in the profile's own tree. */
+function pill(c: ReturnType<typeof useAppTheme>["colors"], icon: IconName, label: string, accent = false) {
+  const fg = accent ? c.onHero : c.textSecondary;
+  return <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: accent ? c.accent : c.surfaceMuted }}>
+    <Icon name={icon} size={12} color={fg} /><Text style={{ color: fg, fontSize: 12, fontWeight: "700" }}>{label}</Text>
+  </View>;
 }

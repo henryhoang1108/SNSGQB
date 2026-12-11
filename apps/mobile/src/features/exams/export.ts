@@ -19,7 +19,7 @@ export function exportFileMetadata(headers: Record<string, string>, url: string,
   const mime = (normalized["content-type"] || mimeType || "").split(";")[0]!.trim().toLowerCase();
   const extension = name.split(".").pop()?.toLowerCase();
   const format = types[mime] ?? ((!mime || mime === "application/octet-stream") ? Object.values(types).find(t => t.ext === extension) : undefined);
-  if (!format) throw new Error("Không xác định được PDF/Excel từ Content-Type hoặc tên file server trả về. Không lưu file dưới định dạng giả định.");
+  if (!format) throw new Error("Không nhận dạng được loại tệp (PDF/Excel) nên chưa lưu. Vui lòng thử xuất lại.");
   return { mime: format.mime, name: `${name.replace(/\.[^.]+$/, "").slice(0, 64) || "exam"}.${format.ext}` };
 }
 const active = new Set<string>();
@@ -52,7 +52,7 @@ async function downloadAndShare(owner: string, requestExport: (signal: AbortSign
     assertExamOwner(owner, true);
     if (!(await Sharing.isAvailableAsync())) throw new Error("Thiết bị không hỗ trợ bảng chia sẻ file.");
     assertExamOwner(owner, true);
-    if (!FileSystem.cacheDirectory) throw new Error("Không có thư mục cache để tải file.");
+    if (!FileSystem.cacheDirectory) throw new Error("Máy không có chỗ lưu tạm để tải tệp.");
     temporary = `${FileSystem.cacheDirectory}sqb-exam-${Date.now()}-${Math.random().toString(36).slice(2)}.download`;
     // Never send the API Bearer token to storage. No signed URLs in logs, persistent state or cache keys.
     task = FileSystem.createDownloadResumable(result.download_url, temporary, { headers: {}, sessionType: FileSystem.FileSystemSessionType.FOREGROUND }, progress => {
@@ -65,7 +65,7 @@ async function downloadAndShare(owner: string, requestExport: (signal: AbortSign
     if (timer) clearTimeout(timer);
     assertExamOwner(owner, true);
     if (!downloaded || cancelled) throw new Error("Tải file đã bị hủy.");
-    if (downloaded.status < 200 || downloaded.status >= 300) throw new Error(`Không tải được file (HTTP ${downloaded.status}). Liên kết có thể hết hạn; hãy xuất lại.`);
+    if (downloaded.status < 200 || downloaded.status >= 300) throw new Error(`Không tải được file. Liên kết có thể hết hạn; hãy xuất lại.`);
     const info = await FileSystem.getInfoAsync(temporary);
     if (!info.exists || info.size <= 0) throw new Error("File tải về rỗng hoặc không tồn tại.");
     const metadata = exportFileMetadata(downloaded.headers, result.download_url, downloaded.mimeType);

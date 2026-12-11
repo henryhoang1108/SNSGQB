@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
@@ -25,7 +26,7 @@ export function useMySubmission(id: number | null) {
 export function useManageSubmission() {
   return useMutation({ retry: false, networkMode: "always",
     mutationFn: (v: { owner: string; id: number; draft?: EditProposal }) => mutateSubmission(v.owner, v.id, v.draft),
-    onSuccess: (_data, v) => { void invalidateSubmissions(v.owner, v.id, !v.draft); },
+    onSuccess: (_data, v) => { showToast(v.draft ? "Đã lưu thay đổi" : "Đã xóa phiên đề xuất"); void invalidateSubmissions(v.owner, v.id, !v.draft); },
     onError: (error, v) => {
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) void invalidateSubmissions(v.owner, v.id);
     },

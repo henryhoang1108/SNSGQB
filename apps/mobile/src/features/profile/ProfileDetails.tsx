@@ -19,7 +19,6 @@ export function ProfileDetails({ profile }: { profile: Profile }) {
     { label: "Múi giờ", value: profile.timezone === "Asia/Ho_Chi_Minh" ? "Giờ Việt Nam (UTC+7)" : profile.timezone, icon: "clock" },
     { label: "Câu hỏi đã đề xuất", value: profile.total_proposed_questions?.toString(), icon: "book" },
     { label: "Điểm tích lũy", value: profile.gamification_points?.toString(), icon: "school" },
-    { label: "Huy hiệu", value: profile.badges_count?.toString(), icon: "identity" },
   ];
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
     {fields.filter(field => field.value != null && field.value !== "").map(field => <View key={field.label} style={{ flexDirection: "row", gap: 12, paddingVertical: 13, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>

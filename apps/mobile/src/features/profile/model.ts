@@ -33,7 +33,7 @@ export function validBirthDate(value: string): boolean {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && value <= today;
 }
-const httpsUrl = z.string().url("Đường dẫn ảnh không hợp lệ.").refine(value => value.startsWith("https://"), "Ảnh phải dùng HTTPS.");
+const httpsUrl = z.string().url("Đường dẫn ảnh không hợp lệ.").refine(value => value.startsWith("https://"), "Đường dẫn ảnh không hợp lệ.");
 export const updateProfileSchema = z.object({
   full_name: z.string().trim().min(1, "Vui lòng nhập họ tên.").max(100, "Họ tên tối đa 100 ký tự.").optional(),
   bio: z.string().max(500, "Giới thiệu tối đa 500 ký tự.").optional(),

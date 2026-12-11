@@ -114,10 +114,11 @@ test("read receipts queued offline sync after reconnect, even after leaving the 
 });
 test.each([
   ["POST", "/social/post", "postId"], ["USER", "/social/user", "userId"], ["SESSION", "/question/practice-session", "sessionId"], ["CONVERSATION", "/chat/room", "conversationId"],
+  ["BADGE", "/badges/detail", "badgeId"],
 ])("notification target %s maps only its explicit ID", (type, pathname, key) => {
   expect(notificationDestination(notificationSchema.parse({ target: { type, target_id: 12, url: "https://untrusted.invalid" } }))).toEqual({ pathname, params: { [key]: "12" } });
 });
-test.each([{ target: { type: "QUESTION", target_id: 9 } }, { target: { type: "BADGE", target_id: 9 } }, { target: { type: "POST", url: "/posts/9" } }, { actor: { user_id: 9 }, type: "FRIEND_REQUEST" }, { target: { type: "POST", target_id: -1 } }])("insufficient notification navigation remains detail-only %#", raw => {
+test.each([{ target: { type: "QUESTION", target_id: 9 } }, { target: { type: "BADGE", url: "/badges/9" } }, { target: { type: "BADGE", target_id: 0 } }, { target: { type: "POST", url: "/posts/9" } }, { actor: { user_id: 9 }, type: "FRIEND_REQUEST" }, { target: { type: "POST", target_id: -1 } }])("insufficient notification navigation remains detail-only %#", raw => {
   expect(notificationDestination(notificationSchema.parse(raw))).toBeNull();
 });
 test.each(["ALL", "USER", "POST", "SUBJECT", "QUESTION", "SESSION"] as const)("search request filter %s uses verified params and cursor", async type => {

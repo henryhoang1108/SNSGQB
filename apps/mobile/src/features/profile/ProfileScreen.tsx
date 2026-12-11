@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { AppButton, Avatar, ConfirmationDialog, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
-import { Brand, Icon, type IconName } from "@/components/design";
+import { Icon, type IconName } from "@/components/design";
 import { ExitApp } from "@/components/ExitApp";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -17,6 +17,8 @@ import { listLabels } from "@/features/relationships/model";
 import { useMyProfile } from "./hooks";
 import { useProfileImage } from "./image";
 import { ProfileDetails } from "./ProfileDetails";
+import { BadgePreview } from "@/features/badges/components";
+import { ProfileHighlights } from "./ProfileHighlights";
 
 export default function ProfileScreen() {
   const owner = useSocialOwner();
@@ -54,7 +56,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   const busy = image.isPending || loggingOut;
   const ready = !!p && !!owner;
   const showMenu = () => { if (current() && !imageBusy.current && !logoutBusy.current) setPanel("menu"); };
-  function navigate(path: "/settings" | "/settings/notifications" | "/settings/devices" | "/profile/edit" | "/social/relationships") {
+  function navigate(path: "/settings" | "/settings/notifications" | "/settings/devices" | "/profile/edit" | "/social/relationships" | "/cosmetics/inventory") {
     if (!current() || imageBusy.current || logoutBusy.current) return;
     setPanel(null); router.push(path);
   }
@@ -85,35 +87,76 @@ function PersonalProfile({ owner }: { owner: string | null }) {
     } catch (error) { if (current()) setLogoutError(errorMessage(error)); }
     finally { logoutBusy.current = false; if (mounted.current) { setLoggingOut(false); setConfirm(false); } }
   }
-  const profileHeader = <View style={{ gap: 14 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Brand small /><AppButton compact iconOnly icon="more" title="Tùy chọn hồ sơ cá nhân" variant="ghost" disabled={busy} onPress={showMenu} /></View>
-    <View style={{ backgroundColor: c.surface, borderRadius: 18, overflow: "hidden", borderWidth: 0.5, borderColor: c.border }}>
-      <View style={{ height: 112, backgroundColor: c.primarySoft, overflow: "hidden" }}>
+  const joined = p?.created_at && /^\d{4}-\d{2}/.test(p.created_at) ? `Tham gia ${p.created_at.slice(5, 7)}/${p.created_at.slice(0, 4)}` : null;
+  const subline = [roleName, p?.class_name || p?.major || p?.school_faculty, joined].filter(Boolean).join(" · ");
+  const checklist = p ? [p.avatar_url ?? user?.avatarUrl, cover, p.bio, p.school_faculty || p.major, p.class_name, p.date_of_birth] : [];
+  const filled = checklist.filter(Boolean).length;
+  const showCompletion = !!p && filled < checklist.length;
+  const openStats = (kind: string) => { if (current() && !imageBusy.current && !logoutBusy.current) router.push({ pathname: "/social/relationships", params: { kind } }); };
+  const glass = { borderRadius: 20, backgroundColor: "rgba(0,0,0,0.32)" } as const;
+  const profileHeader = <View style={{ gap: 18 }}>
+    <View style={{ marginHorizontal: -18, marginTop: -18 }}>
+      <View style={{ height: 196, backgroundColor: c.hero, overflow: "hidden" }}>
         {cover ? <Image accessibilityLabel="Ảnh bìa" source={{ uri: cover }} resizeMode="cover" onError={() => setCoverFailed(cover)} style={{ width: "100%", height: "100%" }} />
-          : <View accessible={false} pointerEvents="none" style={{ flex: 1 }}><View style={{ position: "absolute", right: -45, top: -105, width: 280, height: 250, borderRadius: 120, backgroundColor: c.primary, opacity: 0.38, transform: [{ rotate: "-18deg" }] }} /><View style={{ position: "absolute", left: -35, bottom: -100, width: 240, height: 150, borderRadius: 85, backgroundColor: c.surface, opacity: 0.5, transform: [{ rotate: "18deg" }] }} /></View>}
-      </View>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 11 }}>
-        <View style={{ marginTop: -32, alignSelf: "flex-start" }}><Avatar uri={p?.avatar_url ?? user?.avatarUrl} name={name} size={76} /></View>
-        <View style={{ gap: 7 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}><Text accessibilityRole="header" style={{ flexShrink: 1, color: c.textPrimary, fontSize: 22, lineHeight: 29, fontWeight: "700", letterSpacing: -0.4 }}>{name || "Hồ sơ cá nhân"}</Text>
-          {p?.verified === true && <View accessible accessibilityLabel="Tài khoản đã xác minh"><Icon name="check" size={16} color={c.primaryDark} /></View>}
-        </View>
-          {roleName && <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: c.primarySoft }}><Icon name="school" size={12} color={c.primaryDark} /><Text style={{ color: c.primaryDark, fontSize: 11, fontWeight: "600" }}>{roleName}</Text></View>}
-          {(p?.student_lecturer_code || p?.class_name || p?.school_faculty) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-            {p.student_lecturer_code && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Icon name="identity" size={14} color={c.textMuted} /><Text style={{ color: c.textMuted, fontSize: 12 }}>{p.student_lecturer_code}</Text></View>}
-            {(p.class_name || p.school_faculty) && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 }}><Icon name="school" size={14} color={c.textMuted} /><Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, flexShrink: 1 }}>{p.class_name || p.school_faculty}</Text></View>}
+          : <View accessible={false} pointerEvents="none" style={{ flex: 1 }}>
+            <View style={{ position: "absolute", right: -60, top: -110, width: 300, height: 300, borderRadius: 150, backgroundColor: c.heroShape, opacity: 0.7 }} />
+            <View style={{ position: "absolute", left: -70, bottom: -140, width: 280, height: 260, borderRadius: 140, backgroundColor: c.heroShape, opacity: 0.45 }} />
+            <View style={{ position: "absolute", left: "38%", top: 34, width: 70, height: 70, borderRadius: 35, borderWidth: 10, borderColor: c.heroShape, opacity: 0.5 }} />
+            {Array.from({ length: 18 }, (_, i) => <View key={i} style={{ position: "absolute", left: 18 + (i % 6) * 22, top: 22 + Math.floor(i / 6) * 22, width: 4, height: 4, borderRadius: 2, backgroundColor: c.onHero, opacity: 0.18 }} />)}
           </View>}
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 70, backgroundColor: "rgba(0,0,0,0.12)" }} />
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 34, backgroundColor: "rgba(0,0,0,0.1)" }} />
+        <View style={{ position: "absolute", top: 10, right: 12, flexDirection: "row", gap: 8 }}>
+          <View style={glass}><AppButton compact iconOnly icon="settings" title="Cài đặt" variant="ghost" tint="#FFFFFF" disabled={busy} onPress={() => navigate("/settings")} /></View>
+          <View style={glass}><AppButton compact iconOnly icon="more" title="Tùy chọn hồ sơ cá nhân" variant="ghost" tint="#FFFFFF" disabled={busy} onPress={showMenu} /></View>
         </View>
-        {stats.some(({ count }) => count != null) && <View style={{ flexDirection: "row", gap: 8 }}>
-          {stats.map(({ kind, count }) => count == null ? null : <Pressable key={kind} accessibilityRole="button"
-            accessibilityLabel={listLabels[kind] + " " + count} disabled={busy}
-            onPress={() => { if (current() && !imageBusy.current && !logoutBusy.current) router.push({ pathname: "/social/relationships", params: { kind } }); }}
-            style={({ pressed }) => ({ flex: 1, minHeight: 48, paddingVertical: 8, alignItems: "center", justifyContent: "center", gap: 3, opacity: pressed ? 0.65 : 1 })}>
-            <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{count}</Text>
-            <Text style={{ color: c.textMuted, fontSize: 12, textAlign: "center" }}>{listLabels[kind]}</Text>
+      </View>
+      <View style={{ alignItems: "center", marginTop: -62, paddingHorizontal: 18, gap: 12 }}>
+        <View>
+          <View style={{ padding: 4, borderRadius: 64, backgroundColor: c.background }}>
+            <View style={{ padding: 3, borderRadius: 60, borderWidth: 3, borderColor: c.primary }}>
+              <Avatar uri={p?.avatar_url ?? user?.avatarUrl} frameUri={p?.frame_url} name={name} size={104} />
+            </View>
+          </View>
+          {p?.verified === true && <View accessible accessibilityLabel="Tài khoản đã xác minh" style={{ position: "absolute", right: 6, bottom: 8, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: c.background,
+            alignItems: "center", justifyContent: "center", backgroundColor: c.primaryDark }}><Icon name="check" size={13} color={c.onHero} /></View>}
+        </View>
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.7, textAlign: "center" }}>{name || "Hồ sơ cá nhân"}</Text>
+          {!!subline && <Text style={{ color: c.textMuted, fontSize: 14, textAlign: "center" }}>{subline}</Text>}
+          {p?.student_lecturer_code && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, height: 24, borderRadius: 12, backgroundColor: c.surfaceMuted }}>
+            <Icon name="identity" size={12} color={c.textMuted} /><Text style={{ color: c.textSecondary, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{p.student_lecturer_code}</Text></View>}
+        </View>
+        {stats.some(({ count }) => count != null) && <View style={{ flexDirection: "row", alignSelf: "stretch", paddingVertical: 4 }}>
+          {stats.map(({ kind, count }) => count == null ? null : <Pressable key={kind} accessibilityRole="button" accessibilityLabel={listLabels[kind] + " " + count} disabled={busy} onPress={() => openStats(kind)}
+            style={({ pressed }) => ({ flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 14, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
+            <Text style={{ color: c.textPrimary, fontSize: 21, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{count}</Text>
+            <Text style={{ color: c.textMuted, fontSize: 12 }}>{listLabels[kind]}</Text>
           </Pressable>)}
+        </View>}
+        {ready && <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
+          <AppButton title="Túi đồ" icon="bag" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/cosmetics/inventory")} />
+          <AppButton title="Bạn bè" icon="people" variant="secondary" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/social/relationships")} />
         </View>}
       </View>
     </View>
+    {showCompletion && <Pressable accessibilityRole="button" accessibilityLabel={`Hoàn thiện hồ sơ, đã xong ${filled} trên ${checklist.length} mục`} disabled={busy} onPress={() => navigate("/profile/edit")}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, backgroundColor: c.hero, opacity: pressed ? 0.85 : 1, overflow: "hidden" })}>
+      <View pointerEvents="none" style={{ position: "absolute", right: -30, top: -40, width: 120, height: 120, borderRadius: 60, backgroundColor: c.heroShape, opacity: 0.6 }} />
+      <View style={{ width: 50, height: 50, borderRadius: 25, borderWidth: 4, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ color: c.onHero, fontSize: 13, fontWeight: "800" }}>{Math.round(filled / checklist.length * 100)}%</Text>
+      </View>
+      <View style={{ flex: 1, gap: 6 }}>
+        <Text style={{ color: c.onHero, fontSize: 15, fontWeight: "800" }}>Hoàn thiện hồ sơ</Text>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.2)", overflow: "hidden" }}>
+          <View style={{ width: `${filled / checklist.length * 100}%`, height: "100%", borderRadius: 3, backgroundColor: c.onHero }} />
+        </View>
+        <Text style={{ color: c.heroMuted, fontSize: 12 }}>Thêm {checklist.length - filled} thông tin để bạn bè dễ nhận ra bạn</Text>
+      </View>
+      <Icon name="chevron" size={16} color={c.onHero} />
+    </Pressable>}
+    {ready && owner && <ProfileHighlights owner={owner} lecturer={role === "LECTURER"} points={p?.gamification_points} proposed={p?.total_proposed_questions} badges={p?.badges_count} />}
+    {ready && <BadgePreview />}
     {needsStats && statsQuery.error && <ErrorState message="Chưa tải được số liệu quan hệ." onRetry={() => { void statsQuery.refetch(); }} />}
     {query.isPending && <LoadingState message="Đang tải hồ sơ…" />}
     {query.error && <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={() => void query.refetch()} />}

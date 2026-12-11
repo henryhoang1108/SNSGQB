@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { z } from "zod";
 import { api, ApiError, API_BASE_URL } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
@@ -16,7 +17,7 @@ export function assertExamOwner(owner: string | null, lecturer = false) {
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi đề thi không hợp lệ.", 200); return result.data;
 }
-function checkId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID đề không hợp lệ."); }
+function checkId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 export async function loadExamClasses(owner: string, signal?: AbortSignal) {
   return teachingClasses(owner, { kind: "mine" }, signal);
 }
@@ -37,7 +38,7 @@ export async function loadExam(owner: string, id: number, signal?: AbortSignal) 
   assertExamOwner(owner, true); checkId(id);
   const raw = await api.get<unknown>(`${exams}/${id}`, undefined, { signal }); assertExamOwner(owner, true);
   const result = parse(examDetailSchema, raw);
-  if (result.exam_id != null && result.exam_id !== id) throw new ApiError("INVALID_RESPONSE", "ID đề phản hồi không khớp.", 200);
+  if (result.exam_id != null && result.exam_id !== id) throw new ApiError("INVALID_RESPONSE", "Dữ liệu nhận về chưa khớp. Vui lòng tải lại.", 200);
   return result;
 }
 const generating = new Set<string>();
@@ -52,7 +53,7 @@ export async function generateExam(owner: string, input: GenerateExam) {
     const raw = await api.post<unknown>(`${exams}/generate`, body, { skipRefresh: true }); assertExamOwner(owner, true);
     return parse(examDetailSchema, raw);
   } catch (error) {
-    if (submitted && error instanceof ApiError && error.status >= 200 && error.status < 300) throw new ApiError("UNCERTAIN", "Server trả phản hồi không hợp lệ; kết quả tạo đề chưa xác định.", 0);
+    if (submitted && error instanceof ApiError && error.status >= 200 && error.status < 300) throw new ApiError("UNCERTAIN", "Chưa chắc đề đã được tạo. Hãy kiểm tra danh sách đề trước khi tạo lại.", 0);
     throw error;
   } finally { generating.delete(owner); }
 }
@@ -74,7 +75,7 @@ async function requestExport(owner: string, path: string, query: Record<string, 
   return data;
 }
 export function examError(error: unknown, action: "read" | "generate" | "export" = "read") {
-  if (error instanceof z.ZodError) return error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("\n");
+  if (error instanceof z.ZodError) return errorMessage(error, "Thông tin đề thi chưa hợp lệ.");
   if (error instanceof ApiError) {
     if (action === "generate" && ["TIMEOUT", "NETWORK", "UNCERTAIN"].includes(error.code)) return "Chưa xác nhận được kết quả tạo đề. Hãy tải lại danh sách đề trước khi tạo lại.";
     if (action === "export" && error.code === "1007") return "Không lưu được tệp xuất. Hãy thử lại sau.";
@@ -83,5 +84,5 @@ export function examError(error: unknown, action: "read" | "generate" | "export"
     if (error.status === 403) return "Bạn chưa có quyền thực hiện thao tác này.";
     if (error.status === 404) return "Không tìm thấy đề hoặc tài nguyên tải đã hết hạn.";
   }
-  return error instanceof Error ? error.message : "Không thực hiện được yêu cầu đề thi.";
+  return errorMessage(error, "Không thực hiện được yêu cầu đề thi.");
 }

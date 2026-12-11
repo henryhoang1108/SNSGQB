@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { router, useIsFocused, type Href } from "expo-router";
@@ -14,7 +15,9 @@ import { alreadyCheckedIn, checkInError, getCheckInStatus, submitCheckIn, type C
 
 const coins = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 8 });
 const shortcuts = [
-  { route: "/game/leaderboard", icon: "medal", label: "Bảng xếp hạng", surface: "accentSoft", ink: "accent" },
+  { route: "/badges", icon: "medal", label: "Huy hiệu của tôi", surface: "primarySoft", ink: "primaryDark" },
+  { route: "/game/leaderboard", icon: "trophy", label: "Bảng xếp hạng", surface: "accentSoft", ink: "accent" },
+  { route: "/cosmetics/shop", icon: "bag", label: "Cửa hàng", surface: "surfaceMuted", ink: "info" },
   { route: "/game/history", icon: "clock", label: "Lịch sử dự đoán", surface: "primarySoft", ink: "primaryDark" },
   { route: "/game/game-1", icon: "people", label: "Sinh viên nộp câu hỏi", surface: "primarySoft", ink: "primaryDark" },
   { route: "/game/game-2", icon: "exam", label: "Câu hỏi được duyệt", surface: "accentSoft", ink: "accent" },
@@ -56,6 +59,7 @@ function CheckInCard({ owner }: { owner: string }) {
     },
     onSuccess: receipt => {
       if (owner !== questionBankScope()) return;
+      showToast(`Điểm danh thành công · +${receipt.coin_earned} xu · chuỗi ${receipt.current_streak} ngày`, "success", "flame");
       cache.setQueryData<CheckInStatus>(key, status => status?.today === receipt.check_in_date
         ? { ...status, has_checked_in_today: true, last_check_in_date: receipt.check_in_date, current_streak: receipt.current_streak }
         : status);
@@ -108,7 +112,7 @@ function CheckInCard({ owner }: { owner: string }) {
       {checkedIn ? <Feedback message="Đã điểm danh hôm nay." />
         : writing ? <LoadingState message="Đang điểm danh…" />
         : !mutation.error && <Feedback tone="info" message="Bạn chưa điểm danh hôm nay." />}
-      {receipt && <Text style={{ color: colors.textPrimary }}>Số dư · {coins.format(receipt.current_coin_balance)} Xu</Text>}
+      {receipt && <Text style={{ color: colors.textPrimary }}>Số dư sau điểm danh · {coins.format(receipt.current_coin_balance)} Xu</Text>}
       {mutation.error && !duplicate && <ErrorState message={checkInError(mutation.error, true)}
         onRetry={offline || query.isFetching || writing || checkedIn ? undefined : () => void retryCheckIn()} />}
     </AppCard>}

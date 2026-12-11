@@ -8,6 +8,7 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { cancelLectureUpload, pickLectureUpload, uploadLectureVideo, type LectureUpload } from "./lecture-upload";
 import type { Media } from "./model";
 import { socialError } from "./service";
+import { confirmAction } from "@/utils/confirm";
 
 export function LectureVideoPicker({ owner, disabled, hasVideo, onPending, onReady }: {
   owner: string; disabled: boolean; hasVideo: boolean; onPending: (pending: boolean) => void; onReady: (video: Media) => void;
@@ -74,7 +75,7 @@ export function LectureVideoPicker({ owner, disabled, hasVideo, onPending, onRea
       title={draft.current ? "Tiếp tục tải video" : hasVideo ? "Thay video bài giảng" : "Chọn video MP4 hoặc WebM"} onPress={() => void run()} />
     {!!progress && <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted }}>{progress}</Text>}
     {running && <AppButton title="Dừng tải" variant="ghost" onPress={() => controller.current?.abort()} />}
-    {!running && draft.current && <AppButton title="Hủy phiên tải video" variant="ghost" onPress={() => void run(true)} />}
+    {!running && draft.current && <AppButton title="Hủy phiên tải video" variant="ghost" onPress={() => confirmAction("Hủy phiên tải video?", "Phần video đã tải lên sẽ bị bỏ và phải tải lại từ đầu.", "Hủy phiên", () => void run(true))} />}
     <Feedback tone="error" message={error} />
   </View>;
 }

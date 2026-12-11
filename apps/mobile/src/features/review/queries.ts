@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
@@ -47,5 +48,12 @@ export async function invalidateReview(owner: string) {
 
 export function useReviewWrite() {
   return useMutation({ retry: false, mutationFn: (v: { owner: string; sessionId: number; action: ReviewAction }) =>
-    writeReview(v.owner, v.sessionId, v.action), onSettled: (_data, _error, v) => invalidateReview(v.owner) });
+    writeReview(v.owner, v.sessionId, v.action), onSettled: (_data, _error, v) => invalidateReview(v.owner),
+    onSuccess: (_data, v) => {
+      const a = v.action;
+      const n = a.kind === "approve" ? a.questionIds.length : a.kind === "reject" ? a.body.question_ids.length : 0;
+      const text = a.kind === "approve" ? (n > 1 ? `Đã duyệt ${n} câu` : "Đã duyệt câu hỏi") : a.kind === "reject" ? (n > 1 ? `Đã từ chối ${n} câu` : "Đã từ chối câu hỏi")
+        : a.kind === "edit" ? "Đã lưu chỉnh sửa" : a.kind === "complete" ? "Đã chốt kết quả xét duyệt" : a.kind === "retry" ? "Đã yêu cầu dò trùng lại" : null;
+      if (text) showToast(text, a.kind === "reject" ? "info" : "success");
+    } });
 }

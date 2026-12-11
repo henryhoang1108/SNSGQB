@@ -39,8 +39,8 @@ export function matchesCommentTarget(comment: Comment, target: CommentTarget) {
 export function isUnavailableComment(comment: Comment) {
   return comment.hidden === true || comment.deleted === true;
 }
-export interface Comment { comment_id?: number | null; target_type?: string | null; target_id?: number | null; parent_comment_id?: number | null; content?: string | null; media_url?: string | null; author?: z.infer<typeof authorSchema> | null; created_at?: string | null; deleted?: boolean | null; hidden?: boolean | null; reply_count?: number | null; replies?: Comment[] | null }
-export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment_id: num, target_type: str, target_id: num, parent_comment_id: num, content: str, media_url: str, author: authorSchema.nullish(), created_at: str, deleted: z.boolean().nullish(), hidden: z.boolean().nullish(), reply_count: num, replies: z.array(commentSchema).nullish() }));
+export interface Comment { comment_id?: number | null; target_type?: string | null; target_id?: number | null; parent_comment_id?: number | null; content?: string | null; media_url?: string | null; author?: z.infer<typeof authorSchema> | null; created_at?: string | null; deleted?: boolean | null; hidden?: boolean | null; reply_count?: number | null; has_more_replies?: boolean | null; replies?: Comment[] | null }
+export const commentSchema: z.ZodType<Comment> = z.lazy(() => z.object({ comment_id: num, target_type: str, target_id: num, parent_comment_id: num, content: str, media_url: str, author: authorSchema.nullish(), created_at: str, deleted: z.boolean().nullish(), hidden: z.boolean().nullish(), reply_count: num, has_more_replies: z.boolean().nullish(), replies: z.array(commentSchema).nullish() }));
 export const commentPageSchema = z.object({ items: z.array(commentSchema).nullish(), pagination });
 const requestMedia = mediaSchema.transform(item => Object.fromEntries(Object.entries(item).filter(([, value]) => value != null)));
 const socialContent = z.string().refine(value => countWords(value) <= SOCIAL_WORD_LIMIT, "Nội dung không được vượt quá 500 từ");

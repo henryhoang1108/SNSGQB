@@ -13,7 +13,7 @@ import { UserPicker } from "./UserPicker";
 import { chatError } from "./service";
 export default function GroupScreen() {
   const params = useLocalSearchParams<{ conversationId?: string | string[] }>(); const id = routeId(params.conversationId); const owner = useChatOwner();
-  return owner && id != null ? <GroupBody key={`${owner}:${id}`} owner={owner} id={id} /> : <ScreenContainer><EmptyState title="ID nhóm không hợp lệ" /></ScreenContainer>;
+  return owner && id != null ? <GroupBody key={`${owner}:${id}`} owner={owner} id={id} /> : <ScreenContainer><EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /></ScreenContainer>;
 }
 function GroupBody({ owner, id }: { owner: string; id: number }) {
   const query = useMembers(id); const userId = useAuthStore(s => s.user?.userId); const { colors: c } = useAppTheme();
@@ -29,7 +29,7 @@ function GroupBody({ owner, id }: { owner: string; id: number }) {
     if (disabled || !self || owner !== questionBankScope() || (chief && successorId != null && !successor)) return;
     const newChiefId = chief ? successor?.user_id ?? undefined : undefined;
     const description = newChiefId != null ? "Chuyển quyền cho " + (successor?.full_name ?? "ID " + newChiefId) + "."
-      : chief ? "Backend sẽ tự chọn người kế nhiệm." : "Bạn sẽ rời khỏi hội thoại nhóm.";
+      : chief ? "Hệ thống sẽ tự chọn trưởng nhóm mới." : "Bạn sẽ rời khỏi hội thoại nhóm.";
     Alert.alert("Rời nhóm?", description, [
       { text: "Hủy", style: "cancel" },
       { text: "Rời nhóm", style: "destructive", onPress: () => {
@@ -43,7 +43,7 @@ function GroupBody({ owner, id }: { owner: string; id: number }) {
   return <ScreenContainer>
     {query.isPending ? <LoadingState /> : query.error ? <ErrorState message={chatError(query.error)} onRetry={() => void query.refetch()} /> : <>
       <AppButton title="Tải lại thành viên" variant="ghost" disabled={query.isFetching} onPress={() => void query.refetch()} />
-      {!query.data?.length && <EmptyState title="Backend chưa trả danh sách thành viên" />}
+      {!query.data?.length && <EmptyState title="Chưa tải được danh sách thành viên" />}
       {query.data?.map((member, i) => <AppCard key={`${member.user_id}:${i}`}><Text style={{ color: c.textPrimary }}>{member.full_name ?? `ID ${member.user_id ?? "?"}`}</Text>
         {member.role != null && <Text style={{ color: c.textMuted }}>{memberRoleLabels[member.role]}</Text>}
         {self?.role === "CHIEF" && member.user_id != null && member.user_id !== self.user_id && (["CHIEF", "VILLAGE_ELDER", "VILLAGER"] as const).map(role => role !== member.role ? <AppButton key={role} title={"Đổi vai trò: " + memberRoleLabels[role]} variant="ghost" disabled={disabled} onPress={() => Alert.alert("Đổi vai trò thành viên?", role === "CHIEF" ? "Bạn sẽ nhường vị trí Tù trưởng và trở thành Già làng." : memberRoleLabels[role], [{ text: "Hủy", style: "cancel" }, { text: "Xác nhận", onPress: () => mutation.mutate({ owner, action: { kind: "role", conversationId: id, userId: member.user_id!, role } }) }])} /> : null)}
@@ -54,7 +54,7 @@ function GroupBody({ owner, id }: { owner: string; id: number }) {
           mutation.mutate({ owner, action: { kind: "rename", conversationId: id, ...updates } }, { onSuccess: onSaved });
         }
       }} />}
-      {self && <View style={{ gap: 12 }}><Feedback tone="info" message="Backend quyết định quyền thêm thành viên và trả riêng từng trường hợp thành công/thất bại." />
+      {self && <View style={{ gap: 12 }}><Feedback tone="info" message="Một số người có thể không thêm được vào nhóm; kết quả sẽ hiện cho từng người." />
         <UserPicker conversationId={id} selected={selected} onChange={setSelected} disabled={disabled} excluded={(query.data ?? []).flatMap(m => m.user_id != null ? [m.user_id] : [])} maximum={200} />
         <AppButton title="Thêm thành viên" disabled={disabled || !selected.length} loading={mutation.isPending && mutation.variables?.action.kind === "add"} onPress={() => mutation.mutate({ owner, action: { kind: "add", conversationId: id, userIds: selected } }, { onSuccess: result => { if (owner === questionBankScope() && result.kind === "add") setSelected(values => values.filter(value => result.data.failed_members?.some(member => member.user_id === value))); } })} />
         {chief && successors.length > 0 && <>
@@ -73,9 +73,9 @@ function GroupBody({ owner, id }: { owner: string; id: number }) {
       </View>}
     </>}
     {mutation.error && <Feedback tone="error" message={chatError(mutation.error)} />}
-    {mutation.isSuccess && <Feedback tone="success" message="Server đã xác nhận thao tác. Dữ liệu nhóm được tải lại." />}
+    {mutation.isSuccess && <Feedback tone="success" message="Đã lưu thay đổi." />}
     {mutation.data?.kind === "add" && <AppCard><Text style={{ color: c.textPrimary }}>Đã thêm trực tiếp: {mutation.data.data.added_members?.length ?? "Chưa có số liệu"}</Text>
       {mutation.data.data.invited_member_count != null && <Text style={{ color: c.textPrimary }}>Đã gửi lời mời: {mutation.data.data.invited_member_count}</Text>}
-      {mutation.data.data.failed_members?.map((member, i) => <Text key={i} style={{ color: c.danger }}>{member.full_name ?? `ID ${member.user_id}`}: {member.reason ?? "Backend chưa trả lý do"}</Text>)}</AppCard>}
+      {mutation.data.data.failed_members?.map((member, i) => <Text key={i} style={{ color: c.danger }}>{member.full_name ?? `ID ${member.user_id}`}: {member.reason ?? "Không rõ lý do"}</Text>)}</AppCard>}
   </ScreenContainer>;
 }

@@ -1,5 +1,6 @@
 jest.mock("react-native", () => ({ Text: "Text", View: "View" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn() }));
+jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/SegmentedControl", () => ({ SegmentedControl: "SegmentedControl" }));
 jest.mock("@/components/ui", () => ({
   AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState",
@@ -128,16 +129,16 @@ test("enrolling by code and ID shows the batch result and refetches the roster a
   await waitFor(() => expect(button("Ghi danh sinh viên")).toBeDefined());
   await act(async () => button("Ghi danh sinh viên")!.props.onPress());
   await act(async () => field("Mã số sinh viên")!.props.onChangeText("004, 004\nmissing"));
-  await act(async () => field("ID tài khoản sinh viên")!.props.onChangeText("4.7"));
+  await act(async () => field("Mã số tài khoản sinh viên")!.props.onChangeText("4.7"));
   await act(async () => button("Xác nhận ghi danh")!.props.onPress());
   expect(api.post).not.toHaveBeenCalled();
-  await act(async () => field("ID tài khoản sinh viên")!.props.onChangeText("4; 4; 999"));
+  await act(async () => field("Mã số tài khoản sinh viên")!.props.onChangeText("4; 4; 999"));
   await act(async () => button("Xác nhận ghi danh")!.props.onPress());
   await waitFor(() => {
     expect(root.container.queryAll(n => n.type === "Text" && n.children.includes("Minh"))).toHaveLength(1);
     expect(root.container.queryAll(n => n.type === "Feedback" && n.props.message?.includes("Đã thêm 1 · Đã có trong lớp 0 · Không tìm thấy 2"))).toHaveLength(1);
     expect(field("Mã số sinh viên")!.props.value).toBe("missing");
-    expect(field("ID tài khoản sinh viên")!.props.value).toBe("999");
+    expect(field("Mã số tài khoản sinh viên")!.props.value).toBe("999");
     expect(client.getQueryData(teachingKeys.detail(questionBankScope(), 42))).toMatchObject({ total_students: 1 });
   });
   expect(api.post).toHaveBeenCalledWith(path + "/42/students", { student_codes: ["004", "missing"], student_user_ids: [4, 999] }, { skipRefresh: true });

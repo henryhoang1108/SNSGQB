@@ -13,6 +13,7 @@ import { useActiveLecturers, useTeachingClasses } from "./teaching-classes.queri
 type Tab = "mine" | "all" | "lecturers";
 
 export default function TeachingClassesScreen() {
+  const { colors: c } = useAppTheme();
   const [tab, setTab] = useState<Tab>("mine");
   const [history, setHistory] = useState(false);
   const [semesterId, setSemesterId] = useState<number>();
@@ -29,7 +30,13 @@ export default function TeachingClassesScreen() {
     });
   }
   const header = <View style={{ gap: 12 }}>
-    <AppButton title="Tạo lớp học phần" icon="plus" onPress={() => router.push("/question/course-classes/create")} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 24, lineHeight: 30, fontWeight: "700", letterSpacing: -0.4 }}>Lớp học phần</Text>
+        <Text style={{ color: c.textMuted, fontSize: 13 }}>Quản lý lớp và sinh viên bạn phụ trách</Text>
+      </View>
+      <AppButton compact title="Tạo lớp học phần" icon="plus" onPress={() => router.push("/question/course-classes/create")} />
+    </View>
     <SegmentedControl<Tab> label="Danh mục giảng dạy" value={tab} onChange={value => { setTab(value); setSearch(""); }}
       options={[{ value: "mine", label: "Lớp phụ trách" }, { value: "all", label: "Lớp trong kỳ" }, { value: "lecturers", label: "Giảng viên" }]} />
     {tab === "mine" && <>
@@ -60,10 +67,16 @@ function LecturerDirectory({ header, search }: { header: React.ReactElement; sea
   const items = canDisplayCachedRead(query.error) ? (query.data ?? []).filter(item =>
     searchText([item.full_name, item.student_lecturer_code, item.email, item.school_faculty].join(" ")).includes(searchText(search))) : [];
   return <CatalogList query={query} items={items} header={header} emptyTitle="Không tìm thấy giảng viên"
-    itemKey={(item, index) => String(item.id ?? `lecturer-${index}`)} renderItem={item => <AppCard>
-      <Text style={{ ...typography.subheading, color: colors.textPrimary }}>{item.full_name || "Giảng viên"}</Text>
-      {!!item.student_lecturer_code && <Text style={{ color: colors.textMuted }}>{item.student_lecturer_code}</Text>}
-      {!!item.school_faculty && <Text style={{ color: colors.textMuted }}>{item.school_faculty}</Text>}
-      {!!item.email && <Text selectable style={{ color: colors.textMuted }}>{item.email}</Text>}
+    itemKey={(item, index) => String(item.id ?? `lecturer-${index}`)} renderItem={item => <AppCard style={{ padding: 14, gap: 4, borderRadius: 18 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft }}>
+          <Text style={{ color: colors.primaryDark, fontSize: 14, fontWeight: "800" }}>{(item.full_name ?? "GV").trim().split(/\s+/).slice(-2).map(w => w.charAt(0)).join("").toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }}>{item.full_name || "Giảng viên"}</Text>
+          <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 12 }}>{[item.student_lecturer_code, item.school_faculty].filter(Boolean).join(" · ")}</Text>
+          {!!item.email && <Text selectable numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 12 }}>{item.email}</Text>}
+        </View>
+      </View>
     </AppCard>} />;
 }

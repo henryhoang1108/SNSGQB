@@ -40,7 +40,7 @@ export function ClassEnrollmentForm({ classId }: { classId: number }) {
   return <AppCard>
     <AppTextInput label="Mã số sinh viên" placeholder="20230001, 20230002" multiline value={codes} editable={!mutation.isPending}
       onChangeText={value => { setCodes(value); setError(null); mutation.reset(); }} />
-    <AppTextInput label="ID tài khoản sinh viên" placeholder="12, 15" multiline value={ids} editable={!mutation.isPending}
+    <AppTextInput label="Mã số tài khoản sinh viên" placeholder="12, 15" multiline value={ids} editable={!mutation.isPending}
       onChangeText={value => { setIds(value); setError(null); mutation.reset(); }} />
     <Feedback tone="error" message={error ?? (mutation.error ? classWriteError(mutation.error) : null)} />
     {result && <>

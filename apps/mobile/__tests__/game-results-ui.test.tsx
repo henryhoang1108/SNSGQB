@@ -3,6 +3,7 @@ import { createRoot } from "test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiError } from "@/api/client";
 import { Alert } from "react-native";
+import { router } from "expo-router";
 import AcademicPredictionScreen from "../src/features/game/AcademicPredictionScreen";
 import GameSixScreen from "../src/features/game/GameSixScreen";
 import { sendAcademicPrediction } from "../src/features/game/academic-predictions";
@@ -10,7 +11,7 @@ import LeaderboardScreen from "../src/features/game/LeaderboardScreen";
 import PredictionHistoryScreen from "../src/features/game/PredictionHistoryScreen";
 
 let mockOwner = "session-a";
-jest.mock("expo-router", () => ({ useIsFocused: () => true }));
+jest.mock("expo-router", () => ({ useIsFocused: () => true, router: { push: jest.fn() } }));
 jest.mock("react-native", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return { Text: "Text", View: "View", Image: "Image", Pressable: "Pressable", RefreshControl: "RefreshControl", Alert: { alert: jest.fn() },
@@ -24,6 +25,9 @@ jest.mock("@/components/ui", () => ({
   ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", AppTextInput: "AppTextInput", ScreenContainer: "ScreenContainer",
 }));
 jest.mock("@/components/SegmentedControl", () => ({ SegmentedControl: "SegmentedControl" }));
+jest.mock("@/components/Chip", () => ({ SearchField: "SearchField", Chip: "Chip" }));
+jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/hooks/useDebouncedSearch", () => ({ useDebouncedSearch: (value: string) => value.trim() }));
 jest.mock("@/features/questionbank/selection.store", () => ({ questionBankScope: () => mockOwner }));
 jest.mock("@/features/questionbank/submissions.queries", () => ({
   useMySubmissions: () => ({ data: { pages: [{ contents: [{ session_id: 41, title: "Phiên do tôi đề xuất" }] }] } }),
@@ -120,7 +124,7 @@ test("leaderboard appends after, prepends before, removes duplicates and stops a
   }));
   await render(<LeaderboardScreen />);
   await until(() => expect(labels()).toContain("Lan · Bạn"));
-  expect(node("Image")?.props.source).toEqual({ uri: "https://example.test/frame.png" });
+  expect(node("Avatar")?.props.frameUri).toBe("https://example.test/frame.png");
   await act(async () => button("Tải thêm")!.props.onPress());
   await until(() => expect(labels()).toContain("Sau"));
   expect(labels()).not.toContain("Lặp");
@@ -129,6 +133,28 @@ test("leaderboard appends after, prepends before, removes duplicates and stops a
   await act(async () => button("Tải trang trước")!.props.onPress());
   await until(() => expect(labels()).toContain("Trước"));
   expect(api.get).toHaveBeenLastCalledWith("/games/leaderboard", { period: "SEMESTER", limit: 20, before: 2 }, expect.anything());
+});
+
+test("leaderboard search finds a person by name and opens the board around their rank", async () => {
+  jest.mocked(api.get).mockImplementation(async (path, params) => path === "/games/leaderboard/search"
+    ? { entries: [{ ...ranking(42, "Trần Minh"), rank: 42, user_code: "20210042" }], after: "x1" }
+    : { entries: params?.anchor_user_id ? [ranking(41, "Hạng 41"), { ...ranking(42, "Trần Minh"), rank: 42 }] : [ranking(1, "Đầu bảng")],
+      my_rank: { rank: 7, total_points: 12 } });
+  await render(<LeaderboardScreen />);
+  await until(() => expect(labels()).toContain("Đầu bảng"));
+  await act(async () => node("SearchField")!.props.onChangeText("Minh"));
+  await until(() => expect(labels()).toContain("20210042"));
+  expect(api.get).toHaveBeenLastCalledWith("/games/leaderboard/search", { period: "SEMESTER", q: "Minh" }, expect.anything());
+  expect(labels()).not.toContain("Đầu bảng");
+  await act(async () => root.container.queryAll(item => item.type === "Pressable" && item.props.accessibilityLabel?.startsWith("Trần Minh, hạng 42"))[0]!.props.onPress());
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/social/user", params: { userId: "42" } });
+  await act(async () => button("Xem vị trí của Trần Minh trên bảng")!.props.onPress());
+  await until(() => expect(labels()).toContain("Hạng 41"));
+  expect(api.get).toHaveBeenLastCalledWith("/games/leaderboard", { period: "SEMESTER", anchor_user_id: 42, limit: 20 }, expect.anything());
+  expect(labels()).toContain("Đang xem quanh hạng #42 · Trần Minh");
+  expect(node("SearchField")!.props.value).toBe("");
+  await act(async () => button("Về đầu bảng")!.props.onPress());
+  await until(() => expect(labels()).toContain("Đầu bảng"));
 });
 
 test("history does not classify a pending false result as wrong and deduplicates later pages", async () => {

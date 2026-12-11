@@ -7,7 +7,7 @@ import { retryCatalog } from "@/features/questionbank/queries";
 import { nextSubmissionCursor } from "@/features/questionbank/submissions.model";
 import { submissionKeys } from "@/features/questionbank/submissions.cache";
 import { answerFailureBlock, loadPracticeCatalog, loadPracticeSession, loadQuestionRatings, loadQuestionStatistics, reviewQuestionError, sendPracticeAction, type ErrorReviewDecision, type PracticeAction } from "./service";
-import type { PracticeCatalogFilters } from "./model";
+import type { PracticeCatalogFilters, PracticeQuestion } from "./model";
 import { usePracticeState } from "./practice.store";
 
 export const practiceKeys = {
@@ -86,4 +86,26 @@ export function usePracticeAction() {
     mutationFn: (v: PracticeMutationInput) => sendPracticeAction(v.owner, v.questionId, v.action),
     onSuccess: recordPracticeSuccess, onError: recordPracticeError,
   });
+}
+
+export interface SetSubmission { question: PracticeQuestion; selected: string[] }
+/**
+ * Swagger has no bulk-submit endpoint, so "Nộp bài" sends every chosen answer in turn through the
+ * existing per-question `POST /questions/{id}/answer`, recording each result like a single submit.
+ */
+export async function submitPracticeSet(owner: string, sessionId: number, items: SetSubmission[], onProgress?: (done: number) => void) {
+  let sent = 0, failed = 0, correct = 0;
+  for (const [i, item] of items.entries()) {
+    if (owner !== questionBankScope()) break;
+    const questionId = item.question.question_id;
+    if (questionId == null) { failed++; continue; }
+    const input: PracticeMutationInput = { owner, sessionId, questionId, action: { kind: "answer", question: item.question, selected: item.selected } };
+    try {
+      const result = await sendPracticeAction(owner, questionId, input.action);
+      recordPracticeSuccess(result, input); sent++;
+      if ((result.data as { is_correct?: boolean | null })?.is_correct === true) correct++;
+    } catch (error) { failed++; if (error instanceof Error) recordPracticeError(error, input); }
+    onProgress?.(i + 1);
+  }
+  return { sent, failed, correct };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { router, useLocalSearchParams, usePreventRemove } from "expo-router";
+import { useStickyQuestions } from "@/components/StickyQuestionHeader";
 import { AppButton, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { ProposalEditor } from "./ProposalEditor";
 import { proposalSchema, type Proposal } from "./proposal.model";
@@ -16,7 +17,8 @@ import { canDisplayCachedRead } from "@/api/cache-access";
 import { errorMessage, validationMessage } from "@/utils/errors";
 
 export default function SubmissionEditScreen() {
-  const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
+  const params = useLocalSearchParams<{ sessionId?: string | string[]; question?: string | string[] }>();
+  const focus = routeId(params.question);
   const id = routeId(params.sessionId);
   const owner = questionBankScope();
   const query = useMySubmission(id);
@@ -27,6 +29,7 @@ export default function SubmissionEditScreen() {
   const [allowLeave, setAllowLeave] = useState(false);
   const [checked, setChecked] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const sticky = useStickyQuestions(state.draft?.questions.length ?? 0);
   const draft = state.owner === owner && state.id === id ? state.draft : null;
   const [choosingClass, setChoosingClass] = useState(false);
   const classes = useEnrolledCourseClasses(choosingClass || (!!draft && draft.course_class_id !== query.data?.course_class_id));
@@ -65,32 +68,32 @@ export default function SubmissionEditScreen() {
       setAllowLeave(true); router.replace({ pathname: "/question/submission", params: { sessionId: String(id) } });
     } });
   };
-  return <ScreenContainer>
+  return <ScreenContainer onScroll={sticky.onScroll} overlay={sticky.overlay}>
     <ProposalHeading title="Chỉnh sửa phiên" description="Cập nhật thông tin và câu hỏi trước khi được xét duyệt." />
     {id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
       {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
-      {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Phiên không còn PENDING; không thể lưu thay đổi. Bản chỉnh sửa được giữ để bạn đối chiếu." />}
+      {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Phiên đã được đưa vào duyệt nên không sửa được nữa. Nội dung bạn vừa sửa vẫn được giữ để đối chiếu." />}
       {prefillError && <Feedback tone="error" message={prefillError} />}
       {draft && query.data && canDisplayCachedRead(query.error) && <>
         <AppButton title={`Đổi lớp học phần · ${classCode ?? draft.course_class_id}`}
           variant="secondary" disabled={mutation.isPending || mediaBusy || !mayManageSubmission(query.data)} onPress={() => setChoosingClass(!choosingClass)} />
         {choosingClass && (classes.error ? <ErrorState message={catalogErrorMessage(classes.error)} onRetry={() => void classes.refetch()} />
           : classes.isPending ? <LoadingState /> : !eligibleClasses.length ? <EmptyState title="Chưa có lớp để chuyển trong học kỳ hiện tại" /> : eligibleClasses.map(item =>
-            <AppButton key={item.course_class_id} title={[item.class_code, item.subject_name, item.semester_name].filter(Boolean).join(" · ") || `Lớp #${item.course_class_id}`}
+            <AppButton key={item.course_class_id} title={[item.class_code, item.subject_name, item.semester_name].filter(Boolean).join(" · ") || "Lớp học phần"}
               selected={draft.course_class_id === item.course_class_id} disabled={mutation.isPending || mediaBusy || !mayManageSubmission(query.data)}
               variant="ghost" onPress={() => {
                 edit(d => ({ ...d, course_class_id: item.course_class_id!,
                   questions: subjectId != null && subjectId === item.subject_id ? d.questions : d.questions.map(q => ({ ...q, topic_id: undefined })) }));
                 setChoosingClass(false);
               }} />))}
-        <ProposalEditor draft={draft} subjectId={subjectId} disabled={mutation.isPending || !mayManageSubmission(query.data)} errors={errors} edit={edit}
-          sourceLabel="Thay nguồn tài liệu (tùy chọn)" onMediaBusyChange={value => { setMediaBusy(value); setChecked(false); }} />
+        <ProposalEditor track={sticky.track} draft={draft} subjectId={subjectId} disabled={mutation.isPending || !mayManageSubmission(query.data)} errors={errors} edit={edit}
+          focusIndex={focus != null ? focus - 1 : undefined} sourceLabel="Thay nguồn tài liệu (tùy chọn)" onMediaBusyChange={value => { setMediaBusy(value); setChecked(false); }} />
         <AppButton icon="check" title="Kiểm tra thay đổi" variant="secondary" disabled={mutation.isPending || mediaBusy} onPress={check} />
         {checked && <Feedback tone="info" message="Dữ liệu hợp lệ. Đọc lại nội dung trước khi lưu." />}
-        <AppButton icon="check" title="Lưu thay đổi" loading={mutation.isPending} disabled={!state.dirty || !checked || mutation.isPending || mediaBusy || query.isFetching || !!query.error || !mayManageSubmission(query.data)} onPress={save} />
+        <AppButton requiresNetwork icon="check" title="Lưu thay đổi" loading={mutation.isPending} disabled={!state.dirty || !checked || mutation.isPending || mediaBusy || query.isFetching || !!query.error || !mayManageSubmission(query.data)} onPress={save} />
       </>}
       <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? submissionMutationError(mutation.error) : null} />
-      {state.owner === owner && state.draft && <AppButton title="Bỏ bản chỉnh sửa" variant="danger" disabled={mutation.isPending} onPress={() => Alert.alert("Bỏ thay đổi?", "Không ảnh hưởng nháp tạo mới ở Core 02.", [{ text: "Hủy", style: "cancel" }, { text: "Bỏ thay đổi", style: "destructive", onPress: () => { state.clear(); setAllowLeave(true); router.back(); } }])} />}
+      {state.owner === owner && state.draft && <AppButton title="Bỏ bản chỉnh sửa" variant="danger" disabled={mutation.isPending} onPress={() => Alert.alert("Bỏ thay đổi?", "Các thay đổi chưa lưu sẽ bị bỏ.", [{ text: "Hủy", style: "cancel" }, { text: "Bỏ thay đổi", style: "destructive", onPress: () => { state.clear(); setAllowLeave(true); router.back(); } }])} />}
     </>}
   </ScreenContainer>;
 }

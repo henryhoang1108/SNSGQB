@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { useEffect, useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
@@ -213,6 +214,10 @@ export async function invalidateChat(owner: string, id?: number, membership?: "l
 export function useChatMutation() {
   return useMutation({ retry: false, networkMode: "always", mutationFn: (v: { owner: string; action: ExtendedChatAction }) => writeChat(v.owner, v.action),
     onSuccess: async (result, v) => {
+      const chatText: Partial<Record<ExtendedChatAction["kind"], string>> = { group: "Đã tạo nhóm", rename: "Đã lưu thông tin nhóm", add: "Đã thêm thành viên", remove: "Đã xóa khỏi nhóm",
+        leave: "Đã rời nhóm", acceptInvitation: "Đã tham gia nhóm", declineInvitation: "Đã từ chối lời mời", role: "Đã đổi vai trò", hide: "Đã chuyển vào kho ẩn", unhide: "Đã bỏ ẩn hội thoại" };
+      const t = v.owner === questionBankScope() ? v.action.kind === "deleteMessage" ? (v.action.scope === "EVERYONE" ? "Đã thu hồi tin nhắn" : "Đã ẩn tin nhắn") : chatText[v.action.kind] : undefined;
+      if (t) showToast(t);
       if (v.owner === questionBankScope() && v.action.kind === "deleteMessage" && result.kind === "deleteMessage") {
         const action = v.action;
         if (result.data?.message_id === action.messageId && result.data.scope === action.scope) {

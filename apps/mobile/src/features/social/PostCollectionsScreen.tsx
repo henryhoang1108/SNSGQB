@@ -1,3 +1,4 @@
+import { useTabBarInset } from "@/components/TabBarInset";
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useNetworkStore } from "@/store/network.store";
 import { useRef, useState, type ReactNode } from "react";
@@ -31,7 +32,7 @@ function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: b
   const subjects = useSubjects(); const { colors: c } = useAppTheme();
   const lecturer = useAuthStore(state => state.user?.role === "LECTURER");
   const selected = subjects.data?.find(item => item.subject_id === subjectId);
-  const header = <View style={{ gap: 8 }}><AppButton icon="filter" title={subjectId == null ? "Tất cả môn học" : selected?.name ?? `Môn học #${subjectId}`} variant="secondary" selected={subjectId != null} onPress={() => setOpen(value => !value)} />
+  const header = <View style={{ gap: 8 }}><AppButton icon="filter" title={subjectId == null ? "Tất cả môn học" : selected?.name ?? "Môn học"} variant="secondary" selected={subjectId != null} onPress={() => setOpen(value => !value)} />
     {lecturer && <AppButton icon="plus" title={subjectId == null ? "Chọn môn để đăng video" : "Đăng video bài giảng"} variant="secondary"
       onPress={() => subjectId == null ? setOpen(true) : router.push({ pathname: "/social/compose", params: { subjectId: String(subjectId) } })} />}
     {open && <AnimatedPopover><View style={{ gap: 8, padding: 12, backgroundColor: c.surface, borderRadius: 12 }}>
@@ -40,7 +41,7 @@ function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: b
       {subjects.isPending && <LoadingState />}
       {subjects.error && <ErrorState message="Không tải được danh mục môn học." onRetry={() => void subjects.refetch()} />}
       <FlatList style={{ maxHeight: 240 }} keyboardShouldPersistTaps="handled" data={filterSubjects(subjects.data ?? [], term).filter(item => item.subject_id != null)} keyExtractor={item => String(item.subject_id)}
-        renderItem={({ item }) => <AppButton title={[item.code, item.name].filter(Boolean).join(" · ") || `Môn học #${item.subject_id}`} variant="ghost" selected={item.subject_id === subjectId} onPress={() => { setSubjectId(item.subject_id!); setOpen(false); }} />}
+        renderItem={({ item }) => <AppButton title={[item.code, item.name].filter(Boolean).join(" · ") || "Môn học"} variant="ghost" selected={item.subject_id === subjectId} onPress={() => { setSubjectId(item.subject_id!); setOpen(false); }} />}
         ListEmptyComponent={!subjects.isPending && !subjects.error ? <EmptyState title="Không tìm thấy môn học" /> : undefined} />
     </View></AnimatedPopover>}
   </View>;
@@ -50,17 +51,17 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
   collection: PostCollection; title: string; header?: ReactNode; valid?: boolean; enabled?: boolean; profileHeader?: ReactNode;
   onRefresh?: () => void; refreshing?: boolean; fullSafeArea?: boolean; children?: ReactNode;
 }) {
-  const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme();
+  const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme(); const tab = useTabBarInset();
   const [visible, setVisible] = useState<Set<number>>(new Set());
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 20 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: Post; isViewable: boolean }[] }) => {
     setVisible(new Set(viewableItems.filter(token => token.isViewable && token.item.post_id != null).map(token => token.item.post_id!)));
   }).current;
   const denied = !canDisplayCachedRead(query.error);
-  if (!valid) return <ScreenContainer><EmptyState title="ID người dùng hoặc môn học không hợp lệ" /></ScreenContainer>;
+  if (!valid) return <ScreenContainer><EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /></ScreenContainer>;
   const refresh = () => { onRefresh?.(); if (enabled) void query.refetch(); };
-  return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}><FlatList key={`${owner}:${JSON.stringify(collection)}`} data={!enabled || denied ? [] : mergePostPages(query.data?.pages ?? [])}
-    contentContainerStyle={{ padding: 18, gap: 16, flexGrow: 1 }} keyExtractor={post => String(post.post_id)}
+  return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}><FlatList key={`${owner}:${JSON.stringify(collection)}`} data={!enabled || denied ? [] : mergePostPages(query.data?.pages ?? [])}
+    contentContainerStyle={{ padding: 18, paddingBottom: 18 + tab.space, gap: 16, flexGrow: 1 }} keyExtractor={post => String(post.post_id)}
     refreshControl={<RefreshControl refreshing={refreshing || (enabled && query.isRefetching && !query.isFetchingNextPage)} onRefresh={refresh} tintColor={c.primaryDark} />}
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
     onEndReachedThreshold={0.4} onEndReached={() => { if (enabled && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError && !denied) void query.fetchNextPage(); }}

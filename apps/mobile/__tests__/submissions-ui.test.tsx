@@ -5,8 +5,11 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() 
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState", LoadingState: "LoadingState", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/BackToTop", () => ({ BackToTopButton: "BackToTopButton", useBackToTop: () => ({ ref: { current: null }, onScroll: () => undefined, show: false, scrollTop: () => undefined }) }));
+jest.mock("@/features/social/PostSkeleton", () => ({ PostSkeleton: "PostSkeleton" }));
 jest.mock("../src/features/questionbank/components", () => ({ DemoNotice: "DemoNotice" }));
-jest.mock("../src/features/questionbank/submissions.components", () => ({ SubmissionInfo: "SubmissionInfo", SubmissionQuestions: "SubmissionQuestions" }));
+jest.mock("../src/features/questionbank/submissions.components", () => ({ SubmissionInfo: "SubmissionInfo", SubmissionQuestions: "SubmissionQuestions", FilterableSubmissionQuestions: "FilterableSubmissionQuestions" }));
+jest.mock("@/components/StickyQuestionHeader", () => ({ useStickyQuestions: () => ({ onScroll: undefined, overlay: null, track: () => ({}) }) }));
 jest.mock("../src/features/questionbank/submissions.queries", () => ({ useMySubmissions: jest.fn(), useMySubmission: jest.fn(), useManageSubmission: jest.fn() }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
 jest.mock("../src/features/questionbank/queries", () => ({ catalogErrorMessage: (e: Error) => e.message }));
@@ -41,7 +44,7 @@ async function renderList(screen: ReactElement) {
 }
 test("list distinguishes loading, empty and error/retry states", async () => {
   const states = [listState({ isPending: true, data: undefined }), listState(), listState({ error: new Error("Offline") })];
-  const types = ["LoadingState", "EmptyState", undefined];
+  const types = ["PostSkeleton", "AppCard", undefined];
   for (const [i, state] of states.entries()) {
     jest.mocked(useMySubmissions).mockReturnValue(state as any);
     const list = await renderList(<SubmissionsScreen />);
@@ -84,8 +87,10 @@ test("a practice catalog entry opens the returned session and can request anothe
   const state = listState({ data: { pages: [{ contents: [item] }] }, hasNextPage: true });
   jest.mocked(usePracticeCatalog).mockReturnValue(state as any);
   const list = await renderList(<PracticeEntryScreen />);
-  const row = elements(list.props.renderItem({ item: list.props.data[0] }));
-  row.find(n => n.props.title === "Mở bộ câu hỏi").props.onPress();
+  const card = list.props.renderItem({ item: list.props.data[0] });
+  const pressable = card.type(card.props);
+  expect(pressable.props.accessibilityLabel).toBe("Mở bộ câu hỏi Systems");
+  pressable.props.onPress();
   expect(router.push).toHaveBeenCalledWith({ pathname: "/question/practice-session", params: { sessionId: "58" } });
   list.props.ListFooterComponent.props.onPress();
   expect(state.fetchNextPage).toHaveBeenCalled();

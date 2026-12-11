@@ -57,3 +57,8 @@ export function visibleResult(question: PracticeQuestion, result?: AnswerResult)
   if (question.my_interaction?.answered !== true || !question.hidden_fields) return result ?? null;
   return { is_correct: question.hidden_fields.was_correct, correct_answer: question.hidden_fields.correct_answer, explanation: question.hidden_fields.explanation };
 }
+
+/** Question keys of `option.key` that the backend says are correct, e.g. "A,B" -> ["A", "B"]. */
+export function correctKeys(answer?: string | null) {
+  return (answer ?? "").split(/[,;\s]+/).map(k => k.trim()).filter(Boolean);
+}

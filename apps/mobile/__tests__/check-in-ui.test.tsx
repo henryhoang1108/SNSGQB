@@ -86,7 +86,7 @@ test("success refreshes status and displays only the confirmed coins, balance an
   await act(async () => settle(receipt));
   await until(() => expect(textLabels()).toContain("+1,5 Xu"));
   expect(api.get).toHaveBeenCalledTimes(2);
-  expect(textLabels()).toEqual(expect.arrayContaining(["4 ngày liên tiếp", "Số dư · 25,5 Xu"]));
+  expect(textLabels()).toEqual(expect.arrayContaining(["4 ngày liên tiếp", "Số dư sau điểm danh · 25,5 Xu"]));
   await act(async () => root.container.queryAll(n => n.type === "AppButton" && n.props.title === "Tiếp tục")[0]!.props.onPress());
   expect(textLabels()).not.toContain("+1,5 Xu");
 });
@@ -131,14 +131,32 @@ test("a malformed success response cannot award coins or update the streak", asy
   expect(api.get).toHaveBeenCalledTimes(2);
 });
 
-test("the shortcut grid uses six distinct icons and opens existing routes", async () => {
+test("the shortcut grid uses eight distinct icons and opens existing routes", async () => {
   jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
   await render();
   const tiles = root.container.queryAll(n => n.type === "Pressable");
-  expect(tiles).toHaveLength(6);
-  expect(new Set(root.container.queryAll(n => n.type === "Icon").map(n => n.props.name)).size).toBe(6);
+  expect(tiles).toHaveLength(8);
+  expect(new Set(root.container.queryAll(n => n.type === "Icon").map(n => n.props.name)).size).toBe(8);
   for (const tile of tiles) await act(async () => tile.props.onPress());
   expect(jest.mocked(router.push).mock.calls.map(([route]) => route)).toEqual([
-    "/game/leaderboard", "/game/history", "/game/game-1", "/game/game-2", "/game/game-4", "/game/game-6",
+    "/badges", "/game/leaderboard", "/cosmetics/shop", "/game/history", "/game/game-1", "/game/game-2", "/game/game-4", "/game/game-6",
   ]);
+});
+
+test("the check-in screen opens the personal badge collection directly", async () => {
+  jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
+  await render();
+  const link = root.container.queryAll(n => n.type === "Pressable" && n.props.accessibilityLabel === "Huy hiệu của tôi")[0];
+  expect(link).toBeDefined();
+  await act(async () => link!.props.onPress());
+  expect(router.push).toHaveBeenCalledWith("/badges");
+});
+
+test("the check-in screen opens the cosmetics shop", async () => {
+  jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
+  await render();
+  const link = root.container.queryAll(n => n.type === "Pressable" && n.props.accessibilityLabel === "Cửa hàng")[0];
+  expect(link).toBeDefined();
+  await act(async () => link!.props.onPress());
+  expect(router.push).toHaveBeenCalledWith("/cosmetics/shop");
 });

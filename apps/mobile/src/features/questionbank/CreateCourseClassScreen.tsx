@@ -47,9 +47,9 @@ export default function CreateCourseClassScreen() {
   return <ScreenContainer><AppCard>
     <AppTextInput label="Mã lớp học phần" value={code} maxLength={50} autoCapitalize="characters" editable={!mutation.isPending}
       onChangeText={value => { setCode(value); setError(null); }} />
-    <AppButton title={subject ? [subject.code, subject.name].filter(Boolean).join(" · ") || `Môn #${subjectId}` : "Chọn môn học"}
+    <AppButton title={subject ? [subject.code, subject.name].filter(Boolean).join(" · ") || "Môn học" : "Chọn môn học"}
       icon="book" variant="secondary" disabled={mutation.isPending} onPress={() => setChoosing(true)} />
-    <AppTextInput label="ID học kỳ (tùy chọn)" placeholder="Để trống để dùng học kỳ đang mở" keyboardType="number-pad"
+    <AppTextInput label="Mã số học kỳ (tùy chọn)" placeholder="Để trống để dùng học kỳ đang mở" keyboardType="number-pad"
       value={semester} editable={!mutation.isPending} onChangeText={value => { setSemester(value); setError(null); }} />
     <Feedback tone="error" message={error ?? (mutation.error ? classWriteError(mutation.error) : null)} />
     <AppButton title="Tạo lớp" icon="plus" loading={mutation.isPending} disabled={!subject || !!subjects.error || !code.trim()} onPress={save} />

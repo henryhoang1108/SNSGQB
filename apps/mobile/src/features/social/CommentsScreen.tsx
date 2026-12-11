@@ -11,6 +11,6 @@ import { CommentsPanel } from "./CommentsPanel";
 export default function CommentsScreen() {
   const params = useLocalSearchParams<{ postId?: string | string[]; targetType?: string; targetId?: string; parentId?: string | string[] }>();
   const id = routeId(params.targetId ?? params.postId); const type = commentTargetType.safeParse(params.targetType ?? "POST"); const parent = routeId(params.parentId); const owner = useSocialOwner(); const { colors: c } = useAppTheme();
-  if (!owner || !type.success || id == null || (params.parentId != null && parent == null)) return <ScreenContainer><Feedback tone="info" message="Cần đăng nhập và có ID đối tượng/bình luận hợp lệ." /></ScreenContainer>;
+  if (!owner || !type.success || id == null || (params.parentId != null && parent == null)) return <ScreenContainer><Feedback tone="info" message="Không tìm thấy nội dung này." /></ScreenContainer>;
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={88}><CommentsPanel key={`${owner}:${type.data}:${id}:${parent}`} owner={owner} target={{ type: type.data, id }} initialParentId={parent ?? undefined} /></KeyboardAvoidingView></SafeAreaView>;
 }

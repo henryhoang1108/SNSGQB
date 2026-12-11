@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
@@ -50,6 +51,6 @@ export function useEnrolledCourseClasses(enabled = true) {
 }
 export function catalogErrorMessage(error: Error) {
   if (error instanceof ApiError && error.status === 403) return "Tài khoản hiện tại không có quyền xem danh sách này. Vui lòng kiểm tra với người cấp tài khoản.";
-  if (error instanceof ApiError && error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên được cấp hợp lệ.";
-  return error.message || "Không tải được danh sách. Vui lòng thử lại.";
+  if (error instanceof ApiError && error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  return errorMessage(error, "Không tải được danh sách. Vui lòng thử lại.");
 }

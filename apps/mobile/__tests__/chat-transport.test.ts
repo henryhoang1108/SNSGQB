@@ -27,12 +27,12 @@ test("an ordinary JSON envelope is not mistaken for SockJS capabilities", async 
 
 test("a server that explicitly disables WebSocket is not falsely reported as ready", async () => {
   fetchMock.mockResolvedValue(response(200, { websocket: false }));
-  await expect(resolveChatTransport("wss://chat.example.invalid/ws")).rejects.toThrow("chưa bật kết nối WebSocket");
+  await expect(resolveChatTransport("wss://chat.example.invalid/ws")).rejects.toThrow("chưa sẵn sàng");
 });
 
 test("gateway failure remains an error rather than caching an endpoint that cannot connect", async () => {
   fetchMock.mockResolvedValue(response(502, null));
-  await expect(resolveChatTransport("wss://chat.example.invalid/ws")).rejects.toThrow("HTTP 502");
+  await expect(resolveChatTransport("wss://chat.example.invalid/ws")).rejects.toThrow("tạm thời không khả dụng");
 });
 
 test("discovery timeout covers reading capabilities and aborts its network request", async () => {

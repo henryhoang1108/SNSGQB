@@ -17,8 +17,9 @@ export function ComposerAttachments({ media, disabled, onRemove }: { media: Medi
     {media.map((item, index) => <View key={`${item.url}:${index}`} style={{ width: item.type === "IMAGE" ? "48%" : "100%" }}>
       {item.type === "IMAGE" ? <Thumbnail item={item} /> : <PostMedia media={[item]} />}
       <Pressable accessibilityRole="button" accessibilityLabel={`Gỡ ${item.type === "IMAGE" ? "ảnh" : "tệp"} ${index + 1}`} accessibilityState={{ disabled }} disabled={disabled} onPress={() => onRemove(index)}
-        style={({ pressed }) => ({ position: "absolute", top: 4, right: 4, width: 48, height: 48, borderRadius: 10, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : pressed ? 0.7 : 0.95 })}>
-        <Icon name="close" size={17} color={c.textPrimary} />
+        hitSlop={10}
+        style={({ pressed }) => ({ position: "absolute", top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: c.overlay, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}>
+        <Icon name="close" size={15} color="#FFFFFF" />
       </Pressable>
     </View>)}
   </View>;

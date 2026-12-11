@@ -18,6 +18,19 @@ export const submissionQuestion = z.object({
   rejection_code: z.enum(["DUPLICATE", "INCORRECT_ANSWER", "AMBIGUOUS_OR_INCOMPLETE", "OUT_OF_SCOPE", "LOW_QUALITY", "OTHER", "UNSPECIFIED", "AUTO_REJECTED_ON_COMPLETION"]).nullish(),
   rejection_reason: str, comment_count: num, ...reactionFields, rating_count: num,
 });
+export type QuestionStatus = NonNullable<z.infer<typeof submissionQuestion>["status"]>;
+export const questionStatusLabels: Record<QuestionStatus, string> = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối" };
+export const rejectionLabels: Record<NonNullable<z.infer<typeof submissionQuestion>["rejection_code"]>, string> = {
+  DUPLICATE: "Trùng lặp", INCORRECT_ANSWER: "Sai đáp án", AMBIGUOUS_OR_INCOMPLETE: "Chưa rõ hoặc còn thiếu",
+  OUT_OF_SCOPE: "Ngoài phạm vi", LOW_QUALITY: "Chất lượng thấp", OTHER: "Khác", UNSPECIFIED: "Chưa phân loại",
+  AUTO_REJECTED_ON_COMPLETION: "Tự động từ chối khi chốt phiên",
+};
+/** Counts per review status, taken from the statuses the backend returns for each question. */
+export function questionStatusCounts(questions: { status?: QuestionStatus | null }[]) {
+  const counts = { total: questions.length, PENDING: 0, APPROVED: 0, REJECTED: 0 };
+  for (const q of questions) if (q.status) counts[q.status]++;
+  return counts;
+}
 const fields = {
   session_id: num, session_code: str, title: str, content: str, subject_id: num, subject_name: str, subject_code: str,
   course_class_id: num, class_code: str, semester_id: num, semester_name: str,
@@ -34,19 +47,19 @@ export type EditProposal = Omit<Proposal, "questions"> & { questions: (Proposal[
 export function mayManageSubmission(item: Pick<SubmissionDetail, "status"> | null | undefined) { return item?.status === "PENDING"; }
 
 export function prefillSubmission(item: SubmissionDetail): EditProposal {
-  if (!mayManageSubmission(item)) throw new Error("Chỉ phiên PENDING được chỉnh sửa.");
-  if (!item.course_class_id || !item.questions) throw new Error("Chi tiết thiếu lớp hoặc danh sách câu hỏi; không thể prefill an toàn.");
+  if (!mayManageSubmission(item)) throw new Error("Chỉ sửa được phiên đang chờ duyệt.");
+  if (!item.course_class_id || !item.questions) throw new Error("Phiên này thiếu dữ liệu nên chưa mở được để sửa. Vui lòng thử lại sau.");
   return {
     title: item.title ?? "", content: item.content ?? "", course_class_id: item.course_class_id,
     // source_url is absent from detail DTO: never fabricate or overwrite it with an empty value.
     questions: item.questions.map(q => {
-      if (!q.question_id || q.source == null || q.confidence_score == null || !q.options) throw new Error("Chi tiết câu hỏi thiếu ID/nguồn/độ tự tin/phương án. Không thể chỉnh sửa an toàn.");
+      if (!q.question_id || q.source == null || q.confidence_score == null || !q.options) throw new Error("Phiên này thiếu dữ liệu nên chưa mở được để sửa. Vui lòng thử lại sau.");
       return { question_id: q.question_id, content: q.content ?? "", media_urls: q.image_urls ?? undefined,
         difficulty: q.difficulty ?? undefined,
         ...(q.topic_id != null && { topic_id: q.topic_id, originalTopic: { id: q.topic_id, name: q.topic_name ?? undefined } }),
         explanation: q.explanation ?? undefined, llm_generated: q.source === "LLM", confidence: q.confidence_score,
         options: q.options.map(o => {
-          if (o.key == null || o.is_correct == null) throw new Error("Phương án thiếu ký hiệu hoặc đáp án đúng; không thể prefill an toàn.");
+          if (o.key == null || o.is_correct == null) throw new Error("Phiên này thiếu dữ liệu nên chưa mở được để sửa. Vui lòng thử lại sau.");
           return { key: o.key, text: o.text ?? "", is_correct: o.is_correct, media_url: o.media_url ?? undefined, media_id: o.media_id ?? undefined };
         }) };
     }),

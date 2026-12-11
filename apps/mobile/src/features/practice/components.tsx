@@ -16,6 +16,20 @@ export function AnswerFeedback({ result }: { result: AnswerResult | null }) {
     {result.explanation != null && <Text selectable style={{ color: c.textPrimary, lineHeight: 24 }}>Giải thích: {result.explanation}</Text>}
   </AppCard>;
 }
+/** The "why" after grading, in a calm tinted box: right/wrong is already shown by the option colours. */
+export function Explanation({ result }: { result: AnswerResult | null }) {
+  const { colors: c } = useAppTheme();
+  if (!result || (result.explanation == null && result.correct_answer == null)) return null;
+  const tone = result.is_correct === false ? c.danger : result.is_correct === true ? c.success : c.primaryDark;
+  return <View style={{ gap: 6, padding: 14, borderRadius: 16, backgroundColor: c.surfaceMuted }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Text style={{ fontSize: 14 }}>💡</Text>
+      <Text style={{ flex: 1, color: c.textPrimary, fontSize: 13, fontWeight: "700" }}>Giải thích</Text>
+      {result.correct_answer != null && <Text style={{ color: tone, fontSize: 12, fontWeight: "700" }}>Đáp án: {result.correct_answer}</Text>}
+    </View>
+    {result.explanation != null && <Text selectable style={{ color: c.textPrimary, fontSize: 14, lineHeight: 22 }}>{result.explanation}</Text>}
+  </View>;
+}
 export function Metrics({ title, values }: { title: string; values?: Record<string, number> | null }) {
   const { colors: c } = useAppTheme();
   if (values == null) return null;

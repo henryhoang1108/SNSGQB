@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { useSystemSearch } from "@/features/discovery/queries";
 import { useEffect } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
@@ -84,7 +85,12 @@ export async function invalidateRelationships(owner: string) {
 }
 export function useRelationMutation() {
   return useMutation({ retry: false, networkMode: "always", mutationFn: (v: { owner: string; userId: number; action: RelationAction }) => mutateRelationship(v.owner, v.userId, v.action),
-    onSuccess: (_result, v) => invalidateRelationships(v.owner),
+    onSuccess: (_result, v) => {
+      const text = ({ request: "Đã gửi lời mời kết bạn", accept: "Hai bạn đã là bạn bè", decline: "Đã từ chối lời mời", cancel: "Đã rút lời mời",
+        unfriend: "Đã hủy kết bạn", follow: "Đã theo dõi", unfollow: "Đã bỏ theo dõi", block: "Đã chặn tài khoản", unblock: "Đã bỏ chặn" } as const)[v.action];
+      showToast(text, v.action === "block" || v.action === "unfriend" ? "info" : "success");
+      return invalidateRelationships(v.owner);
+    },
     onError: (error, v) => { if (error instanceof ApiError && [403, 404, 409].includes(error.status)) return invalidateRelationships(v.owner); },
   });
 }

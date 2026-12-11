@@ -176,7 +176,7 @@ test("downloads presigned URL without bearer, shares correct MIME and cleans cac
 });
 test.each([403, 404, 500])("failed binary download %s never shares fake file", async status => {
   jest.mocked(api.get).mockResolvedValue({ download_url: url }); download.mockResolvedValue({ status, headers: {}, mimeType: null });
-  await expect(exportAndShareExam(questionBankScope()!, 8501, options)).rejects.toThrow(`HTTP ${status}`);
+  await expect(exportAndShareExam(questionBankScope()!, 8501, options)).rejects.toThrow("Không tải được file");
   expect(Sharing.shareAsync).not.toHaveBeenCalled(); expect(FS.deleteAsync).toHaveBeenCalled();
 });
 test("empty file and native errors containing signed URLs never show successful download", async () => {

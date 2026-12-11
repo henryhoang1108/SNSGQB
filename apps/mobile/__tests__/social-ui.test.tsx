@@ -1,3 +1,4 @@
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(async () => ({ canceled: true })) }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
 jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn(), useNetworkStore: jest.fn(() => true) }));
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Text: "Text", View: "View", Pressable: "Pressable", ScrollView: "ScrollView", Alert: { alert: jest.fn() } }));
@@ -12,7 +13,8 @@ jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSoci
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
-import { ReactionPicker, ReactionTotals } from "../src/features/social/ReactionPicker";
+import { ReactionBadge, ReactionPicker, ReactionTotals } from "../src/features/social/ReactionPicker";
+import { PostSkeleton } from "../src/features/social/PostSkeleton";
 import { Alert } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useNewFeedCount, useReactionState, usePost, useSocialFeed, useSocialWrite, useSocialOwner } from "../src/features/social/queries";
@@ -33,7 +35,7 @@ const reactState = jest.requireMock<{ begin: () => void; resetState: () => void 
 function renderPost(props: Parameters<typeof PostCard>[0] = { post: { post_id: 11, author: { user_id: 7 } }, postId: 11 }) { reactState.begin(); return PostCard(props); }
 beforeEach(() => { jest.clearAllMocks(); reactState.resetState(); jest.mocked(useIsFocused).mockReturnValue(true); jest.mocked(useSocialOwner).mockReturnValue("scope"); jest.mocked(questionBankScope).mockReturnValue("scope"); jest.mocked(useSocialWrite).mockReturnValue({ mutate: jest.fn(), isPending: false } as any); });
 test("feed distinguishes loading/empty/error and wires retry without sample fallback", () => {
-  for (const state of [{ isPending: true, expected: "LoadingState" }, { isPending: false, expected: "EmptyState" }, { isPending: false, error: new Error("Offline"), expected: undefined }]) {
+  for (const state of [{ isPending: true, expected: PostSkeleton }, { isPending: false, expected: "EmptyState" }, { isPending: false, error: new Error("Offline"), expected: undefined }]) {
     const refetch = jest.fn(); jest.mocked(useSocialFeed).mockReturnValue({ ...state, refetch, data: { pages: [{ items: [] }] } } as any);
     const list = elements(FeedScreen()).find(n => n.type === "FlatList"); expect(list.props.data).toEqual([]); expect(list.props.ListEmptyComponent?.type).toBe(state.expected);
     if (state.error) { elements(list.props.ListHeaderComponent).find(n => n.type === "ErrorState").props.onRetry(); expect(refetch).toHaveBeenCalledTimes(1); }
@@ -56,13 +58,12 @@ test("the new-activity button keeps the first page baseline when older pages loa
   const refetch = jest.fn();
   jest.mocked(useSocialFeed).mockReturnValue({ refetch, data: { pages: [{ items: [], checkedAt: 1000 }, { items: [], checkedAt: 2000 }] } } as any);
   jest.mocked(useNewFeedCount).mockReturnValue({ data: { new_count: 3 } } as any);
-  const list = elements(FeedScreen()).find(n => n.type === "FlatList");
-  const badge = elements(list.props.ListHeaderComponent).find(n => n.props?.since != null);
+  const badge = elements(FeedScreen()).find(n => n.props?.since != null);
   const button = badge.type(badge.props);
   expect(useNewFeedCount).toHaveBeenCalledWith(1000);
-  expect(button.props.title).toBe("Xem 3 hoạt động mới");
+  expect(button.props.accessibilityLabel).toBe("Xem 3 hoạt động mới");
   button.props.onPress();
-  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(refetch).toHaveBeenCalledTimes(1); expect(mockScrollTop).toHaveBeenCalled();
   jest.mocked(useNewFeedCount).mockReturnValue({ data: { new_count: 0 } } as any);
   expect(badge.type(badge.props)).toBeNull();
 });
@@ -106,14 +107,14 @@ test("reaction chooser provides all three backend reaction types inline", () => 
   choices.find(n => n.props.accessibilityLabel === "Wow").props.onPress(); expect(mutate).toHaveBeenCalledWith({ owner: "scope", action: { kind: "reaction", target: { type: "POST", id: 11 }, reaction: "WOW" } }, expect.any(Object)); expect(router.push).not.toHaveBeenCalled();
 });
 
-test("holding only opens the popup and the confirmed reaction becomes its exact emoji", () => {
+test("holding only opens the popup and the confirmed reaction becomes its own icon", () => {
   const mutate = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate } as any);
   elements(renderPost()).find(n => n.type === "PostBody").props.onChooseReaction(); expect(mutate).not.toHaveBeenCalled();
   const picker = elements(renderPost()).find(n => n.type === "PostBody").props.reactionPicker;
-  expect(elements(picker).filter(n => n.type === "Text").map(n => n.props.children)).toEqual(["👍", "❤️", "😮"]);
+  expect(elements(picker).filter(n => n.type === ReactionBadge).map(n => n.props.value)).toEqual(["LIKE", "LOVE", "WOW"]);
   elements(picker).find(n => n.props?.accessibilityLabel === "Wow").props.onPress();
   expect(mutate).toHaveBeenCalledWith({ owner: "scope", action: { kind: "reaction", target: { type: "POST", id: 11 }, reaction: "WOW" } }, expect.any(Object));
-  const confirmed = elements(renderPost({ post: { my_reaction: "WOW" }, postId: 11 })).find(n => n.type === "PostBody"); expect(confirmed.props.reactionSymbol).toBe("😮"); expect(confirmed.props.reactionLabel).toBe("Wow");
+  const confirmed = elements(renderPost({ post: { my_reaction: "WOW" }, postId: 11 })).find(n => n.type === "PostBody"); expect(confirmed.props.reactionIcon).toBe("sparkle"); expect(confirmed.props.reactionLabel).toBe("Wow");
 });
 
 test("touching outside the picker closes it without a mutation", () => {
@@ -177,7 +178,10 @@ jest.mock("../src/features/social/ReportScreen", () => ({ ReportForm: "ReportFor
 jest.mock("../src/features/social/report", () => ({ reportPost: jest.fn() }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("@/features/discovery/NotificationsScreen", () => ({ NotificationEntry: "NotificationEntry" }));
-jest.mock("../src/features/social/FeedHeader", () => ({ FeedHeader: "FeedHeader" }));
+jest.mock("../src/features/social/FeedHeader", () => ({ FeedHeader: "FeedHeader", FeedTopBar: "FeedTopBar" }));
+jest.mock("@/components/CollapsingHeader", () => ({ CollapsingList: "FlatList", CollapsingHeader: "CollapsingHeader", useCollapsingHeader: () => ({ onScroll: jest.fn(), height: 0, translateY: 0, onHeaderLayout: jest.fn() }), FollowHeader: "FollowHeader" }));
+const mockScrollTop = jest.fn();
+jest.mock("@/components/BackToTop", () => ({ BackToTopButton: "BackToTopButton", useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: mockScrollTop }) }));
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   function cell(initial: any) { const i = cursor++; if (!(i in cells)) cells[i] = typeof initial === "function" ? initial() : initial; return i; }
@@ -205,7 +209,7 @@ test("report retains the draft offline and permits retry after an unsent report"
   expect(field().value).toBe("Nội dung báo cáo");
   button("Thử gửi lại").onPress();
   await Promise.resolve();
-  expect(reportPost).toHaveBeenLastCalledWith("scope", { target_type: "POST", target_id: 11, violation_type: "HARASSMENT", description: "Nội dung báo cáo" });
+  expect(reportPost).toHaveBeenLastCalledWith("scope", { target_type: "POST", target_id: 11, violation_type: "HARASSMENT", description: "Nội dung báo cáo" }, undefined);
   expect(button("Gửi báo cáo").disabled).toBe(true);
 });
 

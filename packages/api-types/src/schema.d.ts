@@ -1244,6 +1244,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/games/leaderboard/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tìm người dùng trong bảng xếp hạng */
+        get: operations["searchLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/games/my-predictions": {
         parameters: {
             query?: never;
@@ -2866,7 +2883,7 @@ export interface components {
              * @description Loại sự kiện quyết định cách diễn giải content trên bảng tin
              * @enum {string}
              */
-            action_type?: "CREATED_POST" | "PUBLISHED_LECTURE_VIDEO" | "SESSION_RESOLVED_APPROVED" | "EARNED_BADGE" | "REACHED_MILESTONE";
+            action_type?: "CREATED_POST" | "PUBLISHED_LECTURE_VIDEO" | "SESSION_RESOLVED_APPROVED" | "LEADERBOARD_HONOR_PUBLISHED" | "EARNED_BADGE" | "REACHED_MILESTONE";
             actor?: components["schemas"]["AuthorDto"];
             /**
              * @description Map metadata theo target_type/action_type, không phải PostResponseDto. Có thể chứa title/description/media_url/badge_name/cosmetic_name/subject_code/subject_name. POST/SESSION/QUESTION bổ sung comment_count/react_count/my_reaction/reacted_by_me; POST có thể thêm visibility/media_urls/lecturer_note; EARNED_BADGE có react_count/reacted_by_me.
@@ -3608,6 +3625,11 @@ export interface components {
              */
             deleted?: boolean;
             /**
+             * @description Còn phản hồi trực tiếp ngoài mảng replies. Tải theo parent_comment_id; có thể gồm mục giữ chỗ cho nhánh sâu hơn
+             * @example true
+             */
+            has_more_replies?: boolean;
+            /**
              * @description URL tệp/ảnh đính kèm, có thể null khi không có
              * @example https://media.example.com/image.png
              */
@@ -3622,7 +3644,7 @@ export interface components {
             replies?: components["schemas"]["CommentResponseDto"][];
             /**
              * Format: int32
-             * @description Tổng số phản hồi theo thống kê của bình luận
+             * @description Số phản hồi trực tiếp còn hiệu lực
              * @example 3
              */
             reply_count?: number;
@@ -6366,6 +6388,20 @@ export interface components {
             message?: string;
         };
         /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseLeaderboardSearchResponse: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["LeaderboardSearchResponse"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseLeaveGroupResponseDto: {
             /**
              * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
@@ -7488,6 +7524,11 @@ export interface components {
             entries?: components["schemas"]["LeaderboardEntryDto"][];
             my_rank?: components["schemas"]["MyRankDto"];
             pagination?: components["schemas"]["CursorPaginationDto"];
+        };
+        /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+        LeaderboardSearchResponse: {
+            after?: string;
+            entries?: components["schemas"]["LeaderboardEntryDto"][];
         };
         /** @description Yêu cầu rời khỏi nhóm chat */
         LeaveGroupRequestDto: {
@@ -8669,7 +8710,7 @@ export interface components {
             file_name: string;
             /**
              * Format: int64
-             * @description Kích thước tệp tính bằng byte (trần DTO 15 MiB, còn chịu giới hạn riêng theo purpose)
+             * @description Kích thước tệp tính bằng byte. Trần 100 MiB cho video mục đích POST; các tệp khác chịu giới hạn theo purpose
              * @example 204800
              */
             file_size: number;
@@ -14363,13 +14404,15 @@ export interface operations {
                  * @example 20
                  */
                 after?: number;
+                /** @description ID người dùng cần định vị trong bảng xếp hạng */
+                anchor_user_id?: number;
                 /**
                  * @description Cursor phân trang trước
                  * @example 1
                  */
                 before?: number;
                 /**
-                 * @description Số lượng bản ghi tối đa (mặc định 20)
+                 * @description Số lượng bản ghi (mặc định và tối đa 20)
                  * @example 20
                  */
                 limit?: number;
@@ -14397,6 +14440,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseLeaderboardResponse"];
+                };
+            };
+        };
+    };
+    searchLeaderboard: {
+        parameters: {
+            query: {
+                /** @description Tiếp tục tìm sau mốc data.after từ phản hồi trước */
+                after?: string;
+                period?: "SUBJECT" | "SEMESTER";
+                q: string;
+                subject_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseLeaderboardSearchResponse"];
                 };
             };
         };

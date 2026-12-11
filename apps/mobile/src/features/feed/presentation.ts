@@ -4,7 +4,7 @@ export type FeedItem = Omit<components["schemas"]["ActivityFeedItemDto"], "conte
 export type FeedPage = Omit<components["schemas"]["CursorResponseActivityFeedItemDto"], "items"> & { items?: FeedItem[] };
 const actions: Record<NonNullable<FeedItem["action_type"]>, string> = {
   CREATED_POST: "đã đăng bài viết", PUBLISHED_LECTURE_VIDEO: "đã đăng video bài giảng",
-  SESSION_RESOLVED_APPROVED: "có phiên câu hỏi được duyệt", EARNED_BADGE: "đã nhận huy hiệu", REACHED_MILESTONE: "đã đạt cột mốc mới",
+  SESSION_RESOLVED_APPROVED: "có phiên câu hỏi được duyệt", LEADERBOARD_HONOR_PUBLISHED: "được vinh danh trên bảng xếp hạng", EARNED_BADGE: "đã nhận huy hiệu", REACHED_MILESTONE: "đã đạt cột mốc mới",
 };
 export function feedAction(item: FeedItem): string { return item.action_type ? actions[item.action_type] ?? "có hoạt động mới" : "có hoạt động mới"; }
 export function feedText(content: unknown): string {

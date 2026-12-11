@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 import { z } from "zod";
@@ -10,6 +11,7 @@ import { getDeviceMetadata, getFid, isDeviceFidEnabled, setDeviceFidEnabled } fr
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { profileSchema } from "@/features/profile/model";
 import type { Profile } from "@/features/profile/model";
+import { clearOfflineData, loadOfflineUser, saveOfflineUser } from "@/offline/storage";
 
 const REFRESH_KEY = "sqb.native_refresh_token";
 const LEGACY_REFRESH_KEY = "sqb.refresh_token";
@@ -20,6 +22,8 @@ interface AuthState {
   onboarding: { state: OnboardingState; token: string } | null;
   loginNotice: string | null;
   restoreError: string | null; signingIn: boolean;
+  /** Reopened without a network from the profile saved on this device; read-only until hydrate() succeeds. */
+  offline: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>; hydrate: () => Promise<void>;
 }
@@ -58,8 +62,9 @@ function storage<T>(work: () => Promise<T>): Promise<T> {
 }
 export function invalidateSession(): Promise<void> {
   sessionVersion++;
-  useAuthStore.setState({ user: null, accessToken: null, onboarding: null, loginNotice: null, restoreError: null, hydrated: true });
+  useAuthStore.setState({ user: null, accessToken: null, onboarding: null, loginNotice: null, restoreError: null, hydrated: true, offline: false });
   queryClient.clear();
+  void clearOfflineData();
   return storage(async () => {
     await SecureStore.deleteItemAsync(REFRESH_KEY);
     await SecureStore.deleteItemAsync(LEGACY_REFRESH_KEY);
@@ -116,7 +121,7 @@ function updateFid(mode: "sync" | "enable" | "disable"): Promise<boolean> {
       await api.post(mode === "disable" ? "/devices/fid/unregister" : "/devices/fid", { fid });
     } catch (error) {
       if (mode !== "disable" && error instanceof ApiError && error.status === 409) {
-        throw new ApiError(error.code, "FID đã liên kết với một thiết bị khác.", 409);
+        throw new ApiError(error.code, "Thiết bị này đã được liên kết với một tài khoản khác.", 409);
       }
       throw error;
     }
@@ -138,7 +143,7 @@ export async function finishOnboarding(message: string) {
   await cleared;
 }
 export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null, accessToken: null, onboarding: null, loginNotice: null, hydrated: false, restoring: false, restoreError: null, signingIn: false,
+  user: null, accessToken: null, onboarding: null, loginNotice: null, hydrated: false, restoring: false, restoreError: null, signingIn: false, offline: false,
   hydrate: async () => {
     if (get().onboarding || get().signingIn || get().restoring || (get().user && get().accessToken && !isKnownExpiredToken(get().accessToken))) return;
     const version = sessionVersion;
@@ -148,11 +153,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const token = existing && !isKnownExpiredToken(existing) ? existing : await refreshSession();
       if (!token || version !== sessionVersion) return;
       const user = await loadProfile();
-      if (version === sessionVersion) set({ user });
+      if (version === sessionVersion) { set({ user, offline: false, restoreError: null }); void saveOfflineUser(user); }
     } catch (error) {
       if (version === sessionVersion) {
         if (permanentAuthError(error) || error instanceof z.ZodError) await invalidateSession();
-        else set({ restoreError: error instanceof Error ? error.message : "Không thể khôi phục phiên." });
+        else {
+          // No network (or server down): reopen read-only with the profile saved on this device.
+          const saved = get().user ?? await loadOfflineUser<AuthUser>();
+          if (saved && version === sessionVersion && typeof saved.userId === "number") set({ user: saved, offline: true, restoreError: null });
+          else set({ restoreError: errorMessage(error, "Không thể khôi phục phiên.") });
+        }
       }
     } finally { set({ hydrated: true, restoring: false }); }
   },
@@ -183,7 +193,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (version !== sessionVersion) return;
       set({ accessToken: tokens.access_token });
       const user = await loadProfile(status.user_id);
-      if (version === sessionVersion) set({ user, hydrated: true });
+      if (version === sessionVersion) { set({ user, hydrated: true, offline: false }); void saveOfflineUser(user); }
     } catch (error) {
       if (version === sessionVersion) await invalidateSession();
       throw error;

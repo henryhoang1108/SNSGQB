@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFocused } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Icon } from "@/components/design";
-import { AppButton, AppCard, AppTextInput, Avatar, Feedback } from "@/components/ui";
+import { AppButton, AppCard, AppTextInput, Avatar, Feedback, ScreenContainer } from "@/components/ui";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { pickAndUploadGroupAvatar } from "@/features/social/media";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { chatError } from "./service";
 
-export function GroupInfoEditor({ owner, pending, creating = false, children, onSave }: {
+export function GroupInfoEditor({ owner, pending, creating = false, children, onSave, memberCount, minimumMembers = 0 }: {
   owner: string; pending: boolean;
-  creating?: boolean; children?: ReactNode;
+  creating?: boolean; children?: ReactNode; memberCount?: number; minimumMembers?: number;
   onSave: (updates: { name?: string; avatarUrl?: string }, onSaved: () => void) => void;
 }) {
   const { colors: c } = useAppTheme();
@@ -48,37 +48,56 @@ export function GroupInfoEditor({ owner, pending, creating = false, children, on
 
   const disabled = pending || uploading || !focused;
   const avatarAction = avatarUrl ? "Đổi ảnh đại diện nhóm" : "Chọn ảnh đại diện nhóm";
-  return <AppCard>
-    {creating && <View style={{ alignItems: "center", gap: 6 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={avatarAction} accessibilityState={{ disabled, busy: uploading }}
-        disabled={disabled} onPress={() => void choose()}
-        style={({ pressed }) => ({ alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}>
-        <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {avatarUrl ? <Avatar uri={avatarUrl} size={84} name={name || "Ảnh đại diện nhóm"} />
-            : <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="people" color={c.primaryDark} size={32} />
-            </View>}
-          <View style={{ position: "absolute", right: -2, bottom: -1, width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: c.surface,
-            alignItems: "center", justifyContent: "center", backgroundColor: c.hero }}>
-            {uploading ? <ActivityIndicator size="small" color={c.onHero} /> : <Icon name="camera" color={c.onHero} size={15} />}
+  const save = () => {
+    if (!current() || disabled || upload.current || (!creating && name === undefined && !avatarUrl)) return;
+    onSave({ name, avatarUrl }, () => { if (current()) { setName(undefined); setAvatarUrl(undefined); } });
+  };
+
+  if (creating) {
+    const missing = memberCount != null && memberCount < minimumMembers ? minimumMembers - memberCount : 0;
+    const bar = <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 8, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.divider }}>
+      {memberCount != null && <Text accessibilityLiveRegion="polite" style={{ color: missing ? c.textMuted : c.primaryDark, fontSize: 12, fontWeight: "600", textAlign: "center" }}>
+        {missing ? `Chọn thêm ${missing} người nữa để tạo nhóm` : `Nhóm gồm bạn và ${memberCount} người`}</Text>}
+      <AppButton title="Tạo nhóm" icon="people" disabled={disabled || missing > 0} loading={pending} onPress={save} />
+    </View>;
+    return <ScreenContainer overlay={bar}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={avatarAction} accessibilityState={{ disabled, busy: uploading }}
+          disabled={disabled} onPress={() => void choose()} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+          <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {avatarUrl ? <Avatar uri={avatarUrl} size={84} name={name || "Ảnh đại diện nhóm"} />
+              : <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", borderWidth: 2, borderStyle: "dashed", borderColor: c.primary }}>
+                <Icon name="people" color={c.primaryDark} size={32} />
+              </View>}
+            <View style={{ position: "absolute", right: -2, bottom: -1, width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: c.background,
+              alignItems: "center", justifyContent: "center", backgroundColor: c.hero }}>
+              {uploading ? <ActivityIndicator size="small" color={c.onHero} /> : <Icon name="camera" color={c.onHero} size={15} />}
+            </View>
           </View>
+        </Pressable>
+        <View style={{ flex: 1, gap: 4 }}>
+          <AppTextInput label="Tên nhóm" placeholder="Đặt tên cho nhóm" maxLength={100} value={name ?? ""} editable={!disabled} onChangeText={setName} />
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>{uploading ? "Đang tải ảnh…" : avatarUrl ? "Chạm ảnh để đổi" : "Ảnh và tên đều có thể đổi sau"}</Text>
         </View>
-        <Text style={{ color: c.primaryDark, fontWeight: "600", fontSize: 13 }}>{uploading ? "Đang tải ảnh…" : avatarAction}</Text>
-      </Pressable>
-      {avatarUrl && <AppButton compact title="Bỏ ảnh vừa chọn" variant="ghost" disabled={disabled} onPress={() => setAvatarUrl(undefined)} />}
-    </View>}
+      </View>
+      {avatarUrl && <View style={{ alignSelf: "flex-start", marginTop: -12 }}><AppButton compact title="Bỏ ảnh vừa chọn" variant="ghost" disabled={disabled} onPress={() => setAvatarUrl(undefined)} /></View>}
+      <Feedback message={error} tone="error" />
+      {children}
+    </ScreenContainer>;
+  }
+
+  return <AppCard>
+    <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>Thông tin nhóm</Text>
     <Feedback message={error} tone="error" />
-    <AppTextInput label={creating ? "Tên nhóm" : "Tên nhóm mới"} maxLength={100} value={name ?? ""} editable={!disabled} onChangeText={setName} />
-    {!creating && <>
-      {avatarUrl && <Avatar uri={avatarUrl} size={64} name="Ảnh đại diện nhóm" />}
-      <AppButton title={uploading ? "Đang tải ảnh…" : "Chọn ảnh đại diện nhóm"} icon="image" variant="secondary"
-        loading={uploading} disabled={disabled} onPress={() => void choose()} />
-      {avatarUrl && <AppButton compact title="Bỏ ảnh vừa chọn" variant="ghost" disabled={disabled} onPress={() => setAvatarUrl(undefined)} />}
-    </>}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={avatarAction} accessibilityState={{ disabled, busy: uploading }} disabled={disabled} onPress={() => void choose()}
+        style={({ pressed }) => ({ width: 64, height: 64, borderRadius: 32, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft, opacity: pressed ? 0.75 : 1 })}>
+        {uploading ? <ActivityIndicator color={c.primaryDark} /> : avatarUrl ? <Avatar uri={avatarUrl} size={64} name="Ảnh đại diện nhóm" /> : <Icon name="camera" color={c.primaryDark} size={22} />}
+      </Pressable>
+      <View style={{ flex: 1 }}><AppTextInput label="Tên nhóm mới" maxLength={100} value={name ?? ""} editable={!disabled} onChangeText={setName} /></View>
+    </View>
+    {avatarUrl && <AppButton compact title="Bỏ ảnh vừa chọn" variant="ghost" disabled={disabled} onPress={() => setAvatarUrl(undefined)} />}
     {children}
-    <AppButton title={creating ? "Tạo nhóm" : "Lưu thông tin nhóm"} disabled={disabled || (!creating && name === undefined && !avatarUrl)} loading={pending} onPress={() => {
-      if (!current() || disabled || upload.current || (!creating && name === undefined && !avatarUrl)) return;
-      onSave({ name, avatarUrl }, () => { if (current()) { setName(undefined); setAvatarUrl(undefined); } });
-    }} />
+    <AppButton title="Lưu thông tin nhóm" disabled={disabled || (name === undefined && !avatarUrl)} loading={pending} onPress={save} />
   </AppCard>;
 }

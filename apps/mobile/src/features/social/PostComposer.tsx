@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { showToast } from "@/components/Toast";
+import { clearPostDraft, loadPostDraft, savePostDraft } from "@/offline/drafts";
 import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { Icon } from "@/components/design";
-import { LeafSprig } from "@/components/ReferenceArtwork";
 import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from "expo-router";
-import { AppButton, AppTextInput, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { AppButton, AppCard, AppTextInput, Avatar, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { routeId } from "@/features/questionbank/model";
@@ -23,7 +24,7 @@ export default function PostComposer() {
   const id = routeId(params.postId); const subjectId = routeId(params.subjectId); const owner = useSocialOwner(); const query = usePost(id);
   const userId = useAuthStore(s => s.user?.userId);
   const role = useAuthStore(s => s.user?.role);
-  if (params.postId != null && id == null) return <ScreenContainer><Feedback tone="error" message="ID bài viết không hợp lệ" /></ScreenContainer>;
+  if (params.postId != null && id == null) return <ScreenContainer><Feedback tone="error" message="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /></ScreenContainer>;
   if (params.subjectId != null && (!subjectId || id != null || role !== "LECTURER")) return <ScreenContainer><Feedback tone="error" message="Cần chọn môn học và đăng nhập giảng viên để đăng video." /></ScreenContainer>;
   if (id != null && query.isPending) return <LoadingState />;
   if (id != null && query.error) return <ScreenContainer><ErrorState message={socialError(query.error)} onRetry={() => void query.refetch()} /></ScreenContainer>;
@@ -45,9 +46,25 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
     const unsub = useAuthStore.subscribe(() => { if (owner !== questionBankScope()) { reviewed.current = null; controller.current?.abort(); } });
     return () => { active.current = false; reviewed.current = null; unsub(); controller.current?.abort(); };
   }, [owner, focused]);
+  // A new post is kept as a draft on this device, so closing the app or losing the network loses nothing.
+  const keepsDraft = id == null && subjectId == null;
+  useEffect(() => {
+    if (!keepsDraft) return;
+    let live = true;
+    void loadPostDraft().then(saved => {
+      if (!live || !saved || owner !== questionBankScope()) return;
+      setContent(v => v || saved.content);
+      if (saved.visibility === "PUBLIC" || saved.visibility === "FRIENDS" || saved.visibility === "ONLY_ME") setVisibility(saved.visibility as PostWrite["visibility"]);
+      setMedia(v => v.length ? v : saved.media as Media[]);
+      showToast("Đã mở lại bản nháp bài viết", "info", "edit");
+    });
+    return () => { live = false; };
+  }, [keepsDraft, owner]);
+  useEffect(() => { if (keepsDraft && dirty && !mutation.isSuccess) savePostDraft({ content, visibility, media }); }, [keepsDraft, dirty, content, visibility, media, mutation.isSuccess]);
+  useEffect(() => { if (keepsDraft && mutation.isSuccess) clearPostDraft(); }, [keepsDraft, mutation.isSuccess]);
   usePreventRemove(dirty && !leaving && !mutation.isSuccess, ({ repeat }) => {
     if (owner !== questionBankScope()) { setLeaving(true); repeat(); return; }
-    Alert.alert("Bài viết chưa lưu", "Rời màn hình sẽ bỏ nội dung đang soạn.", [{ text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setLeaving(true); repeat(); } }]);
+    Alert.alert("Bài viết chưa đăng", keepsDraft ? "Nội dung đang soạn được giữ làm bản nháp trên máy, lần sau mở lại vẫn còn." : "Rời màn hình sẽ bỏ nội dung đang soạn.", [{ text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setLeaving(true); repeat(); } }]);
   });
   const disabled = uploading || mutation.isPending || mutation.isSuccess;
   const current = () => active.current && owner === questionBankScope();
@@ -101,11 +118,24 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   };
   const mutationError = mutation.error ? socialError(mutation.error) : null;
   if (!viewer || !current()) return <LoadingState />;
+  const firstName = viewer.fullName?.trim().split(/\s+/).pop();
+  const nearLimit = words >= SOCIAL_WORD_LIMIT * 0.8;
   return <ScreenContainer>
-    <PostAudience value={visibility} disabled={disabled} onChange={value => { if (current() && !disabled) { setVisibility(value); changed(); } }} />
-    <AppTextInput label="Nội dung bài viết" placeholder="Chia sẻ câu hỏi hoặc bài viết…" style={{ minHeight: 150 }} multiline value={content} editable={!disabled} onChangeText={text => { if (current() && !disabled) { setContent(text); changed(); } }} />
-    <Text accessibilityLiveRegion="polite" style={{ color: wordColor, textAlign: "right", fontSize: 12 }}>{words}/{SOCIAL_WORD_LIMIT} từ · {wordHint}</Text>
-    {!!media.length && <ComposerAttachments media={media} disabled={disabled} onRemove={index => { if (current() && !disabled) { setMedia(values => values.filter((_, i) => i !== index)); changed(); } }} />}
+    <AppCard style={{ gap: 14, padding: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Avatar uri={viewer.avatarUrl} name={viewer.fullName} size={44} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 15, fontWeight: "700" }}>{viewer.fullName}</Text>
+          <PostAudience compact value={visibility} disabled={disabled} onChange={value => { if (current() && !disabled) { setVisibility(value); changed(); } }} />
+        </View>
+      </View>
+      <AppTextInput bare label="Nội dung bài viết" placeholder={lecture ? "Giới thiệu video bài giảng…" : firstName ? `Bạn đang nghĩ gì, ${firstName}?` : "Bạn đang nghĩ gì?"}
+        style={{ minHeight: media.length ? 90 : 160 }} multiline value={content} editable={!disabled} onChangeText={text => { if (current() && !disabled) { setContent(text); changed(); } }} />
+      {!!media.length && <ComposerAttachments media={media} disabled={disabled} onRemove={index => { if (current() && !disabled) { setMedia(values => values.filter((_, i) => i !== index)); changed(); } }} />}
+      <Text accessibilityLiveRegion="polite" accessibilityLabel={`${words}/${SOCIAL_WORD_LIMIT} từ · ${wordHint}`}
+        style={{ color: nearLimit ? wordColor : c.textMuted, textAlign: "right", fontSize: 12, fontWeight: nearLimit ? "600" : "400" }}>
+        {nearLimit ? `${words}/${SOCIAL_WORD_LIMIT} từ · ${wordHint}` : `${words}/${SOCIAL_WORD_LIMIT}`}</Text>
+    </AppCard>
     {lecture && viewer.role === "LECTURER" && <LectureVideoPicker owner={owner} disabled={mutation.isPending || mutation.isSuccess} hasVideo={media.some(item => item.type === "VIDEO")}
       onPending={value => { busy.current = value; setUploading(value); if (value) closePreview(); }}
       onReady={video => {
@@ -115,17 +145,23 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
         });
         changed();
       }} />}
-    {!lecture && <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" accessibilityState={{ disabled: !canAddImage, busy: uploading }} disabled={!canAddImage}
-      style={{ minHeight: imageCount ? 76 : 150, padding: 16, borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: c.primary, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", gap: 8, overflow: "hidden", opacity: canAddImage ? 1 : 0.55 }} onPress={chooseSource}>
-      <View pointerEvents="none" style={{ position: "absolute", bottom: -14, left: -16 }}><LeafSprig /></View>
-      <View pointerEvents="none" style={{ position: "absolute", top: 6, right: -18 }}><LeafSprig /></View>
-      {uploading ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={imageCount ? 24 : 32} color={c.primaryDark} />}
-      <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Thêm ảnh"}</Text>
-      {!imageCount && <Text style={{ color: c.textMuted, fontSize: 12 }}>Chọn nhiều ảnh hoặc chụp ảnh · Tối đa 4 ảnh</Text>}
-    </Pressable>}
+    {!lecture && <AppCard style={{ padding: 12, gap: 0 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh (tối đa 4 ảnh, 4 MB/ảnh)" accessibilityState={{ disabled: !canAddImage, busy: uploading }} disabled={!canAddImage}
+        onPress={chooseSource} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 6, borderRadius: 12,
+          backgroundColor: pressed ? c.surfaceMuted : "transparent", opacity: canAddImage || uploading ? 1 : 0.5 })}>
+        <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}>
+          {uploading ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={21} color={c.primaryDark} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Ảnh"}</Text>
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>Thư viện hoặc máy ảnh · {imageCount}/{MAX_POST_IMAGES} ảnh</Text>
+        </View>
+        <Icon name="plus" size={18} color={c.textMuted} />
+      </Pressable>
+    </AppCard>}
     <Feedback tone="error" message={error || mutationError} />
     {mutation.isSuccess && <Feedback tone="success" message="Đã lưu bài viết. Bạn có thể xem lại trong Bảng tin." />}
-    <AppButton icon="eye" title="Xem trước bài viết" disabled={disabled} onPress={() => {
+    <AppButton icon="eye" title="Xem trước bài viết" disabled={disabled || !hasContent} onPress={() => {
       if (!current() || disabled || busy.current || submitting.current) return;
       const parsed = postWriteSchema.safeParse({ content, visibility, media_urls: media });
       if (!parsed.success) { setError(socialError(parsed.error)); return; }
@@ -137,19 +173,46 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
       }
       Keyboard.dismiss(); setError(null); reviewed.current = parsed.data; setPreview(parsed.data);
     }} />
-    <AppButton title="Về bảng tin" variant="ghost" onPress={() => router.replace("/(tabs)")} />
-    {preview && <SocialSheet title="Xem trước bài viết" busy={mutation.isPending || submitting.current} onClose={() => { if (!submitting.current && !mutation.isPending) closePreview(); }}>
+    {preview && <SocialSheet title={id == null ? "Xác nhận đăng bài" : "Xác nhận lưu thay đổi"} busy={mutation.isPending || submitting.current} onClose={() => { if (!submitting.current && !mutation.isPending) closePreview(); }}>
       <View style={{ flex: 1 }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }}>
-          <Text style={{ fontSize: 13, color: c.textMuted }}>{postAudiences.find(option => option.value === preview.visibility)?.label}</Text>
+          <ConfirmSummary visibility={preview.visibility} images={preview.media_urls?.filter(item => item.type !== "VIDEO").length ?? 0}
+            videos={preview.media_urls?.filter(item => item.type === "VIDEO").length ?? 0} editing={id != null} />
+          <Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", letterSpacing: 0.3 }}>BÀI VIẾT SẼ HIỆN NHƯ SAU</Text>
           <PostBody preview collapse={false} post={{ ...post, ...preview, author: post?.author ?? { user_id: viewer.userId, full_name: viewer.fullName, avatar_url: viewer.avatarUrl } }} />
           <Feedback tone="error" message={error || mutationError} />
         </ScrollView>
         <View style={{ padding: 16, gap: 8, borderTopWidth: 0.5, borderTopColor: c.divider }}>
-          <AppButton icon="send" title={id == null ? "Đăng bài" : "Lưu bài viết"} loading={mutation.isPending} disabled={disabled} onPress={submit} />
-          <AppButton icon="edit" title="Tiếp tục chỉnh sửa" variant="ghost" disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <AppButton icon="edit" title="Tiếp tục chỉnh sửa" variant="secondary" style={{ flex: 1 }} disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
+            <AppButton requiresNetwork icon="send" title={id == null ? "Đăng bài" : "Lưu bài viết"} style={{ flex: 1 }} loading={mutation.isPending} disabled={disabled} onPress={submit} />
+          </View>
         </View>
       </View>
     </SocialSheet>}
   </ScreenContainer>;
+}
+
+const audienceReach = { PUBLIC: "Mọi người trong SQB đều thấy", FRIENDS: "Chỉ bạn bè của bạn thấy", ONLY_ME: "Chỉ mình bạn thấy" } as const;
+
+/** What the reader should double-check before publishing: who will see it and what is attached. */
+function ConfirmSummary({ visibility, images, videos, editing }: { visibility: PostWrite["visibility"]; images: number; videos: number; editing: boolean }) {
+  const { colors: c } = useAppTheme();
+  const audience = postAudiences.find(option => option.value === visibility) ?? postAudiences[0];
+  const attached = [images ? `${images} ảnh` : null, videos ? `${videos} video` : null].filter(Boolean).join(" · ") || "Không đính kèm";
+  return <View accessible accessibilityLabel={`${editing ? "Lưu thay đổi" : "Đăng"} với quyền xem ${audience.label}. ${audienceReach[audience.value]}. ${attached}`}
+    style={{ gap: 10, padding: 14, borderRadius: 18, backgroundColor: c.primarySoft }}>
+    <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "800" }}>{editing ? "Lưu thay đổi cho bài viết này?" : "Đăng bài viết này?"}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}><Icon name={audience.icon} size={16} color={c.primaryDark} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: "700" }}>{audience.label}</Text>
+        <Text style={{ color: c.textMuted, fontSize: 12 }}>{audienceReach[audience.value]}</Text>
+      </View>
+    </View>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}><Icon name="image" size={16} color={c.primaryDark} /></View>
+      <Text style={{ flex: 1, color: c.textPrimary, fontSize: 14 }}>{attached}</Text>
+    </View>
+  </View>;
 }

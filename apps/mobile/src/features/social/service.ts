@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { z } from "zod";
 import { api, ApiError, request } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
@@ -7,7 +8,7 @@ import { assertNotBlocked } from "@/features/relationships/service";
 export function assertSocialOwner(owner: string | null) {
   if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
 }
-function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("ID không hợp lệ."); }
+function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi mạng xã hội không hợp lệ.", 200); return result.data; }
 export async function getSocialFeed(owner: string, after?: number, signal?: AbortSignal) {
   assertSocialOwner(owner);
@@ -136,7 +137,7 @@ export async function writeSocial(owner: string, action: SocialAction) {
     } else if (action.kind === "lecturerNote") {
       body = lecturerNoteSchema.parse({ content: action.content });
       const current = await getPost(owner, action.postId); assertSocialOwner(owner);
-      if (!canWriteLecturerNote(current, useAuthStore.getState().user?.role)) throw new ApiError("FORBIDDEN", "Chỉ giảng viên được backend cho phép trên bài vinh danh này mới có thể ghi chú.", 403);
+      if (!canWriteLecturerNote(current, useAuthStore.getState().user?.role)) throw new ApiError("FORBIDDEN", "Bạn không có quyền ghi chú trên bài vinh danh này.", 403);
       path = `/posts/${action.postId}/lecturer-notes`; method = "PUT";
     } else if (action.kind === "reaction") {
       path = "/react"; body = reactionRequestSchema.parse({ target_type: action.target.type, target_id: action.target.id, reaction_type: action.reaction });
@@ -176,9 +177,9 @@ export async function writeSocial(owner: string, action: SocialAction) {
 export function socialError(error: unknown) {
   if (error instanceof ApiError) {
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code)) return "Kết quả thao tác có thể chưa xác định. Không gửi lại ngay; hãy tải lại dữ liệu để kiểm tra.";
-    if (error.status === 401) return "Phiên backend chưa có hoặc đã hết hạn. Cần khôi phục phiên được cấp hợp lệ.";
+    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
     if (error.status === 403) return "Không có quyền truy cập/thao tác, bài viết riêng tư hoặc tài khoản bị chặn.";
     if (error.status === 404) return "Bài viết/bình luận không còn tồn tại hoặc không được phép xem.";
   }
-  return error instanceof z.ZodError ? error.issues.map(i => i.message).join("\n") : error instanceof Error ? error.message : "Không thực hiện được yêu cầu.";
+  return errorMessage(error, "Không thực hiện được yêu cầu.");
 }

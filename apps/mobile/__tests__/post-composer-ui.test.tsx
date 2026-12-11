@@ -7,7 +7,7 @@ jest.mock("react", () => {
 });
 jest.mock("react-native", () => ({ View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", ActivityIndicator: "ActivityIndicator", Keyboard: { dismiss: jest.fn() }, Alert: { alert: jest.fn() } }));
 jest.mock("expo-router", () => ({ router: { replace: jest.fn() }, useLocalSearchParams: jest.fn(() => ({})), useIsFocused: jest.fn(() => true), usePreventRemove: jest.fn() }));
-jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppTextInput: "AppTextInput", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
+jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", Avatar: "Avatar", AppTextInput: "AppTextInput", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/components/ReferenceArtwork", () => ({ LeafSprig: "LeafSprig" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));

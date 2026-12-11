@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useTabBarInset } from "@/components/TabBarInset";
+import { useNetworkStore } from "@/store/network.store";
+import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import type { StyleProp, TextInputProps, ViewStyle } from "react-native";
+import type { NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputProps, ViewProps, ViewStyle } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -11,14 +13,23 @@ import type { IconName } from "./design";
 import { softSurface } from "@/theme/surfaces";
 import { AnimatedSymbol } from "./AnimatedPopover";
 import { userFacingErrorText } from "@/utils/errors";
+import { haptics } from "@/utils/haptics";
 
-export function AppButton({ title, onPress, onLongPress, loading = false, disabled = false, variant = "primary", style, accessibilityLabel, icon, symbol, description, compact = false, selected, iconOnly = false }: {
+export function AppButton({ title: label, onPress, onLongPress, loading = false, disabled: off = false, variant = "primary", style, accessibilityLabel, icon: iconName, symbol, description, compact = false, selected, iconOnly = false, tint, requiresNetwork = false }: {
+  /** Greys out with "Cần kết nối mạng" while offline, instead of failing after the tap. */
+  requiresNetwork?: boolean;
+  /** Overrides the icon and label colour, e.g. the colour of the chosen reaction. */
+  tint?: string;
   title: string; onPress: () => void; loading?: boolean; disabled?: boolean;
   variant?: "primary" | "secondary" | "danger" | "ghost"; style?: StyleProp<ViewStyle>; accessibilityLabel?: string; icon?: IconName; description?: string; compact?: boolean; selected?: boolean; iconOnly?: boolean;
   onLongPress?: () => void;
   symbol?: string;
 }) {
-  const { colors: c, radius, spacing } = useAppTheme();
+  const { colors: c, radius, spacing, isDark } = useAppTheme();
+  const offline = useNetworkStore(s => s.online === false) && requiresNetwork;
+  const disabled = off || offline;
+  const title = offline && !iconOnly ? `${label} · cần mạng` : label;
+  const icon: IconName | undefined = offline ? "warning" : iconName;
   const blocked = disabled || loading;
   const scale = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotionPreference();
@@ -27,11 +38,13 @@ export function AppButton({ title, onPress, onLongPress, loading = false, disabl
     if (!reduced) Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
   }
   const bg = blocked ? variant === "ghost" ? "transparent" : c.disabled
-    : selected ? c.primarySoft : variant === "primary" ? c.primary : variant === "danger" ? c.danger : variant === "ghost" ? "transparent" : c.surface;
-  const fg = blocked ? c.disabledText : selected ? c.primaryDark : variant === "primary" ? c.textOnPrimary : variant === "danger" ? c.textOnDanger : c.textPrimary;
+    : selected ? c.primarySoft : variant === "primary" ? c.primaryDark : variant === "danger" ? c.danger : variant === "ghost" ? "transparent" : c.surface;
+  const fg = blocked ? c.disabledText : tint ? tint : selected ? c.primaryDark : variant === "primary" ? (isDark ? c.textOnPrimary : c.onHero) : variant === "danger" ? c.textOnDanger : c.textPrimary;
   return <Animated.View style={[style, { transform: [{ scale }] }]}><Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (description ? `${title}. ${description}` : title)}
-    onPressIn={() => animate(0.975)} onPressOut={() => animate(1)}
-    accessibilityState={{ disabled: blocked, busy: loading, ...(selected == null ? {} : { selected }) }} disabled={blocked} onPress={onPress} onLongPress={onLongPress}
+    onPressIn={() => animate(0.96)} onPressOut={() => animate(1)}
+    accessibilityState={{ disabled: blocked, busy: loading, ...(selected == null ? {} : { selected }) }} disabled={blocked}
+    onPress={() => { if (variant === "primary" || variant === "danger") haptics.tap(); else if (selected != null) haptics.select(); onPress(); }}
+    onLongPress={onLongPress ? () => { haptics.pop(); onLongPress(); } : undefined}
     style={({ pressed }) => [{ minHeight: 48, minWidth: iconOnly ? 48 : undefined, paddingVertical: compact ? 10 : 13, paddingHorizontal: iconOnly ? 12 : compact ? 13 : spacing.lg, borderRadius: radius.sm,
       borderWidth: variant === "secondary" ? 0.5 : 0, borderColor: c.border, backgroundColor: pressed && variant === "ghost" && !blocked ? c.surfaceMuted : bg,
       opacity: pressed ? 0.8 : 1, flexDirection: "row", justifyContent: description ? "flex-start" : "center", alignItems: "center", gap: spacing.sm }]}>
@@ -52,8 +65,10 @@ function AnimatedInputFrame({ color, backgroundColor, style, children }: {
   return <Reanimated.View style={[style, frame]}>{children}</Reanimated.View>;
 }
 
-export function AppTextInput({ label, error, trailing, status, ...props }: TextInputProps & {
+export function AppTextInput({ label, error, trailing, status, bare = false, ...props }: TextInputProps & {
   label: string; error?: string; trailing?: ReactNode; status?: "neutral" | "incomplete" | "complete";
+  /** Borderless, large text with the label kept only for screen readers (e.g. a post composer). */
+  bare?: boolean;
 }) {
   const { colors: c, mode, spacing, radius, typography } = useAppTheme();
   const [focused, setFocused] = useState(false);
@@ -77,6 +92,12 @@ export function AppTextInput({ label, error, trailing, status, ...props }: TextI
     </View>}
     {trailing}
   </>;
+  if (bare) return <View style={{ gap: spacing.sm }}>
+    <TextInput keyboardAppearance={mode} {...props} accessibilityLabel={props.accessibilityLabel ?? label} placeholderTextColor={c.textMuted}
+      accessibilityHint={fieldError ?? props.accessibilityHint} selectionColor={c.primary}
+      style={[{ fontSize: 18, lineHeight: 26, color: c.textPrimary, paddingVertical: spacing.sm, minHeight: 48, textAlignVertical: props.multiline ? "top" : "center" }, props.style]} />
+    {fieldError && <Text accessibilityRole="alert" style={{ ...typography.caption, color: c.danger }}>{fieldError}</Text>}
+  </View>;
   return <View style={{ gap: spacing.sm }}>
     <Text style={{ ...typography.caption, fontWeight: "600", color: c.textPrimary }}>{label}</Text>
     {status === undefined ? <View style={[borderStyle, { borderColor: color, backgroundColor: surface }]}>{input}</View>
@@ -85,45 +106,96 @@ export function AppTextInput({ label, error, trailing, status, ...props }: TextI
   </View>;
 }
 
-export function AppCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function AppCard({ children, style, onLayout }: { children: ReactNode; style?: StyleProp<ViewStyle>; onLayout?: ViewProps["onLayout"] }) {
   const { colors: c, radius, spacing, isDark } = useAppTheme();
-  return <View style={[{ ...softSurface(c, isDark), padding: 20, borderRadius: radius.md,
+  return <View onLayout={onLayout} style={[{ ...softSurface(c, isDark), padding: 20, borderRadius: radius.md,
     backgroundColor: c.surface, gap: spacing.lg }, style]}>{children}</View>;
 }
 
-export function Avatar({ uri, name, size = 88 }: { uri?: string | null; name?: string | null; size?: number }) {
+export function Avatar({ uri, frameUri, name, size = 88 }: { uri?: string | null; frameUri?: string | null; name?: string | null; size?: number }) {
   const { colors: c } = useAppTheme();
   const [failed, setFailed] = useState(false);
+  const [failedFrame, setFailedFrame] = useState<string>();
   useEffect(() => setFailed(false), [uri]);
   const initials = name?.trim().split(/\s+/).slice(-2).map(word => word.charAt(0)).join("").toUpperCase() || "SQ";
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primarySoft,
+  const portrait = <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primarySoft,
     borderWidth: size >= 72 ? 3 : 1, borderColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
     {uri && !failed ? <Image accessibilityLabel="Ảnh đại diện" source={{ uri }} onError={() => setFailed(true)}
       style={{ width: "100%", height: "100%" }} /> : <Text accessibilityLabel="Ảnh đại diện mặc định" style={{ fontSize: size / 3, fontWeight: "500", color: c.primaryDark }}>{initials}</Text>}
   </View>;
+  const frame = frameUri?.trim();
+  if (!frame || !/^https:\/\//i.test(frame) || frame === failedFrame) return portrait;
+  return <View style={{ width: size, height: size }}>{portrait}
+    <Image source={{ uri: frame }} accessible={false} accessibilityElementsHidden pointerEvents="none" resizeMode="contain"
+      onError={() => setFailedFrame(frame)} style={{ position: "absolute", width: size + 6, height: size + 6, left: -3, top: -3 }} />
+  </View>;
 }
 
-export function ScreenContainer({ children, scroll = true, fullSafeArea = false, refreshControl }: { children: ReactNode; scroll?: boolean; fullSafeArea?: boolean; refreshControl?: ReactElement }) {
-  const { colors: c, spacing } = useAppTheme();
-  const content = <MotionView style={{ width: "100%", maxWidth: 640, alignSelf: "center", padding: 20, paddingBottom: 36, gap: spacing.xl }}>{children}</MotionView>;
-  return <SafeAreaView edges={fullSafeArea ? ["top", "bottom"] : ["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
+export function ScreenContainer({ children, scroll = true, fullSafeArea = false, refreshControl, onScroll, overlay, scrollRef }: { children: ReactNode; scroll?: boolean; fullSafeArea?: boolean; refreshControl?: ReactElement;
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; overlay?: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> }) {
+  const { colors: c, spacing } = useAppTheme(); const tab = useTabBarInset();
+  const content = <MotionView style={{ width: "100%", maxWidth: 640, alignSelf: "center", padding: 20, paddingBottom: 36 + tab.space, gap: spacing.xl }}>{children}</MotionView>;
+  return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", right: -120, top: -110, width: 410, height: 290, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.55, transform: [{ rotate: "25deg" }] }} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={fullSafeArea ? 0 : 88}>
-      {scroll ? <ScrollView refreshControl={refreshControl} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}
+      {scroll ? <ScrollView ref={scrollRef} refreshControl={refreshControl} onScroll={onScroll} scrollEventThrottle={onScroll ? 16 : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}
+      {overlay}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
 
-export function LoadingState({ message = "Đang tải…" }: { message?: string }) {
-  const { colors: c, spacing } = useAppTheme();
-  return <View accessibilityRole="progressbar" accessibilityLabel={message} style={{ padding: spacing.xxl, alignItems: "center", gap: spacing.md }}>
-    <ActivityIndicator color={c.primaryDark} /><Text style={{ color: c.textMuted }}>{message}</Text>
+/** Shimmering placeholder rows instead of a lone spinner, so the layout does not jump when data arrives. */
+export function LoadingState({ message = "Đang tải…", rows = 3 }: { message?: string; rows?: number }) {
+  const { colors: c, spacing, radius } = useAppTheme();
+  const reduced = useReducedMotionPreference();
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) { pulse.setValue(0.5); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 700, useNativeDriver: true }),
+    ]));
+    loop.start(); return () => loop.stop();
+  }, [reduced, pulse]);
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
+  const bar = (width: number | `${number}%`, height = 11) => <View style={{ width, height, borderRadius: height / 2, backgroundColor: c.surfaceMuted }} />;
+  return <View accessibilityRole="progressbar" accessibilityLabel={message} style={{ paddingVertical: spacing.lg, gap: spacing.md }}>
+    <Animated.View style={{ gap: spacing.md, opacity }}>
+      {Array.from({ length: rows }, (_, i) => <View key={i} style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: 14, borderRadius: radius.md, backgroundColor: c.surface }}>
+        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surfaceMuted }} />
+        <View style={{ flex: 1, gap: 8 }}>{bar(i % 2 ? "55%" : "70%", 12)}{bar("92%")}{bar(i % 2 ? "40%" : "62%")}</View>
+      </View>)}
+    </Animated.View>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+      <ActivityIndicator size="small" color={c.primaryDark} /><Text style={{ color: c.textMuted, fontSize: 13 }}>{message}</Text>
+    </View>
   </View>;
 }
-export function EmptyState({ title, description, illustration }: { title: string; description?: string; illustration?: ReactNode }) {
+export function EmptyState({ title, description, illustration, icon = "grid" }: { title: string; description?: string; illustration?: ReactNode; icon?: IconName }) {
   const { colors: c, typography, spacing } = useAppTheme();
-  return <View style={{ padding: spacing.xl, gap: spacing.sm, ...(illustration ? { alignItems: "center" as const, paddingVertical: 40 } : {}) }}>{illustration ?? <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 4 }}><Icon name="grid" color={c.primaryDark} size={24} /></View>}<Text style={{ ...typography.subheading, color: c.textPrimary }}>{title}</Text>
-    {description && <Text style={{ ...typography.body, color: c.textMuted }}>{description}</Text>}</View>;
+  const reduced = useReducedMotionPreference();
+  const float = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(float, { toValue: 1, duration: 1600, useNativeDriver: true }),
+      Animated.timing(float, { toValue: 0, duration: 1600, useNativeDriver: true }),
+    ]));
+    loop.start(); return () => loop.stop();
+  }, [reduced, float]);
+  const art = illustration ?? <View style={{ width: 96, height: 96, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ position: "absolute", width: 96, height: 96, borderRadius: 48, backgroundColor: c.primarySoft, opacity: 0.55 }} />
+    <View style={{ position: "absolute", top: 6, right: 10, width: 12, height: 12, borderRadius: 6, backgroundColor: c.accentSoft }} />
+    <View style={{ position: "absolute", bottom: 10, left: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, opacity: 0.35 }} />
+    <Animated.View style={{ width: 60, height: 60, borderRadius: 20, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", ...softSurface(c, false),
+      transform: [{ translateY: float.interpolate({ inputRange: [0, 1], outputRange: [3, -4] }) }, { rotate: float.interpolate({ inputRange: [0, 1], outputRange: ["-4deg", "4deg"] }) }] }}>
+      <Icon name={icon} color={c.primaryDark} size={28} />
+    </Animated.View>
+  </View>;
+  return <View style={{ padding: spacing.xl, paddingVertical: 36, gap: spacing.sm, alignItems: "center" }}>
+    {art}
+    <Text style={{ ...typography.subheading, color: c.textPrimary, textAlign: "center", marginTop: 6 }}>{title}</Text>
+    {description && <Text style={{ ...typography.body, color: c.textMuted, textAlign: "center", maxWidth: 320 }}>{description}</Text>}</View>;
 }
 export function Feedback({ message, tone = "success" }: { message: string | null; tone?: "success" | "error" | "info" | "warning" }) {
   const { colors: c, spacing, radius } = useAppTheme();

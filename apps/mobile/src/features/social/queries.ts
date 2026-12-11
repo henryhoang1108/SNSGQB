@@ -1,3 +1,4 @@
+import { showToast } from "@/components/Toast";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
@@ -96,8 +97,13 @@ function recordReaction(owner: string, target: ReactionTarget, data: ReactionRes
   } : previous);
   void invalidateSocial(owner, target.id);
 }
+const socialToasts: Partial<Record<SocialAction["kind"], string>> = {
+  createPost: "Đã đăng bài viết", updatePost: "Đã lưu bài viết", deletePost: "Đã xóa bài viết", lecturerNote: "Đã lưu ghi chú",
+  updateComment: "Đã sửa bình luận", deleteComment: "Đã xóa bình luận",
+};
 export function recordSocialSuccess(result: Awaited<ReturnType<typeof writeSocial>>, v: { owner: string; action: SocialAction }) {
       if (v.owner !== questionBankScope()) return;
+      const toast = socialToasts[v.action.kind]; if (toast) showToast(toast);
       if (v.action.kind === "reaction") {
         if (result.kind === "reaction") recordReaction(v.owner, v.action.target, result.data);
         return;

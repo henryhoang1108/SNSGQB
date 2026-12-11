@@ -6,6 +6,7 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { formatDateTime } from "@/utils/date-time";
 import { errorMessage } from "@/utils/errors";
 import { cancelAccountDeletion, getAccountDeletionStatus } from "./service";
+import { confirmAction } from "@/utils/confirm";
 
 export function AccountDeletionStatus({ userId }: { userId: number }) {
   const { colors } = useAppTheme();
@@ -35,7 +36,7 @@ export function AccountDeletionStatus({ userId }: { userId: number }) {
       {status.isPending ? "Đang kiểm tra lịch xóa tài khoản…" : date ? `Tài khoản dự kiến được xóa vào ${date}.` : "Tài khoản không có lịch xóa."}
     </Text>
     {date && status.data?.can_cancel && <AppButton title="Hủy yêu cầu xóa tài khoản" variant="secondary"
-      loading={cancel.isPending} disabled={status.isFetching} onPress={() => cancel.mutate()} />}
+      loading={cancel.isPending} disabled={status.isFetching} onPress={() => confirmAction("Hủy yêu cầu xóa tài khoản?", "Tài khoản sẽ không bị xóa theo lịch nữa.", "Hủy yêu cầu", () => cancel.mutate())} />}
     {cancel.error && <Feedback tone="error" message={errorMessage(cancel.error)} />}
   </View>;
 }

@@ -44,7 +44,7 @@ test.each(["0000", "1000", "SUCCESS"])("login accepts explicit success envelope 
 });
 test("SUCCESS message cannot override an unknown application error code", async () => {
   fetchMock.mockResolvedValue({ status: 200, ok: true, text: async () => JSON.stringify({ code: "OTHER_ERROR", message: "SUCCESS", data: tokens }) } as Response);
-  await expect(api.post("/auth/native/login", {})).rejects.toMatchObject({ code: "OTHER_ERROR", message: expect.stringContaining("OTHER_ERROR") });
+  await expect(api.post("/auth/native/login", {})).rejects.toMatchObject({ code: "OTHER_ERROR", message: "Hệ thống đang gặp sự cố. Vui lòng thử lại sau." });
 });
 test.each([400, 401, 403, 500])("HTTP %i remains an error even with a success envelope code", async status => {
   fetchMock.mockResolvedValue({ status, ok: false, text: async () => JSON.stringify({ code: "1000", message: "SUCCESS", data: tokens }) } as Response);
@@ -271,7 +271,7 @@ test("FID conflicts are handled and unlinking keeps the session while blocking a
   await login();
   jest.mocked(getFid).mockResolvedValue("installation-fixture");
   fetchMock.mockResolvedValueOnce(reply(null, 409)).mockResolvedValueOnce(reply(null));
-  await expect(enableDeviceFid()).rejects.toMatchObject({ status: 409, message: "FID đã liên kết với một thiết bị khác." });
+  await expect(enableDeviceFid()).rejects.toMatchObject({ status: 409, message: "Thiết bị này đã được liên kết với một tài khoản khác." });
   await expect(unregisterDeviceFid()).resolves.toBe(true);
   expect(fetchMock.mock.calls.slice(2).map(([url, init]) => [new URL(String(url)).pathname, init?.body])).toEqual([
     ["/api/v1/devices/fid", '{"fid":"installation-fixture"}'],
@@ -295,4 +295,22 @@ test("hidden-vault lock is an empty POST bound to the captured access token", as
     expect.objectContaining({ method: "POST", body: undefined, headers: { Accept: "application/json", Authorization: "Bearer first-vault-token" } }));
   await expect(revoke!()).rejects.toMatchObject({ status: 401 });
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test("reopening without a network enters read-only with the saved profile; reconnecting makes it live", async () => {
+  const AsyncStorage = jest.requireMock("@react-native-async-storage/async-storage");
+  await AsyncStorage.setItem("sqb.offline.user", JSON.stringify({ userId: 12, fullName: "An", username: "an", role: "STUDENT" }));
+  fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ user: { userId: 12 }, accessToken: null, offline: true, hydrated: true });
+  fetchMock.mockResolvedValueOnce(reply(renewed)).mockResolvedValueOnce(reply(profile));
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ user: { userId: 12 }, accessToken: "test-access-b", offline: false });
+});
+
+test("logout wipes everything saved on the device for offline use", async () => {
+  const AsyncStorage = jest.requireMock("@react-native-async-storage/async-storage");
+  await AsyncStorage.setItem("sqb.offline.user", "{}"); await AsyncStorage.setItem("sqb.offline.cache.12", "{}"); await AsyncStorage.setItem("other.key", "1");
+  await invalidateSession(); await tick();
+  expect(await AsyncStorage.getAllKeys()).toEqual(["other.key"]);
 });

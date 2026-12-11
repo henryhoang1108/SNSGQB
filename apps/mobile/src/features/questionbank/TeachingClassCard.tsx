@@ -1,22 +1,67 @@
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 import { AppButton, AppCard } from "@/components/ui";
+import { Icon, type IconName } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { formatDateTime } from "@/utils/date-time";
+import { formatDate } from "@/utils/date-time";
 import type { TeachingClass } from "./teaching-classes.model";
 
 export function TeachingClassCard({ item, onOpen }: { item: TeachingClass; onOpen?: () => void }) {
-  const { colors, typography } = useAppTheme();
-  const title = item.class_code || (item.course_class_id != null ? `Lớp #${item.course_class_id}` : "Lớp học phần");
-  const subject = [item.subject_code, item.subject_name].filter(Boolean).join(" · ");
-  const created = !onOpen && formatDateTime(item.created_at);
-  return <AppCard>
-    <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>{title}</Text>
-    {!!subject && <Text style={{ ...typography.body, color: colors.textPrimary }}>{subject}</Text>}
-    {!!item.semester_name && <Text style={{ color: colors.textMuted }}>Học kỳ {item.semester_name}{item.active_semester ? " · Đang mở" : ""}</Text>}
-    {!!item.lecturer_name && <Text style={{ color: colors.textMuted }}>Giảng viên · {item.lecturer_name}</Text>}
-    {item.total_students != null && <Text style={{ color: colors.textMuted }}>{item.total_students} sinh viên</Text>}
-    {!!created && <Text style={{ color: colors.textMuted }}>Ngày tạo · {created}</Text>}
-    {onOpen && <AppButton compact title="Xem lớp" accessibilityLabel={`Xem lớp ${title}`} variant="secondary"
-      disabled={item.course_class_id == null} onPress={onOpen} />}
+  const { colors: c } = useAppTheme();
+  const title = item.class_code || (item.course_class_id != null ? "Lớp học phần" : "Lớp học phần");
+  const subject = item.subject_name || item.subject_code;
+  if (!onOpen) return <ClassHero item={item} title={title} />;
+  return <AppCard style={{ padding: 14, gap: 12, borderRadius: 18 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}>
+        <Icon name="people" size={21} color={c.primaryDark} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{title}</Text>
+        {!!subject && <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 13 }}>{subject}</Text>}
+      </View>
+      {item.active_semester && <View style={{ paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: "center", backgroundColor: c.primarySoft }}>
+        <Text style={{ color: c.primaryDark, fontSize: 10, fontWeight: "700" }}>Đang mở</Text></View>}
+    </View>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+      {item.total_students != null && <Meta icon="people" text={`${item.total_students} sinh viên`} />}
+      {!!item.semester_name && <Meta icon="calendar" text={item.semester_name} />}
+      {!!item.lecturer_name && <Meta icon="school" text={item.lecturer_name} />}
+      <View style={{ flex: 1 }} />
+      <AppButton compact title="Xem lớp" accessibilityLabel={`Xem lớp ${title}`} variant="secondary" disabled={item.course_class_id == null} onPress={onOpen} />
+    </View>
   </AppCard>;
+}
+
+/** Header of the class detail screen: what class this is and its key numbers at a glance. */
+function ClassHero({ item, title }: { item: TeachingClass; title: string }) {
+  const { colors: c } = useAppTheme();
+  const created = formatDate(item.created_at);
+  return <View style={{ borderRadius: 22, padding: 18, gap: 14, backgroundColor: c.hero, overflow: "hidden" }}>
+    <View pointerEvents="none" style={{ position: "absolute", right: -50, top: -60, width: 170, height: 170, borderRadius: 85, backgroundColor: c.heroShape, opacity: 0.55 }} />
+    <View style={{ gap: 4 }}>
+      {!!item.subject_code && <Text style={{ color: c.heroMuted, fontSize: 12, fontWeight: "700", letterSpacing: 1 }}>{item.subject_code}</Text>}
+      <Text accessibilityRole="header" style={{ color: c.onHero, fontSize: 24, lineHeight: 30, fontWeight: "700", letterSpacing: -0.4 }}>{title}</Text>
+      {!!item.subject_name && <Text style={{ color: c.onHero, fontSize: 15, opacity: 0.9 }}>{item.subject_name}</Text>}
+    </View>
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <Stat label="Sinh viên" value={item.total_students != null ? String(item.total_students) : "–"} />
+      <Stat label={item.active_semester ? "Học kỳ · đang mở" : "Học kỳ"} value={item.semester_name || "–"} />
+    </View>
+    {(!!item.lecturer_name || !!created) && <Text style={{ color: c.heroMuted, fontSize: 12 }}>{[item.lecturer_name && `Giảng viên ${item.lecturer_name}`, created && `tạo ngày ${created}`].filter(Boolean).join(" · ")}</Text>}
+  </View>;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  const { colors: c } = useAppTheme();
+  return <View style={{ flex: 1, padding: 12, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.1)", gap: 2 }}>
+    <Text numberOfLines={1} style={{ color: c.onHero, fontSize: 18, fontWeight: "700" }}>{value}</Text>
+    <Text numberOfLines={1} style={{ color: c.heroMuted, fontSize: 11 }}>{label}</Text>
+  </View>;
+}
+
+function Meta({ icon, text }: { icon: IconName; text: string }) {
+  const { colors: c } = useAppTheme();
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 24, borderRadius: 8, backgroundColor: c.surfaceMuted }}>
+    <Icon name={icon} size={11} color={c.textMuted} /><Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 11, fontWeight: "500" }}>{text}</Text>
+  </View>;
 }

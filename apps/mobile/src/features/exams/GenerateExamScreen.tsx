@@ -61,7 +61,7 @@ function GenerateFormScreen({ owner }: { owner: string }) {
         <Feedback tone="error" message={errors.subject_id ?? null} />
       </AppCard>
       <AppCard><Text style={{ color: c.textPrimary, fontWeight: "600" }}>Lớp áp dụng * (chọn nhiều)</Text>
-        {availableClasses.filter(row => row.subject_id === form.subjectId).map((row, i) => <AppButton key={`${row.course_class_id}:${i}`} title={`${row.course_class_id != null && form.classIds.includes(row.course_class_id) ? "✓ " : ""}${row.class_code ?? `Lớp #${row.course_class_id ?? "?"}`}${row.semester_name ? ` · ${row.semester_name}` : ""}`} variant="secondary" disabled={disabled || row.course_class_id == null} onPress={() => {
+        {availableClasses.filter(row => row.subject_id === form.subjectId).map((row, i) => <AppButton key={`${row.course_class_id}:${i}`} title={`${row.course_class_id != null && form.classIds.includes(row.course_class_id) ? "✓ " : ""}${row.class_code ?? "Lớp học phần"}${row.semester_name ? ` · ${row.semester_name}` : ""}`} variant="secondary" disabled={disabled || row.course_class_id == null} onPress={() => {
           const id = row.course_class_id!; edit({ classIds: form.classIds.includes(id) ? form.classIds.filter(v => v !== id) : [...form.classIds, id] });
         }} />)}
         {form.subjectId == null && !!taughtSubjects.length && <Feedback tone="info" message="Chọn môn học để xem các lớp bạn đang phụ trách." />}

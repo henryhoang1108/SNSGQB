@@ -9377,9 +9377,19 @@
             "example": 1
           },
           {
+            "name": "anchor_user_id",
+            "in": "query",
+            "description": "ID người dùng cần định vị trong bảng xếp hạng",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
-            "description": "Số lượng bản ghi tối đa (mặc định 20)",
+            "description": "Số lượng bản ghi (mặc định và tối đa 20)",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9396,6 +9406,74 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/GlobalResponseLeaderboardResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/games/leaderboard/search": {
+      "get": {
+        "tags": [
+          "21. Gamification & Minigames"
+        ],
+        "summary": "Tìm người dùng trong bảng xếp hạng",
+        "operationId": "searchLeaderboard",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "SEMESTER",
+              "description": "Phạm vi bảng xếp hạng",
+              "enum": [
+                "SUBJECT",
+                "SEMESTER"
+              ]
+            }
+          },
+          {
+            "name": "subject_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Tiếp tục tìm sau mốc data.after từ phản hồi trước",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalResponseLeaderboardSearchResponse"
                 }
               }
             }
@@ -13020,8 +13098,13 @@
           "reply_count": {
             "type": "integer",
             "format": "int32",
-            "description": "Tổng số phản hồi theo thống kê của bình luận",
+            "description": "Số phản hồi trực tiếp còn hiệu lực",
             "example": 3
+          },
+          "has_more_replies": {
+            "type": "boolean",
+            "description": "Còn phản hồi trực tiếp ngoài mảng replies. Tải theo parent_comment_id; có thể gồm mục giữ chỗ cho nhánh sâu hơn",
+            "example": true
           },
           "replies": {
             "type": "array",
@@ -14735,9 +14818,9 @@
           "file_size": {
             "type": "integer",
             "format": "int64",
-            "description": "Kích thước tệp tính bằng byte (trần DTO 15 MiB, còn chịu giới hạn riêng theo purpose)",
+            "description": "Kích thước tệp tính bằng byte. Trần 100 MiB cho video mục đích POST; các tệp khác chịu giới hạn theo purpose",
             "example": 204800,
-            "maximum": 15728640
+            "maximum": 104857600
           },
           "content_type": {
             "type": "string",
@@ -15680,6 +15763,7 @@
             "format": "int32",
             "description": "Số lượng sinh viên dự đoán sẽ đề xuất câu hỏi vào ngày mai",
             "example": 5,
+            "maximum": 1000000,
             "minimum": 1
           },
           "course_class_id": {
@@ -20810,6 +20894,38 @@
           }
         }
       },
+      "GlobalResponseLeaderboardSearchResponse": {
+        "description": "Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status",
+            "example": "1000"
+          },
+          "message": {
+            "type": "string",
+            "description": "Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công",
+            "example": "Thành công"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LeaderboardSearchResponse"
+          }
+        }
+      },
+      "LeaderboardSearchResponse": {
+        "description": "Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardEntryDto"
+            }
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
       "CheckInStatusResponse": {
         "description": "Trạng thái điểm danh chuyên cần của người dùng hôm nay",
         "properties": {
@@ -22495,6 +22611,7 @@
               "CREATED_POST",
               "PUBLISHED_LECTURE_VIDEO",
               "SESSION_RESOLVED_APPROVED",
+              "LEADERBOARD_HONOR_PUBLISHED",
               "EARNED_BADGE",
               "REACHED_MILESTONE"
             ]

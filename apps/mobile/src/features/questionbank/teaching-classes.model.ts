@@ -27,7 +27,7 @@ export const createClassSchema = z.object({
 export const enrollmentSchema = z.object({
   student_codes: z.array(z.string().trim().min(1)).optional(),
   student_user_ids: z.array(positiveId).optional(),
-}).strict().refine(v => !!(v.student_codes?.length || v.student_user_ids?.length), "Nhập ít nhất một MSSV hoặc ID tài khoản.");
+}).strict().refine(v => !!(v.student_codes?.length || v.student_user_ids?.length), "Nhập ít nhất một mã số sinh viên.");
 
 export type TeachingClass = z.infer<typeof lecturerClassSchema>;
 export type ClassStudent = z.infer<typeof classStudentSchema>;
@@ -38,7 +38,7 @@ export type ClassListFilter = { kind: "all" } | { kind: "mine"; semesterId?: num
 export function parseIdInput(value: string): number {
   const input = value.trim();
   const number = Number(input);
-  if (!/^\d+$/.test(input) || !Number.isSafeInteger(number) || number <= 0) throw new Error("ID phải là số nguyên dương hợp lệ.");
+  if (!/^\d+$/.test(input) || !Number.isSafeInteger(number) || number <= 0) throw new Error("Mã số phải là số nguyên dương.");
   return number;
 }
 

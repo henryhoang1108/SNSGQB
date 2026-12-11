@@ -83,7 +83,7 @@ export async function uploadLectureVideo(owner: string, upload: LectureUpload, s
       if (bytes.byteLength !== length) throw new Error("Kích thước video đã thay đổi. Hãy chọn lại tệp.");
       assertLecturer(owner, signal);
       const result = await uploadBytes(upload_url, { method: "PUT", body: bytes, credentials: "omit", signal });
-      if (!result.ok) throw new Error(`Tải phần video thất bại (HTTP ${result.status}).`);
+      if (!result.ok) throw new Error(`Tải phần video thất bại.`);
       assertLecturer(owner, signal);
       uploaded.add(part);
       onProgress(uploaded.size, total);

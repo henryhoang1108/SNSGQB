@@ -9,6 +9,7 @@ jest.mock("react-native", () => ({ View: "View", Text: "Text", Pressable: "Press
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppTextInput: "AppTextInput", Feedback: "Feedback", EmptyState: "EmptyState", LoadingState: "LoadingState", ErrorState: "ErrorState" }));
+jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: () => 7 }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
@@ -16,7 +17,7 @@ jest.mock("../src/features/social/queries", () => ({ resetCommentSort: jest.fn()
 jest.mock("../src/features/social/components", () => ({ AuthorLine: "AuthorLine", SocialImage: "SocialImage" }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/CommentAttachment", () => ({
-  CommentAttachment: "CommentAttachment",
+  CommentAttachment: "CommentAttachment", CommentImagePreview: "CommentImagePreview", CommentImageButton: "CommentImageButton",
   useCommentUpload: jest.fn(() => ({ choose: jest.fn(), uploading: false, pending: { current: null } })),
 }));
 import { useCommentUpload } from "../src/features/social/CommentAttachment";
@@ -77,7 +78,7 @@ test("own comment edit/delete live in the ellipsis menu and edits save inline", 
 
 test("other authors never get edit/delete while reply stays inline", () => {
   const onReply = jest.fn(); const props = { ...rowProps, comment: { ...rowProps.comment, author: { user_id: 99 } }, onReply };
-  const nodes = elements(row(props)); expect(nodes.some(n => n.props?.title === "Tùy chọn bình luận")).toBe(false); nodes.find(n => n.props?.title === "Trả lời").props.onPress(); expect(onReply).toHaveBeenCalledWith(props.comment); expect(router.push).not.toHaveBeenCalled();
+  const nodes = elements(row(props)); expect(nodes.some(n => n.props?.title === "Tùy chọn bình luận")).toBe(true); expect(nodes.some(n => /^(Sửa|Xóa) bình luận$/.test(n.props?.title ?? ""))).toBe(false); nodes.find(n => n.props?.title === "Trả lời").props.onPress(); expect(onReply).toHaveBeenCalledWith(props.comment); expect(router.push).not.toHaveBeenCalled();
 });
 
 test("comment delete still requires confirmation and rejects a late action after logout", () => {
@@ -110,7 +111,7 @@ test.each([false, true])("supports image-only root comments and replies, reply=%
     owner: "scope", target, parentId: reply ? 31 : undefined, parent: reply ? parent : undefined,
     onReply: jest.fn(), draftMedia: url, onDraftMediaChange,
   }));
-  const attachment = nodes.find(n => n.type === "CommentAttachment");
+  const attachment = nodes.find(n => n.type === "CommentImagePreview");
   expect(attachment.props.uri).toBe(url);
   attachment.props.onRemove();
   expect(onDraftMediaChange).toHaveBeenCalledWith("");

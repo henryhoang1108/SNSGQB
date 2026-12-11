@@ -1,29 +1,56 @@
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Brand, Icon } from "@/components/design";
-import { AppButton } from "@/components/ui";
-import { SegmentedControl } from "@/components/SegmentedControl";
+import { Brand, Icon, type IconName } from "@/components/design";
+import { Chip } from "@/components/Chip";
+import { AppButton, Avatar } from "@/components/ui";
+import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { softSurface } from "@/theme/surfaces";
 import { NotificationEntry } from "@/features/discovery/NotificationsScreen";
+import { HomeHero } from "./HomeHero";
 export type FeedFilter = "ALL" | "QUESTION" | "POST";
-export function FeedHeader({ filter, onFilter }: { filter: FeedFilter; onFilter: (value: FeedFilter) => void }) {
-  const { colors: c, isDark } = useAppTheme(); const paper = softSurface(c, isDark);
-  return <View style={{ gap: 18 }}>
-    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand /><View style={{ flexDirection: "row", gap: 4 }}><NotificationEntry compact />
-      <AppButton compact iconOnly icon="calendar" title="Điểm danh hằng ngày" variant="ghost" onPress={() => router.push("/game")} />
-      <AppButton compact iconOnly icon="play" title="Video bài giảng" variant="ghost" onPress={() => router.push("/social/videos")} />
+
+/**
+ * Everything the user may want to reach from anywhere in the feed: search, notifications,
+ * settings, the composer and the filter. The feed slides it away while scrolling down and
+ * brings it back on the first scroll up.
+ */
+export function FeedTopBar({ filter, onFilter }: { filter: FeedFilter; onFilter: (value: FeedFilter) => void }) {
+  const { colors: c } = useAppTheme();
+  return <View style={{ paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8, gap: 4, backgroundColor: c.background, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand /><View style={{ flexDirection: "row", gap: 2 }}>
+      <AppButton compact iconOnly icon="search" title="Tìm trong SQB" variant="ghost" onPress={() => router.push("/search")} /><NotificationEntry compact />
       <AppButton compact iconOnly icon="settings" title="Giao diện và cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Tìm trong SQB" onPress={() => router.push("/search")} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16, borderWidth: 0.5, borderColor: c.border, backgroundColor: pressed ? c.primarySoft : c.surfaceMuted, flexDirection: "row", alignItems: "center", gap: 10 })}><Icon name="search" size={20} color={c.textMuted} /><Text style={{ color: c.textMuted, fontSize: 14 }}>Tìm trong SQB</Text></Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel="Soạn bài viết" onPress={() => router.push("/social/compose")} style={({ pressed }) => ({ ...paper, minHeight: 68, borderRadius: 16, backgroundColor: c.surface, padding: 14, flexDirection: "row", alignItems: "center", gap: 12, overflow: "hidden", opacity: pressed ? 0.8 : 1 })}>
-      <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", right: 24, top: 0, width: 95, height: 80, opacity: 0.12 }}><View style={{ position: "absolute", left: 43, top: -10, width: 1, height: 110, backgroundColor: c.primaryDark, transform: [{ rotate: "42deg" }] }} />{[0, 1, 2, 3, 4].map(i => <View key={i} style={{ position: "absolute", width: 24, height: 12, left: 14 + i * 10, top: 57 - i * 12, borderTopLeftRadius: 24, borderBottomRightRadius: 24, backgroundColor: c.primaryDark, transform: [{ rotate: i % 2 ? "-30deg" : "20deg" }] }} />)}</View>
-      <View style={{ backgroundColor: c.primarySoft, width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" }}><Icon name="person" color={c.primaryDark} size={21} /></View>
-      <Text style={{ flex: 1, color: c.textMuted, fontSize: 14 }}>Viết bài…</Text><View style={{ backgroundColor: c.hero, width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" }}><Icon name="edit" color={c.onHero} size={20} /></View>
-    </Pressable>
-    <View style={{ gap: 10 }}><Text accessibilityRole="header" style={{ fontSize: 23, lineHeight: 30, fontWeight: "700", letterSpacing: -0.5, color: c.textPrimary }}>Bảng tin</Text>
-      <SegmentedControl label="Lọc bảng tin" value={filter} onChange={onFilter}
-        options={[{ value: "ALL", label: "Tất cả" }, { value: "QUESTION", label: "Câu hỏi" }, { value: "POST", label: "Bài viết" }]} />
+    <View accessibilityRole="radiogroup" accessibilityLabel="Lọc bảng tin" style={{ flexDirection: "row", gap: 8 }}>
+      {filters.map(item => <Chip key={item.value} title={"Lọc: " + item.label} label={item.label} icon={item.icon} selected={filter === item.value} onPress={() => onFilter(item.value)} />)}
     </View>
   </View>;
+}
+
+const filters: { value: FeedFilter; label: string; icon: IconName }[] = [
+  { value: "ALL", label: "Tất cả", icon: "home" }, { value: "QUESTION", label: "Câu hỏi", icon: "book" }, { value: "POST", label: "Bài viết", icon: "edit" },
+];
+
+/** Scrolls with the feed (like Facebook): greeting card, shortcuts and the composer prompt. */
+export function FeedHeader() {
+  return <View style={{ gap: 14 }}>
+    <HomeHero />
+    <ComposerPrompt />
+  </View>;
+}
+
+function ComposerPrompt() {
+  const { colors: c } = useAppTheme();
+  const user = useAuthStore(state => state.user);
+  const firstName = user?.fullName?.trim().split(/\s+/).pop();
+  return <Pressable accessibilityRole="button" accessibilityLabel="Soạn bài viết" onPress={() => router.push("/social/compose")}
+    style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 20, backgroundColor: c.surface, borderWidth: 0.5, borderColor: c.divider, opacity: pressed ? 0.8 : 1 })}>
+    <Avatar uri={user?.avatarUrl} name={user?.fullName} size={38} />
+    <View style={{ flex: 1, height: 38, justifyContent: "center", paddingHorizontal: 14, borderRadius: 19, backgroundColor: c.surfaceMuted }}>
+      <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 14 }}>{firstName ? `Bạn đang nghĩ gì, ${firstName}?` : "Bạn đang nghĩ gì?"}</Text>
+    </View>
+    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}>
+      <Icon name="image" color={c.primaryDark} size={19} />
+    </View>
+  </Pressable>;
 }

@@ -13,6 +13,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "12.0.1",
     "@react-native-firebase/app": "^20.3.0",
     "@react-native-firebase/installations": "^20.3.0",
@@ -28,8 +29,10 @@
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",
+    "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.15",
     "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
@@ -40,6 +43,7 @@
     "expo-symbols": "~58.0.5",
     "expo-video": "~58.0.14",
     "fast-text-encoding": "^1.0.6",
+    "fflate": "^0.8.4",
     "openapi-fetch": "^0.12.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
@@ -69,6 +73,9 @@
     "testMatch": [
       "**/__tests__/**/*.test.ts",
       "**/__tests__/**/*.test.tsx"
+    ],
+    "setupFiles": [
+      "<rootDir>/jest.setup.ts"
     ]
   }
 }

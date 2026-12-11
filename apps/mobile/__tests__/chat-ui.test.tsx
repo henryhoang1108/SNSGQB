@@ -30,6 +30,7 @@ const mockConnection = { owner: "scope", state: "connected" };
 jest.mock("../src/features/chat/connection.store", () => ({ useChatConnection: (selector?: any) => selector ? selector(mockConnection) : mockConnection, useChatForeground: () => true }));
 jest.mock("../src/features/chat/realtime.adapter", () => ({ chatRealtimeAdapter: { reconnect: jest.fn() } }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
+import { chatDayLabel } from "@/utils/date-time";
 import { PostVideo } from "@/features/social/PostVideo";
 import { Alert } from "react-native";
 import { useEffect } from "react";
@@ -64,7 +65,7 @@ test.each([
   jest.mocked(useMyProfile).mockReturnValue({ data: { hidden_chat_pin_configured: configured } } as any);
   const tree = elements(expand(HiddenChatsScreen()));
   expect(tree.filter(node => node.type === "AppButton").map(node => node.props.title)).toEqual(actions);
-  expect(tree.filter(node => node.type === "AppTextInput").map(node => node.props.label)).toEqual(fields);
+  expect(tree.filter(node => node.type?.name === "PinDots").map(node => node.props.label)).toEqual(fields);
 });
 
 test("compact direct chat reports errors to its parent instead of squeezing feedback into the button column", () => {
@@ -201,14 +202,17 @@ test("the room shows one shared date above each day, even when an older page ext
     const list = elements(expand(RoomScreen())).find(node => node.type === "FlatList");
     return list.props.data.map((item: any, index: number) => list.props.renderItem({ item, index }).props);
   };
-  expect(render([{ messages: [latest] }])[0].dayLabel).toBe("02/12/2026");
+  const dec2 = chatDayLabel(latest.created_at), dec1 = chatDayLabel(previousDay.created_at);
+  expect(dec2).not.toBe(dec1);
+  expect(render([{ messages: [latest] }])[0].dayLabel).toBe(dec2);
   const rows = render([{ messages: [latest] }, { messages: [sameDay, { message_id: 43 }, previousDay] }]);
-  expect(rows.map((row: any) => row.dayLabel)).toEqual([undefined, "02/12/2026", undefined, "01/12/2026"]);
-  const bubble = elements(MessageBubble({ ...rows[1], message: { ...sameDay, content: "Tin đầu ngày" } }));
+  expect(rows.map((row: any) => row.dayLabel)).toEqual([undefined, dec2, undefined, dec1]);
+  const bubble = elements(MessageBubble({ ...rows[1], joinedBelow: false, message: { ...sameDay, content: "Tin đầu ngày" } }));
   const heading = bubble.find(node => node.props?.accessibilityRole === "header");
-  expect(text(heading)).toBe("02/12/2026");
+  expect(text(heading)).toBe(dec2);
   expect(bubble.indexOf(heading)).toBeLessThan(bubble.findIndex(node => node.type === "Pressable"));
   expect(bubble.some(node => node.type === "Text" && text(node) === "00:01")).toBe(true);
+  expect(elements(MessageBubble({ ...rows[1], joinedBelow: true, message: { ...sameDay, content: "Tin giữa cụm" } })).some(node => node.type === "Text" && text(node) === "00:01")).toBe(false);
   const midnight = render([{ messages: [sameDay, previousDay] }]);
   expect(midnight[0].joinedAbove).toBe(false);
   expect(midnight[1].joinedBelow).toBe(false);
@@ -251,7 +255,8 @@ test("reconnect is explicit and never submits or clears a draft", () => {
 test("chat toolbar uses accessible icons and supplies a back arrow for a room entered from Profile", () => {
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
   const nodes = elements(expand(RoomScreen()));
-  for (const title of ["Đồng bộ lịch sử", "Ẩn hội thoại"]) expect(nodes.find(node => node.props?.title === title).props.iconOnly).toBe(true);
+  expect(nodes.find(node => node.props?.title === "Tùy chọn hội thoại").props.iconOnly).toBe(true);
+  expect(nodes.find(node => node.props?.title === "Đồng bộ lịch sử")).toBeUndefined();
   const back = nodes.find(node => node.type === "StackScreen").props.options.headerLeft(); expect(back.props.iconOnly).toBe(true); back.props.onPress(); expect(router.back).toHaveBeenCalledTimes(1);
   jest.mocked(router.canGoBack).mockReturnValue(false); back.props.onPress(); expect(router.replace).toHaveBeenCalledWith("/chat");
 });

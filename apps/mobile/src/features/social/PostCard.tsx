@@ -45,7 +45,7 @@ export function PostCard({ post, postId, detail = false, mediaActive = true, onD
     if (action === "note") { open("note"); return; }
     setSheet(null);
     if (action === "edit") { router.push({ pathname: "/social/compose", params: { postId: String(postId) } }); return; }
-    Alert.alert("Xóa bài viết?", "Bài chỉ được xóa sau khi backend xác nhận.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
+    Alert.alert("Xóa bài viết?", "Bài viết sẽ bị xóa vĩnh viễn.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
       if (!current() || lock.current || mutation.isPending || reaction.pending) return;
       lock.current = true;
       mutation.mutate({ owner: owner!, action: { kind: "deletePost", postId } }, { onSuccess: () => { if (current()) { setDeleted(true); onDeleted?.(); } }, onSettled: () => { lock.current = false; } });
@@ -57,7 +57,7 @@ export function PostCard({ post, postId, detail = false, mediaActive = true, onD
       collapse={!detail} mediaActive={mediaActive} onMenu={live ? () => open("menu") : undefined}
       onReaction={live ? reaction.toggle : undefined} onChooseReaction={live ? reaction.togglePicker : undefined}
       onComments={live ? () => open("comments") : undefined} reactionLabel={reaction.label}
-      reactionSymbol={reaction.symbol} onDismissReactions={reaction.close}
+      reactionIcon={reaction.icon} reactionTint={reaction.tint} onDismissReactions={reaction.close}
       reactionPicker={reaction.picker} reactionPending={reaction.pending} />
     <Feedback tone="error" message={reaction.error ?? (mutation.error && mutation.variables?.owner === owner ? socialError(mutation.error) : null)} />
     {kind && live && <SocialSheet title={kind === "menu" ? "Tùy chọn bài viết" : kind === "comments" ? "Bình luận" : kind === "note" ? "Ghi chú giảng viên" : "Báo cáo bài viết"} compact={kind === "menu"} onClose={() => setSheet(null)}>

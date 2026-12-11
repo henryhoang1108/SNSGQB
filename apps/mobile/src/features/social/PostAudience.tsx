@@ -11,8 +11,8 @@ export const postAudiences = [
   { value: "ONLY_ME", label: "Chỉ mình tôi", icon: "lock" },
 ] as const;
 
-export function PostAudience({ value, disabled = false, onChange }: {
-  value: PostWrite["visibility"]; disabled?: boolean; onChange: (value: PostWrite["visibility"]) => void;
+export function PostAudience({ value, disabled = false, compact = false, onChange }: {
+  value: PostWrite["visibility"]; disabled?: boolean; compact?: boolean; onChange: (value: PostWrite["visibility"]) => void;
 }) {
   const { colors: c } = useAppTheme(); const [open, setOpen] = useState(false);
   const selected = postAudiences.find(option => option.value === value)!;
@@ -20,9 +20,10 @@ export function PostAudience({ value, disabled = false, onChange }: {
   return <View style={{ gap: 8 }}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Quyền xem: ${selected.label}`} accessibilityState={{ expanded: open && !disabled, disabled }} disabled={disabled}
       onPress={() => { if (!disabled) setOpen(current => !current); }}
-      style={({ pressed }) => ({ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44,
-        paddingHorizontal: 12, borderRadius: 9, backgroundColor: pressed || open ? c.primarySoft : c.surfaceMuted, opacity: disabled ? 0.5 : 1 })}>
-      <Icon name={selected.icon} size={17} color={c.primaryDark} /><Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: "500" }}>{selected.label}</Text>
+      hitSlop={compact ? 8 : undefined}
+      style={({ pressed }) => ({ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: compact ? 5 : 8, minHeight: compact ? 28 : 44,
+        paddingHorizontal: compact ? 9 : 12, borderRadius: compact ? 14 : 9, backgroundColor: pressed || open ? c.primarySoft : c.surfaceMuted, opacity: disabled ? 0.5 : 1 })}>
+      <Icon name={selected.icon} size={compact ? 13 : 17} color={c.primaryDark} /><Text style={{ color: c.textPrimary, fontSize: compact ? 12 : 13, fontWeight: "600" }}>{selected.label}</Text>
       <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}><Icon name="chevron" size={12} color={c.textMuted} /></View>
     </Pressable>
     {open && !disabled && <AnimatedPopover style={{ padding: 6, borderWidth: 0.5, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface }}>

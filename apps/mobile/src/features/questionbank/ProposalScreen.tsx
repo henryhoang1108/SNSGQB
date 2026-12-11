@@ -1,6 +1,9 @@
+import { Confetti } from "@/components/Confetti";
 import { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
+import { Icon } from "@/components/design";
 import { router, usePreventRemove } from "expo-router";
+import { useStickyQuestions } from "@/components/StickyQuestionHeader";
 import { AppButton, AppCard, EmptyState, Feedback, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
@@ -23,6 +26,7 @@ export default function ProposalScreen() {
   const [review, setReview] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [mediaBusy, setMediaBusy] = useState(false);
+  const sticky = useStickyQuestions(state.draft?.questions.length ?? 0);
   const item = selection.owner === scope ? selection.selected : null;
   const draft = state.owner === scope ? state.draft : null;
   const [resultOwner, setResultOwner] = useState<string | null>(null);
@@ -51,7 +55,7 @@ export default function ProposalScreen() {
     mutation.mutate({ owner: scope, draft, revision: state.revision });
   };
   if (result && resultOwner === scope) return <ScreenContainer>
-    <ProposalHeading title="Đã gửi đề xuất" description="Bạn có thể theo dõi kết quả trong mục Đề xuất của tôi." icon="check" />
+    <View><ProposalHeading title="Đã gửi đề xuất" description="Bạn có thể theo dõi kết quả trong mục Đề xuất của tôi." icon="check" /><Confetti burstKey={result.session_id ?? 0} pieces={28} /></View>
     <AppCard>
       <SubmissionStatus status={result.status} />
       {result.session_code && <Text selectable style={{ ...typography.heading, color: c.textPrimary }}>{result.session_code}</Text>}
@@ -59,20 +63,31 @@ export default function ProposalScreen() {
       {result.question_count != null && <Text style={{ color: c.textPrimary }}>{result.question_count} câu hỏi</Text>}
       {result.semester_name && <Text style={{ color: c.textMuted }}>{result.semester_name}</Text>}
     </AppCard>
-    <AppButton icon="exam" title="Xem đề xuất của tôi" onPress={() => router.replace("/question/submissions")} />
+    <Feedback tone="info" message="Phát hiện sai sót? Bạn vẫn sửa được phiên khi giảng viên chưa bắt đầu duyệt." />
+    {result.session_id != null && <AppButton icon="edit" title="Xem lại & chỉnh sửa" onPress={() => router.replace({ pathname: "/question/submission", params: { sessionId: String(result.session_id) } })} />}
+    <AppButton icon="exam" title="Xem đề xuất của tôi" variant={result.session_id != null ? "secondary" : "primary"} onPress={() => router.replace("/question/submissions")} />
     <AppButton icon="book" title="Về ngân hàng câu hỏi" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
   </ScreenContainer>;
   if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo phiên đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
   const differentClass = draft.course_class_id !== item.course_class_id;
   const questionsReady = draft.questions.filter(question => proposalQuestionSchema.safeParse(question).success).length;
-  return <ScreenContainer>
+  return <ScreenContainer onScroll={sticky.onScroll} overlay={sticky.overlay}>
     <ProposalHeading title="Tạo phiên đề xuất" description="Thông tin phiên, câu hỏi và đáp án của bạn." />
     <AppCard style={{ padding: 18, gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1 }}><ProposalSection title={item.class_code || `Lớp #${item.course_class_id}`} detail={[item.subject_name || item.subject_code, item.semester_name].filter(Boolean).join(" · ")} icon="people" /></View><AppButton compact title="Đổi lớp" variant="ghost" disabled={mutation.isPending} onPress={() => router.push("/question/classes")} /></View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1 }}><ProposalSection title={item.class_code || "Lớp học phần"} detail={[item.subject_name || item.subject_code, item.semester_name].filter(Boolean).join(" · ")} icon="people" /></View><AppButton compact title="Đổi lớp" variant="ghost" disabled={mutation.isPending} onPress={() => router.push("/question/classes")} /></View>
       {item.can_propose !== true && <Feedback tone="info" message="Lớp này chưa được phép gửi đề xuất." />}
     </AppCard>
     {differentClass ? <><Feedback tone="error" message="Bản nháp thuộc lớp khác. Chọn lại lớp cũ hoặc xóa bản nháp trước khi bắt đầu." /><AppButton title="Xóa bản nháp cũ" variant="danger" onPress={() => Alert.alert("Xóa bản nháp?", "Không thể khôi phục.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { state.clear(); state.start(scope!, item.course_class_id!); } }])} /></> : <>
-    <ProposalEditor draft={draft} subjectId={item.subject_id} disabled={mutation.isPending} errors={errors} edit={edit} onMediaBusyChange={value => { setMediaBusy(value); setReview(false); }} />
+    <Pressable accessibilityRole="button" accessibilityLabel="Nhập từ file (PDF, DOCX)" disabled={mutation.isPending} onPress={() => router.push("/question/import")}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.primary, backgroundColor: c.primarySoft, opacity: pressed ? 0.8 : 1 })}>
+      <View style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: c.primaryDark, alignItems: "center", justifyContent: "center" }}><Icon name="plus" size={20} color={c.onHero} /></View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ fontWeight: "700", fontSize: 15, color: c.textPrimary }}>Nhập từ file PDF / DOCX</Text>
+        <Text style={{ fontSize: 12.5, color: c.textSecondary }}>Đã soạn sẵn câu hỏi? Tải lên, duyệt từng câu rồi thêm vào bản nháp.</Text>
+      </View>
+      <Icon name="chevron" size={15} color={c.textMuted} />
+    </Pressable>
+    <ProposalEditor track={sticky.track} draft={draft} subjectId={item.subject_id} disabled={mutation.isPending} errors={errors} edit={edit} onMediaBusyChange={value => { setMediaBusy(value); setReview(false); }} />
     <AppCard style={{ padding: 18, gap: 14 }}>
     <ProposalSection title="Kiểm tra & gửi" detail={`${draft.questions.length} câu hỏi trong bản nháp`} icon="send" />
     <Feedback tone={questionsReady >= 3 && questionsReady === draft.questions.length ? "success" : questionsReady >= 2 ? "warning" : "info"}
@@ -82,7 +97,7 @@ export default function ProposalScreen() {
     {Object.keys(errors).length > 0 && <Feedback tone="error" message="Có mục chưa hợp lệ. Mở các thẻ được đánh dấu để kiểm tra." />}
     {review && <Feedback tone="info" message="Bản nháp hợp lệ. Đọc lại câu hỏi và đáp án trước khi gửi." />}
     <Feedback tone="error" message={mutation.error && resultOwner === scope ? proposalError(mutation.error) : null} />
-    <AppButton icon="send" title="Gửi đề xuất" loading={mutation.isPending} disabled={!review || item.can_propose !== true || mutation.isPending || mediaBusy} onPress={send} />
+    <AppButton requiresNetwork icon="send" title="Gửi đề xuất" loading={mutation.isPending} disabled={!review || item.can_propose !== true || mutation.isPending || mediaBusy} onPress={send} />
     </AppCard>
     </>}
   </ScreenContainer>;

@@ -19,6 +19,8 @@ jest.mock("../src/features/profile/hooks", () => ({ useMyProfile: jest.fn(), use
 jest.mock("../src/features/profile/image", () => ({ useProfileImage: jest.fn() }));
 jest.mock("../src/features/profile/AccountDeletionStatus", () => ({ AccountDeletionStatus: "AccountDeletionStatus" }));
 jest.mock("../src/features/relationships/queries", () => ({ useMyRelationshipStats: jest.fn() }));
+jest.mock("@/features/badges/components", () => ({ BadgePreview: "BadgePreview" }));
+jest.mock("../src/features/profile/ProfileHighlights", () => ({ ProfileHighlights: "ProfileHighlights" }));
 import { useMyRelationshipStats } from "../src/features/relationships/queries";
 import { Alert } from "react-native";
 import { router, useIsFocused, usePreventRemove } from "expo-router";
@@ -56,6 +58,7 @@ async function settle() { for (let index = 0; index < 6; index++) await Promise.
 test("main profile keeps the inline feed and hides biography/edit controls from its header", () => {
   const tree = render(); expect(tree.type).toBe("PostList"); expect(tree.props).toMatchObject({ collection: { kind: "mine" }, enabled: true, fullSafeArea: true });
   const main = nodes(tree.props.profileHeader); expect(main.some(node => node.props?.title === "Chỉnh sửa hồ sơ")).toBe(false);
+  expect(main.filter(node => node.type === "BadgePreview")).toHaveLength(1);
   for (const title of ["Bài viết của tôi", "Đổi avatar", "Đổi ảnh bìa", "Đăng xuất", "Cài đặt thông báo"]) expect(main.some(node => node.props?.title === title)).toBe(false);
   expect(text(tree.props.profileHeader)).toContain("Sinh viên"); expect(text(tree.props.profileHeader)).not.toContain(profile.email); expect(text(tree.props.profileHeader)).not.toContain(profile.timezone); expect(text(tree.props.profileHeader)).not.toContain(profile.bio);
   tree.props.onRefresh(); expect(refetch).toHaveBeenCalledTimes(1);
@@ -64,6 +67,15 @@ test("full personal details remain accessible from the menu, including localized
   openMenu(); button("Thông tin cá nhân").props.onPress(); const sheet = nodes(render()).find(node => node.type === "SocialSheet"); expect(sheet.props.title).toBe("Thông tin cá nhân");
   const detail = nodes(sheet).find(node => node.type === ProfileDetails); const visible = text(ProfileDetails(detail.props));
   expect(visible).toContain(profile.email); expect(visible).toContain("Mã sinh viên"); expect(visible).toContain("Giờ Việt Nam (UTC+7)"); expect(visible).toContain("02/01/2000"); expect(visible).toContain(profile.bio);
+  expect(text(ProfileDetails({ profile: { ...profile, badges_count: 3 } }))).not.toContain("Huy hiệu");
+});
+test("profile opens the cosmetics inventory and passes the server-confirmed frame to Avatar", () => {
+  const frame = "https://example.invalid/frame.png";
+  jest.mocked(useMyProfile).mockReturnValue({ data: { ...profile, frame_url: frame }, refetch } as any);
+  const avatar = nodes(render()).find(node => node.type === "Avatar");
+  expect(avatar.props.frameUri).toBe(frame);
+  button("Túi đồ").props.onPress();
+  expect(router.push).toHaveBeenCalledWith("/cosmetics/inventory");
 });
 test("edit, appearance and notification settings keep their existing navigation", () => {
   openMenu(); button("Chỉnh sửa hồ sơ").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/profile/edit");

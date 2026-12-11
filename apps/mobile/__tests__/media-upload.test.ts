@@ -28,7 +28,7 @@ test("a missing uploaded object fails rather than pretending the upload succeede
 test("a failed binary upload never reaches verification", async () => {
   jest.mocked(api.post).mockResolvedValueOnce(signed);
   fetchMock.mockResolvedValue({ ok: false, status: 403 } as Response);
-  await expect(uploadMedia([file], { verify: true })).rejects.toThrow("HTTP 403");
+  await expect(uploadMedia([file], { verify: true })).rejects.toThrow("Tải tệp thất bại");
   expect(api.post).toHaveBeenCalledTimes(1);
 });
 test("rejects GIF and oversized images before requesting a URL", async () => {

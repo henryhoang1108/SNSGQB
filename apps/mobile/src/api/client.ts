@@ -76,6 +76,8 @@ interface RequestOptions {
   onboarding?: boolean;
   skipRefresh?: boolean;
   signal?: AbortSignal;
+  /** Slow operations (AI generation) may wait longer than the default 30 s. */
+  timeoutMs?: number;
   expectNoContent?: boolean;
 }
 interface TransportResponse { status: number; ok: boolean; text: string }
@@ -107,7 +109,7 @@ async function rawRequest(path: string, options: RequestOptions = {}, scopedToke
   // Runtime protection also covers dynamic paths; never send to admin endpoints.
   if (!path.startsWith("/") || /[?#\\]/.test(path) || path.split("/").some(p => p === ".." || p === ".")
     || (/%/.test(path) && !isEncodedDevicePath(path, options.method)) || /^\/(auth\/)?admin(\/|$)/.test(path)) {
-    throw new Error("Đường dẫn API không được phép.");
+    throw new Error("Không thể thực hiện yêu cầu này.");
   }
   const headers: Record<string, string> = { Accept: "application/json" };
 
@@ -129,7 +131,7 @@ async function rawRequest(path: string, options: RequestOptions = {}, scopedToke
   options.signal?.addEventListener("abort", abort);
   if (options.signal?.aborted) controller.abort();
   let timedOut = false;
-  const timeout = setTimeout(() => { timedOut = true; abort(); }, 30_000);
+  const timeout = setTimeout(() => { timedOut = true; abort(); }, options.timeoutMs ?? 30_000);
   try {
     const response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET", headers, body, signal: controller.signal,
@@ -182,7 +184,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
     throw new ApiError(
       envelope?.code ?? String(response.status),
       envelope?.message.trim().toUpperCase() === "SUCCESS"
-        ? `Backend từ chối yêu cầu (HTTP ${response.status}), dù thông báo trả về là SUCCESS.`
+        ? "Hệ thống trả về phản hồi không hợp lệ. Vui lòng thử lại sau."
         : envelope?.message ?? `HTTP ${response.status}`,
       response.status,
     );
@@ -195,7 +197,7 @@ async function parse<T>(response: TransportResponse): Promise<T> {
   if (!isSuccessCode(envelope.code)) {
     const codeLabel = /^[A-Z0-9_]{1,32}$/i.test(envelope.code) ? envelope.code : "không xác định";
     const message = envelope.message.trim().toUpperCase() === "SUCCESS"
-      ? `Backend trả mã chưa được hỗ trợ: ${codeLabel} (HTTP ${response.status}).`
+      ? "Hệ thống đang gặp sự cố. Vui lòng thử lại sau."
       : envelope.message;
     throw new ApiError(envelope.code, message, response.status);
   }
@@ -225,7 +227,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const currentAccessToken = onboarding ? getOnboardingToken : getAccessToken;
   if (publicApi) options = { ...options, skipAuth: true, skipRefresh: true };
   if (!publicApi && (!currentAccessToken() || options.skipAuth)) {
-    throw new ApiError("AUTH_REQUIRED", "Chức năng này cần JWT hợp lệ từ backend. Bạn vẫn có thể tiếp tục khám phá ứng dụng.", 401);
+    throw new ApiError("AUTH_REQUIRED", "Bạn cần đăng nhập để dùng chức năng này.", 401);
   }
   const version = getSessionVersion();
   let sentToken = currentAccessToken();
@@ -233,12 +235,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (!options.skipAuth && version !== getSessionVersion()) throw new Error("Phiên đăng nhập đã thay đổi.");
   }
   if (!publicApi && isKnownExpiredToken(sentToken)) {
-    if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Hãy khôi phục phiên trước khi thực hiện thao tác.", 401);
+    if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
     const renewed = await refreshOnce();
     assertSession();
     if (!renewed || isKnownExpiredToken(renewed)) {
       onUnauthorized();
-      throw new ApiError("SESSION_EXPIRED", "Phiên backend đã hết hạn. Cần được cấp lại phiên để dùng chức năng này.", 401);
+      throw new ApiError("SESSION_EXPIRED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
     }
   }
   sentToken = currentAccessToken();
@@ -273,7 +275,7 @@ export function captureHiddenVaultLock() {
   };
 }
 
-type CallOptions = Pick<RequestOptions, "skipAuth" | "skipRefresh" | "signal" | "onboarding">;
+type CallOptions = Pick<RequestOptions, "skipAuth" | "skipRefresh" | "signal" | "onboarding" | "timeoutMs">;
 
 export const api = {
   get: <T>(path: string, query?: RequestOptions["query"], opts?: CallOptions) => request<T>(path, { query, ...opts }),

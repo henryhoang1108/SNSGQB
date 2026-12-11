@@ -22,7 +22,7 @@ export default function QuestionInsights({ questionId }: { questionId: number | 
   });
   const scores = s?.rating_summary?.distribution;
   const stars = scores && Object.fromEntries(Object.entries(scores).map(([score, count]) => [`${Number(score) + 1} sao`, count]));
-  if (questionId == null) return <EmptyState title="Thiếu ID câu hỏi để xem thống kê và đánh giá" />;
+  if (questionId == null) return <EmptyState title="Chưa có thống kê cho câu hỏi này" />;
   return <>
     <Text style={{ ...typography.subheading, color: c.textPrimary }}>Thống kê câu hỏi</Text>
     {stats.error && <ErrorState message={practiceError(stats.error)} onRetry={() => void stats.refetch()} />}

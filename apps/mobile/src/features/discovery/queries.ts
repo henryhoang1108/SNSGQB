@@ -8,12 +8,29 @@ import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { nextCursor } from "@/features/social/model";
-import { getNotifications, markNotifications, searchSystem } from "./service";
+import { deleteSavedSearch, getNotifications, getSavedSearches, markNotifications, recordSearch, searchSystem } from "./service";
+import { useQuery } from "@tanstack/react-query";
 import type { SearchType } from "./model";
 export const discoveryKeys = {
   search: (owner: string | null, type: SearchType, term: string) => ["search", owner, type, term.trim()] as const,
   notifications: (owner: string | null) => ["notifications", owner] as const,
+  saved: (owner: string | null) => ["search-saved", owner] as const,
 };
+export function useSavedSearches() {
+  const owner = useDiscoveryOwner(); const online = useNetworkStore(s => s.online);
+  return useQuery({ queryKey: discoveryKeys.saved(owner), enabled: !!owner && online !== false, staleTime: 60_000, retry: retryCatalog,
+    queryFn: ({ signal }) => getSavedSearches(owner!, signal) });
+}
+export function useRecordSearch() {
+  return useMutation({ retry: false, networkMode: "always", mutationFn: (v: { owner: string; term: string }) => recordSearch(v.owner, v.term),
+    onSettled: (_d, _e, v) => queryClient.invalidateQueries({ queryKey: discoveryKeys.saved(v.owner) }) });
+}
+export function useDeleteSavedSearch() {
+  return useMutation({ retry: false, networkMode: "always", mutationFn: (v: { owner: string; id: number }) => deleteSavedSearch(v.owner, v.id),
+    onMutate: v => queryClient.setQueryData(discoveryKeys.saved(v.owner), (old: { saved_searches?: { saved_search_id: number }[] | null } | undefined) =>
+      old ? { ...old, saved_searches: old.saved_searches?.filter(item => item.saved_search_id !== v.id) } : old),
+    onSettled: (_d, _e, v) => queryClient.invalidateQueries({ queryKey: discoveryKeys.saved(v.owner) }) });
+}
 export function useDiscoveryOwner() { useAuthStore(s => s.user); useAuthStore(s => s.hydrated); return questionBankScope(); }
 export function useSystemSearch(term: string, type: SearchType) {
   const owner = useDiscoveryOwner(); const online = useNetworkStore(s => s.online); const query = term.trim();

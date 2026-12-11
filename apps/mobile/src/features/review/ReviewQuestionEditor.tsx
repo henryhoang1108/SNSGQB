@@ -6,6 +6,7 @@ import { questionDifficulty, difficultyLabels } from "@/features/questionbank/pr
 import { QuestionOptionsEditor } from "@/features/questionbank/QuestionOptionsEditor";
 import { QuestionTopicPicker } from "@/features/questionbank/QuestionTopicPicker";
 import { changedReviewFields, editSchema, reviewDraft, type ReviewEdit, type ReviewQuestion } from "./model";
+import { confirmDiscardChanges } from "@/hooks/useUnsavedChanges";
 
 export function ReviewQuestionEditor({ question, index, subjectId, disabled, onSave, onCancel }: {
   question: ReviewQuestion; index: number; subjectId?: number | null; disabled: boolean;
@@ -48,6 +49,6 @@ export function ReviewQuestionEditor({ question, index, subjectId, disabled, onS
     </View>
     <Feedback tone="error" message={error} />
     <AppButton title="Lưu chỉnh sửa" disabled={locked || !Object.keys(changes).length} onPress={save} />
-    <AppButton title="Hủy chỉnh sửa" variant="ghost" disabled={locked} onPress={onCancel} />
+    <AppButton title="Hủy chỉnh sửa" variant="ghost" disabled={locked} onPress={() => confirmDiscardChanges(Object.keys(changes).length > 0, onCancel)} />
   </AppCard>;
 }

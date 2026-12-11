@@ -9,6 +9,7 @@ import { relationshipError } from "./service";
 import type { Person, RelationAction } from "./model";
 import { Icon, type IconName } from "@/components/design";
 import { SocialSheet } from "@/features/social/SocialSheet";
+import { confirmAction } from "@/utils/confirm";
 export const actionLabels: Record<RelationAction, string> = { request: "Gửi lời mời kết bạn", accept: "Chấp nhận", decline: "Từ chối", cancel: "Rút lời mời", unfriend: "Hủy kết bạn", follow: "Theo dõi", unfollow: "Bỏ theo dõi", block: "Chặn người dùng", unblock: "Bỏ chặn" };
 const actionIcons: Record<RelationAction, IconName> = { request: "groupAdd", accept: "check", decline: "close", cancel: "close", unfriend: "people", follow: "plus", unfollow: "check", block: "lock", unblock: "lock" };
 export function RelationshipButtons({ owner, userId, actions, compact = false, appearance = "buttons", style, onSuccess }: {
@@ -22,6 +23,10 @@ export function RelationshipButtons({ owner, userId, actions, compact = false, a
       if (onSuccess) mutation.mutate({ owner, userId, action }, { onSuccess: () => { if (owner === questionBankScope()) onSuccess(); } });
       else mutation.mutate({ owner, userId, action });
     };
+    const confirmations: Partial<Record<RelationAction, string>> = {
+      cancel: "Rút lại lời mời kết bạn đã gửi?", decline: "Từ chối lời mời kết bạn này?", unfollow: "Bỏ theo dõi người dùng này?" };
+    const message = confirmations[action];
+    if (message) { confirmAction(`${actionLabels[action]}?`, message, "Xác nhận", send); return; }
     if (action === "block" || action === "unfriend") Alert.alert(`${actionLabels[action]}?`, action === "block" ? "Quan hệ bạn bè và theo dõi sẽ bị hủy. Bạn có thể bỏ chặn sau." : "Hủy quan hệ bạn bè với người dùng này?", [
       { text: "Hủy", style: "cancel" }, { text: "Xác nhận", style: "destructive", onPress: send },
     ]); else send();
@@ -49,7 +54,7 @@ export function PersonCard({ person, subtitle, details, actions = [], owner }: {
       <Pressable accessibilityRole="button" accessibilityLabel={`Xem hồ sơ ${person.full_name ?? "người dùng"}`} accessibilityState={{ disabled: !valid }} disabled={!valid}
         onPress={() => { if (currentSession() && valid) router.push({ pathname: "/social/user", params: { userId: String(id) } }); }}
         style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1, minHeight: 52 })}>
-        <Avatar uri={person.avatar_url} name={person.full_name} size={50} />
+        <Avatar uri={person.avatar_url} frameUri={person.frame_url} name={person.full_name} size={50} />
         <View style={{ flex: 1, gap: 3 }}><Text numberOfLines={2} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21, fontWeight: "600" }}>{person.full_name ?? "Chưa có tên người dùng"}</Text>
           {!!subtitle && <Text numberOfLines={2} style={{ color: c.textMuted, fontSize: 12, lineHeight: 18 }}>{subtitle}</Text>}
           {!!details?.length && <Text numberOfLines={2} style={{ color: c.textMuted, fontSize: 11, lineHeight: 17 }}>{details.join(" · ")}</Text>}

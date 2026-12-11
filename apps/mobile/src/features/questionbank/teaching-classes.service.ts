@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { z } from "zod";
 import { api, ApiError } from "@/api/client";
 import { useAuthStore } from "@/store/auth.store";
@@ -63,5 +64,5 @@ export function classWriteError(error: unknown) {
   if (error instanceof ApiError && (["TIMEOUT", "NETWORK", "CANCELLED"].includes(error.code) || (error.status >= 200 && error.status < 300))) {
     return "Chưa xác nhận được kết quả. Hãy tải lại danh sách trước khi gửi lại.";
   }
-  return error instanceof Error ? error.message : "Không lưu được thay đổi.";
+  return errorMessage(error, "Không lưu được thay đổi.");
 }

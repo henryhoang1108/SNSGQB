@@ -1,3 +1,4 @@
+import { errorMessage } from "@/utils/errors";
 import { api, ApiError } from "@/api/client";
 import { getEnrolledCourseClasses } from "./service";
 import { questionBankScope } from "./selection.store";
@@ -23,14 +24,14 @@ export async function submitProposal(owner: string, input: Proposal, revision: n
     const raw = await api.post<unknown>("/sessions/propose", body, { skipRefresh: true });
     assertOwner();
     const parsed = proposalResponseSchema.safeParse(raw);
-    if (!parsed.success) throw new ApiError("UNCERTAIN", "Server trả dữ liệu không hợp lệ; kết quả gửi chưa xác định. Không gửi lại ngay.", 0);
+    if (!parsed.success) throw new ApiError("UNCERTAIN", "Chưa chắc đề xuất đã được gửi. Hãy kiểm tra mục Đề xuất của tôi trước khi gửi lại.", 0);
     const state = useProposalDraft.getState();
     if (state.owner === owner && state.revision === revision) state.clear();
     void invalidateSubmissions(owner);
     return parsed.data;
   } catch (error) {
     if (error instanceof ApiError && error.status >= 200 && error.status < 300) {
-      throw new ApiError("UNCERTAIN", "Phản hồi server chưa xác định kết quả gửi. Không gửi lại ngay.", 0);
+      throw new ApiError("UNCERTAIN", "Chưa chắc đề xuất đã được gửi. Hãy kiểm tra mục Đề xuất của tôi trước khi gửi lại.", 0);
     }
     throw error;
   } finally { inFlight.delete(owner); }
@@ -38,8 +39,8 @@ export async function submitProposal(owner: string, input: Proposal, revision: n
 export function proposalError(error: unknown) {
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả gửi chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Bản nháp được giữ; không gửi lại ngay để tránh trùng phiên. Hãy kiểm tra với người quản lý.";
-    if (error.status === 401) return "Cần phiên backend hợp lệ trước khi gửi; yêu cầu chưa được tự động gửi lại.";
-    if (error.status === 409) return `Có xung đột dữ liệu. Không gửi lại ngay. ${error.message}`;
+    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi gửi; bản nháp vẫn được giữ.";
+    if (error.status === 409) return "Phiên đề xuất vừa thay đổi hoặc đã được gửi. Không gửi lại ngay; hãy kiểm tra danh sách phiên.";
   }
-  return error instanceof Error ? error.message : "Không gửi được đề xuất. Bản nháp được giữ lại.";
+  return errorMessage(error, "Không gửi được đề xuất. Bản nháp được giữ lại.");
 }
