@@ -10,3 +10,5 @@ jest.mock("@/components/ZoomImage", () => ({ ZoomImage: "ZoomImage" }));
 jest.mock("@/features/review/AiWaiting", () => ({ AiWaiting: "AiWaiting" }));
 jest.mock("@/components/ExpandableText", () => ({ ExpandableText: "ExpandableText" }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+// Screens are rendered as plain functions in tests; the outbox has its own tests with the real module.
+jest.mock("@/features/chat/outbox", () => ({ useQueuedMessages: () => [], useOutboxSender: () => {}, queueMessage: jest.fn(), removeQueued: jest.fn(), retryQueued: jest.fn() }));

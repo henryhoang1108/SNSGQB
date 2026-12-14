@@ -10,13 +10,33 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      ["expo-image-picker", { "photosPermission": "Cho phép chọn ảnh cho hồ sơ, bài viết và câu hỏi.", "cameraPermission": "Cho phép chụp ảnh đính kèm bài viết và câu hỏi.", "microphonePermission": false }],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép chọn ảnh cho hồ sơ, bài viết và câu hỏi.",
+          "cameraPermission": "Cho phép chụp ảnh đính kèm bài viết và câu hỏi.",
+          "microphonePermission": false
+        }
+      ],
       "expo-video",
       [
         "expo-build-properties",
         {
-          "android": { "usesCleartextTraffic": false },
-          "ios": { "useFrameworks": "static" }
+          "android": {
+            "usesCleartextTraffic": false
+          },
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#243F36"
         }
       ]
     ],
@@ -25,7 +45,28 @@
     },
     "extra": {
       "apiBaseUrl": "https://snsqb.duckdns.org/api/v1",
-      "wsBaseUrl": "wss://snsqb.duckdns.org/api/v1/ws"
+      "wsBaseUrl": "wss://snsqb.duckdns.org/api/v1/ws",
+      "firebaseAndroidEnabled": false,
+      "firebaseIosEnabled": false,
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "81fc8254-8096-40c6-b027-5a39775cb069"
+      }
+    },
+    "owner": "mimmim-mi",
+    "icon": "./assets/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#243F36"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }

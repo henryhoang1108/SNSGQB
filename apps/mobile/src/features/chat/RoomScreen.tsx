@@ -10,7 +10,8 @@ import { useAppTheme } from "@/theme/useAppTheme";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { SocialSheet } from "@/features/social/SocialSheet";
-import { useChatMutation, useChatOwner, useMessages, useVisibleConversation } from "./queries";
+import { useChatMutation, useChatOwner, useChatPresence, useConversations, useMessages, useVisibleConversation } from "./queries";
+import { queueMessage, removeQueued, retryQueued, useQueuedMessages, type QueuedMessage } from "./outbox";
 import { mergeMessages, messagesStackTogether, type Message } from "./model";
 import { ConnectionDot, ConnectionStatus, MessageBubble } from "./components";
 import { MessageMenu, messageActions, type MessageAction } from "./MessageMenu";
@@ -35,6 +36,8 @@ function RoomAccess({ owner, id, vault }: { owner: string; id: number | null; va
   const known = id != null && state.owner === owner && !!state.knownHidden[id];
   const access = useVisibleConversation(id, focused && !vault && !known);
   const visibilityMutation = useChatMutation();
+  const online = useNetworkStore(s => s.online);
+  const cached = useRoomSummary(id);
   useEffect(() => {
     if (!vault || !focused || id == null) return;
     return () => { leaveHiddenRoom(owner, id); };
@@ -44,6 +47,8 @@ function RoomAccess({ owner, id, vault }: { owner: string; id: number | null; va
   if (vault && focused && isHiddenVaultOpen(owner, state) && state.roomId === id && state.visibleHidden[id]) {
     return <Room key={state.epoch} owner={owner} id={id} vaultEpoch={state.epoch} />;
   }
+  // Offline: a conversation already in the saved inbox opens from saved history; new messages wait in the outbox.
+  if (!vault && !known && online === false && cached) return <Room owner={owner} id={id} />;
   if (!vault && !known && !access.error && access.data === true && access.isFetchedAfterMount) return <Room owner={owner} id={id}
     hidePending={visibilityMutation.isPending} hideError={visibilityMutation.error} onHide={() => {
       if (owner === questionBankScope()) visibilityMutation.mutate({ owner, action: { kind: "hide", conversationId: id } },
@@ -107,13 +112,20 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   };
   const selected = active ? rows.find(message => message.message_id === menuId) : undefined;
   const selectedText = active ? rows.find(message => message.message_id === textId && !message.revoked) : undefined;
-  const type = history?.conversation_type;
+  const summary = useRoomSummary(vaultEpoch === undefined ? id : null);
+  const type = history?.conversation_type ?? summary?.type ?? undefined;
+  const presence = useChatPresence(type === "DIRECT" && vaultEpoch === undefined && id != null ? [id] : []);
+  const peerActive = !!presence?.some(row => row.conversation_id === id && row.active);
+  const queued = useQueuedMessages(vaultEpoch === undefined ? id : null);
+  const queueOffline = online === false && focused && foreground && id != null && vaultEpoch === undefined && !composer.uncertain && !composer.busy;
   const canSend = active && connected && !query.isPending;
   if (vaultEpoch !== undefined && !foreground) return <ScreenContainer>{null}</ScreenContainer>;
   // One header for the whole room: who you are talking to, plus the room actions.
   const peer = type === "DIRECT" ? rows.find(m => m.sender_id != null && m.sender_id !== viewerId && m.message_type !== "SYSTEM") : undefined;
-  const roomName = type === "GROUP" ? history?.group_name || "Nhóm trò chuyện" : peer?.sender_name || (type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn");
-  const roomAvatar = type === "GROUP" ? history?.group_avatar_url : peer?.avatar_url;
+  // The inbox row already knows who this conversation is with, even before they have written anything.
+  const roomName = type === "GROUP" ? history?.group_name || summary?.display_name || "Nhóm trò chuyện"
+    : peer?.sender_name || summary?.display_name || (type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn");
+  const roomAvatar = type === "GROUP" ? history?.group_avatar_url ?? summary?.display_avatar_url : peer?.avatar_url ?? summary?.display_avatar_url;
   const openPeer = vaultEpoch !== undefined || id == null ? undefined
     : type === "GROUP" ? () => router.push({ pathname: "/chat/group", params: { conversationId: String(id) } })
     : peer?.sender_id != null ? () => router.push({ pathname: "/social/user", params: { userId: String(peer.sender_id) } }) : undefined;
@@ -134,18 +146,23 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
             <View style={{ flex: 1, gap: 1 }}>
               <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.textPrimary, fontWeight: "700", fontSize: 16 }}>{roomName}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                <ConnectionDot owner={owner} />
-                <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12 }}>{vaultEpoch !== undefined ? "Hội thoại ẩn" : type === "GROUP" ? "Nhóm · chạm để xem thành viên" : type === "DIRECT" ? (peer ? "Chạm để xem trang cá nhân" : "Trò chuyện riêng") : "Đang tải…"}</Text>
+                {peerActive ? <View accessible={false} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.success }} /> : <ConnectionDot owner={owner} />}
+                <Text numberOfLines={1} style={{ color: peerActive ? c.success : c.textMuted, fontSize: 12, fontWeight: peerActive ? "600" : "400" }}>{vaultEpoch !== undefined ? "Hội thoại ẩn" : online === false ? "Đang xem tin đã lưu · mất mạng"
+                  : type === "GROUP" ? "Nhóm · chạm để xem thành viên" : type === "DIRECT" ? (peerActive ? "Đang hoạt động" : peer ? "Chạm để xem trang cá nhân" : "Trò chuyện riêng") : "Đang tải…"}</Text>
               </View>
             </View>
           </Pressable>
           {type === "GROUP" && vaultEpoch === undefined && <AppButton compact iconOnly icon="people" title="Thành viên / Quản lý nhóm" variant="ghost" onPress={() => router.push({ pathname: "/chat/group", params: { conversationId: String(id) } })} />}
-          <AppButton compact iconOnly icon="more" title="Tùy chọn hội thoại" variant="ghost" disabled={id == null} onPress={() => Alert.alert(roomName || "Hội thoại", undefined, [
+          <AppButton compact iconOnly icon="more" title="Tùy chọn hội thoại" variant="ghost" disabled={id == null} onPress={() => {
+            // Normal rooms open their own page (shared media, privacy, block, hide); a hidden room only offers syncing.
+            if (vaultEpoch === undefined && id != null) { router.push({ pathname: "/chat/options", params: { conversationId: String(id) } }); return; }
+            Alert.alert(roomName || "Hội thoại", undefined, [
             { text: "Đồng bộ lịch sử", onPress: () => { if (focused && foreground && !query.isFetching) void query.refetch(); } },
             ...(openPeer ? [{ text: type === "GROUP" ? "Thông tin nhóm" : "Xem trang cá nhân", onPress: openPeer }] : []),
             ...(onHide && !mutation.isPending && !hidePending ? [{ text: "Ẩn hội thoại", style: "destructive" as const, onPress: () => Alert.alert("Ẩn hội thoại?", "Hội thoại sẽ được chuyển vào kho ẩn. Cần PIN để mở lại.", [{ text: "Hủy", style: "cancel" }, { text: "Ẩn", onPress: onHide }]) }] : []),
             { text: "Đóng", style: "cancel" as const },
-          ])} />
+            ]);
+          }} />
         </View>
         <View style={{ paddingHorizontal: 6 }}><ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} /></View>
         {query.error && <ErrorState message={chatError(query.error)} onRetry={() => {
@@ -172,13 +189,19 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
         ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải tin nhắn" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
           description={type === "GROUP" ? "Nhóm chưa có tin nhắn nào. Hãy mở đầu cuộc trò chuyện!" : "Hai bạn chưa nhắn tin với nhau. Gửi lời chào để bắt đầu nhé."} />}
         onEndReachedThreshold={0.3} onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError && focused && foreground) void query.fetchNextPage(); }}
+        ListHeaderComponent={queued.length ? <View style={{ gap: 2, paddingTop: 4 }}>{queued.map(item => <QueuedBubble key={item.localId} item={item} />)}</View> : undefined}
         ListFooterComponent={query.hasNextPage ? <View style={{ paddingVertical: 10, alignItems: "center" }}>{query.isFetchingNextPage ? <ActivityIndicator color={c.primaryDark} />
           : <AppButton compact title="Tải tin cũ hơn" variant="ghost" disabled={!focused || !foreground} onPress={() => void query.fetchNextPage()} />}</View> : undefined} />}
       {rows.length === 0 && !query.isPending && canSend && !composer.draft && <View style={{ alignItems: "center", paddingBottom: 8 }}>
         <AppButton compact title="👋  Gửi lời chào" variant="secondary" onPress={() => { composer.change("Xin chào! 👋"); input.current?.focus(); }} />
       </View>}
-      <ComposerBar composer={composer} active={active} canSend={canSend} inputRef={input} reply={reply} replyUnavailable={replyUnavailable}
-        onChange={value => { composer.change(value); activity.typing(!!value.trim()); }} onBlur={activity.stop} onSend={() => { if (!canSend) return; activity.stop(); void composer.send(); }} />
+      <ComposerBar composer={composer} active={active} canSend={canSend} queueOffline={queueOffline} inputRef={input} reply={reply} replyUnavailable={replyUnavailable}
+        onChange={value => { composer.change(value); activity.typing(!!value.trim()); }} onBlur={activity.stop} onSend={() => {
+          if (canSend) { activity.stop(); void composer.send(); return; }
+          if (queueOffline && id != null && composer.draft.trim() && !composer.attachments.length && !replyUnavailable) {
+            queueMessage(id, composer.draft, composer.replyId ?? undefined); composer.change(""); composer.reply(null);
+          }
+        }} />
     </KeyboardAvoidingView>
     {selected && <MessageMenu key={selected.message_id} message={selected} viewerId={viewerId} replyDisabled={composer.busy || composer.uncertain} busy={mutation.isPending}
       onClose={() => setMenuId(null)} onAction={action => chooseAction(selected.message_id!, action)} />}
@@ -186,4 +209,26 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
       <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ padding: 10 }}><Text selectable style={{ color: c.textPrimary, fontSize: 15, lineHeight: 23 }}>{selectedText.content}</Text></ScrollView>
     </SocialSheet>}
   </SafeAreaView>;
+}
+
+function useRoomSummary(id: number | null) {
+  const list = useConversations(false);
+  return id == null ? undefined : list?.data?.pages?.flatMap(page => page.items ?? []).find(item => item.conversation_id === id);
+}
+function QueuedBubble({ item }: { item: QueuedMessage }) {
+  const { colors: c } = useAppTheme();
+  return <View style={{ alignItems: "flex-end", paddingVertical: 3 }}>
+    <View style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 13, gap: 4, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: c.primaryDark, opacity: item.error ? 1 : 0.6 }}>
+      <Text style={{ color: c.onHero, fontSize: 15, lineHeight: 21 }}>{item.content}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
+        <Icon name={item.error ? "warning" : "clock"} size={11} color={c.onHero} />
+        <Text style={{ color: c.onHero, fontSize: 10, opacity: 0.85 }}>{item.error ? "Chưa gửi được" : "Đang chờ mạng · sẽ tự gửi"}</Text>
+      </View>
+    </View>
+    {item.error && <View style={{ flexDirection: "row", gap: 4, marginTop: 2 }}>
+      <AppButton compact title="Thử lại" variant="ghost" onPress={() => retryQueued(item.localId)} />
+      <AppButton compact title="Xóa" variant="ghost" onPress={() => Alert.alert("Xóa tin chưa gửi?", "Tin này sẽ không được gửi nữa.", [
+        { text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => removeQueued(item.localId) }])} />
+    </View>}
+  </View>;
 }

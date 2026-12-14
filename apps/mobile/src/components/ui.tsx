@@ -197,8 +197,10 @@ export function EmptyState({ title, description, illustration, icon = "grid" }: 
     <Text style={{ ...typography.subheading, color: c.textPrimary, textAlign: "center", marginTop: 6 }}>{title}</Text>
     {description && <Text style={{ ...typography.body, color: c.textMuted, textAlign: "center", maxWidth: 320 }}>{description}</Text>}</View>;
 }
-export function Feedback({ message, tone = "success" }: { message: string | null; tone?: "success" | "error" | "info" | "warning" }) {
+export function Feedback({ message: raw, tone = "success" }: { message: string | null; tone?: "success" | "error" | "info" | "warning" }) {
   const { colors: c, spacing, radius } = useAppTheme();
+  // Last line of defence: an error never shows codes, ids or backend wording, whatever the caller passed in.
+  const message = raw && (tone === "error" || tone === "warning") ? userFacingErrorText(raw) : raw;
   if (!message) return null;
   const accent = tone === "error" ? c.danger : tone === "warning" ? c.warning : tone === "success" ? c.success : c.primaryDark;
   return <View style={{ padding: spacing.md, borderRadius: radius.sm, backgroundColor: tone === "error" ? c.dangerSurface : c.primarySoft, flexDirection: "row", alignItems: "flex-start", gap: spacing.sm }}>

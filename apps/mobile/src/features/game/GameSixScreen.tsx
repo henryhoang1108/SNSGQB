@@ -120,7 +120,7 @@ function Round({ owner, session, available }: { owner: string; session: GameSixS
   return <>
     <AppCard>
       <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>
-        Phiên #{session.session_id}{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
+        Phiên chơi{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
       </Text>
       <Text style={{ color: colors.textMuted }}>Bắt đầu · {formatDateTime(session.start_time)}</Text>
       <Text style={{ color: colors.textMuted }}>Kết thúc · {formatDateTime(session.end_time)}</Text>

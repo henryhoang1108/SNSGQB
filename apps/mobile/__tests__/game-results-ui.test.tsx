@@ -276,7 +276,7 @@ test("Game 6 renders server questions and both image types without caching answe
   await render(<GameSixScreen />);
   await until(() => expect(checkboxes()).toHaveLength(7));
   expect(api.get).toHaveBeenCalledWith("/games/prediction/active-session", undefined, expect.anything());
-  expect(labels()).toEqual(expect.arrayContaining(["Phiên #51 · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
+  expect(labels()).toEqual(expect.arrayContaining(["Phiên chơi · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
   expect(root.container.queryAll(n => n.type === "Image").map(n => n.props.source.uri)).toEqual([questionImage, optionImage]);
   expect(JSON.stringify(client.getQueryData(["game-six-session", mockOwner]))).not.toMatch(/explanation|is_correct|"source"/);
   expect(labels("Feedback").some(value => value.startsWith("Thời gian còn lại"))).toBe(true);

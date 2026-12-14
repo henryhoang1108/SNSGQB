@@ -25,6 +25,7 @@ export function NotificationEntry({ compact = false }: { compact?: boolean } = {
 type Tone = "primary" | "success" | "warning" | "danger" | "info" | "accent";
 const typeStyles: Record<NonNullable<Notification["type"]>, { icon: IconName; tone: Tone }> = {
   FRIEND_REQUEST: { icon: "groupAdd", tone: "info" }, NEW_COMMENT: { icon: "comment", tone: "primary" },
+  COMMENT_REPLY: { icon: "reply", tone: "primary" }, FRIEND_ACCEPTED: { icon: "groupAdd", tone: "success" },
   QUESTION_APPROVED: { icon: "check", tone: "success" }, EARNED_BADGE: { icon: "medal", tone: "warning" },
   BADGE_REVOKED: { icon: "medal", tone: "danger" }, QUESTION_ERROR_PENALTY: { icon: "warning", tone: "danger" },
   GAME5_SEMESTER_RECAP: { icon: "trophy", tone: "accent" }, LEADERBOARD_HONOR: { icon: "trophy", tone: "warning" },

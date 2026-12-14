@@ -50,7 +50,7 @@ export function ClassEnrollmentForm({ classId }: { classId: number }) {
         result.not_found_count != null && `Không tìm thấy ${result.not_found_count}`,
       ].filter(Boolean).join(" · ") || "Đã ghi nhận yêu cầu ghi danh."} />
       {!!result.not_found_codes?.length && <Text selectable style={{ color: colors.textMuted }}>MSSV chưa tìm thấy · {result.not_found_codes.join(", ")}</Text>}
-      {!!result.not_found_user_ids?.length && <Text selectable style={{ color: colors.textMuted }}>ID tài khoản chưa tìm thấy · {result.not_found_user_ids.join(", ")}</Text>}
+      {!!result.not_found_user_ids?.length && <Text selectable style={{ color: colors.textMuted }}>Mã số tài khoản chưa tìm thấy · {result.not_found_user_ids.join(", ")}</Text>}
       {unidentified && <Feedback tone="info" message="Máy chủ chưa chỉ rõ tất cả tài khoản bị lỗi. Hãy đối chiếu danh sách lớp trước khi gửi lại." />}
     </>}
     <AppButton title="Xác nhận ghi danh" loading={mutation.isPending} disabled={!codes.trim() && !ids.trim()} onPress={submit} />

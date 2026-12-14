@@ -10,6 +10,7 @@ import { observeNetwork, useNetworkStore } from "@/store/network.store";
 import { queryClient } from "@/api/query-client";
 import { useHiddenVaultLifecycle } from "@/features/chat/hidden-vault.lifecycle";
 import { useChatLifecycle } from "@/features/chat/lifecycle";
+import { useOutboxSender } from "@/features/chat/outbox";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useThemeStore } from "@/theme/theme.store";
 import { LoadingState } from "@/components/ui";
@@ -31,6 +32,7 @@ export default function RootLayout() {
   const userId = useAuthStore(s => s.user?.userId);
   const online = useNetworkStore(s => s.online);
   useChatLifecycle();
+  useOutboxSender();
   useHiddenVaultLifecycle();
   useNativePush();
   useEffect(() => observeNetwork(), []);

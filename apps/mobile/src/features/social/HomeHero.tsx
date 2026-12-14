@@ -117,7 +117,7 @@ export function shortcuts(lecturer: boolean): Shortcut[] {
   const common: Shortcut[] = [
     { title: "Luyện tập", icon: "target", route: "/question/practice", tone: "primary" },
     { title: "Xếp hạng", icon: "trophy", route: "/game/leaderboard", tone: "warning" },
-    { title: "Minigame", icon: "sparkle", route: "/game", tone: "accent" },
+    { title: "Trò chơi", icon: "sparkle", route: "/game", tone: "accent" },
     { title: "Bài giảng", icon: "play", route: "/social/videos", tone: "info" },
     { title: "Huy hiệu", icon: "medal", route: "/badges", tone: "warning" },
     { title: "Cửa hàng", icon: "bag", route: "/cosmetics/shop", tone: "accent" },

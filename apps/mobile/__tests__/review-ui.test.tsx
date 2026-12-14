@@ -162,7 +162,7 @@ test("refinement shows changes, added options, images and BTProp without editing
   await press("Gửi yêu cầu");
   await until(() => expect(textLabels()).toEqual(expect.arrayContaining([
     "Đề bài mới", "Giải thích mới", "Nhiễu mới", "Phương án thêm", "Phương án C · Mới",
-    "Kiểm định BTProp", "CONTRADICTION · Cao (HIGH)", "Hai mệnh đề mâu thuẫn", "Mệnh đề · Mệnh đề trong cây",
+    "Kiểm tra độ chính xác", "Mâu thuẫn · mức cao", "Hai mệnh đề mâu thuẫn", "Nhận định liên quan · Mệnh đề trong cây",
   ])));
   expect(feedbackMessages()).toContain("Có dấu hiệu ảo giác.");
   expect(textLabels().some(label => label.includes("0,95 / 1") && label.includes("không bảo đảm"))).toBe(true);

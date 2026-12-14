@@ -1,4 +1,5 @@
 import { showToast } from "@/components/Toast";
+import { userFacingErrorText } from "@/utils/errors";
 import { useRef, useState, type ComponentRef } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { router, usePreventRemove } from "expo-router";
@@ -40,7 +41,7 @@ export default function ImportReviewScreen() {
       const picked = await pickQuestionFile();
       if (picked && scope === questionBankScope()) { store.load(scope, picked); setIndex(0); }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không đọc được file.");
+      setError(e instanceof Error ? userFacingErrorText(e.message, "Không đọc được file. Hãy thử file PDF hoặc DOCX khác.") : "Không đọc được file.");
     } finally { setReading(false); }
   };
 

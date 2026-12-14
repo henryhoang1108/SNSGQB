@@ -28,3 +28,12 @@ test("chat day labels read like a messenger", () => {
   expect(chatDayLabel("2026-12-08T03:00:00Z", now)).toMatch(/^Thứ .+, 08\/12$/);
   expect(chatDayLabel("2025-12-08T03:00:00Z", now)).toBe("08/12/2025");
 });
+
+test("notification types added to the live API are accepted", () => {
+  const { notificationPageSchema } = require("../src/features/discovery/model");
+  const page = notificationPageSchema.parse({ items: [
+    { notification_id: 1, type: "COMMENT_REPLY", title: "A trả lời bạn" },
+    { notification_id: 2, type: "FRIEND_ACCEPTED", title: "B đã chấp nhận" },
+  ] });
+  expect(page.items.map((n: { type: unknown }) => n.type)).toEqual(["COMMENT_REPLY", "FRIEND_ACCEPTED"]);
+});

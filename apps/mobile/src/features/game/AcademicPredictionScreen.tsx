@@ -58,7 +58,7 @@ function SessionPrediction({ owner }: { owner: string }) {
   const query = useMySubmissions();
   const rows = canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(page => page.contents ?? []) ?? [] : [];
   const choices = uniqueRows(rows, item => item.session_id).flatMap(item => item.session_id == null || item.session_id <= 0 ? [] : [{
-    id: item.session_id, title: item.title || item.session_code || `Phiên ${item.session_id}`,
+    id: item.session_id, title: item.title || item.session_code || "Phiên đề xuất",
     detail: [item.subject_name, item.class_code].filter(Boolean).join(" · "),
   }]);
   return <PredictionForm owner={owner} game="game-2" choices={choices} pending={query.isPending} fetching={query.isFetching}

@@ -10,5 +10,6 @@ export default function ChatLayout() {
     <Stack.Screen name="create-group" options={{ title: "Tạo nhóm" }} /><Stack.Screen name="group" options={{ title: "Quản lý nhóm" }} />
     <Stack.Screen name="invitations" options={{ title: "Lời mời nhóm" }} />
     <Stack.Screen name="hidden" options={{ title: "Kho trò chuyện ẩn" }} />
+    <Stack.Screen name="options" options={{ title: "Tùy chọn hội thoại" }} />
   </Stack></ProtectedLayout>;
 }

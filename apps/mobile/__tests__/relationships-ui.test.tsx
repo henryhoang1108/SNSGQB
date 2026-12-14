@@ -153,10 +153,12 @@ test("profile keeps management controls in an ellipsis menu, not the main action
   nodes.find(node => node.props?.title === "Tùy chọn hồ sơ").props.onPress(); nodes = elements(renderProfile());
   const menu = nodes.find(node => node.type === "SocialSheet"); expect(menu.props.compact).toBe(true);
   const actions = elements(menu).find(node => node.type === RelationshipButtons); expect(actions.props.appearance).toBe("menu"); expect(actions.props.actions).toEqual(["unfriend", "block"]);
+  // Another person's menu never shows the viewer's own lists.
+  for (const title of ["Lời mời đã nhận", "Lời mời đã gửi", "Danh sách đã chặn"]) expect(elements(menu).some(node => node.props?.title === title)).toBe(false);
 });
 test("pending invitation remains direction-neutral and opens real invitation lists", () => {
   jest.mocked(usePublicUser).mockReturnValue({ data: { user_id: 2, role: "STUDENT", relationships: { is_friend: false, friend_request_status: "PENDING" } } } as any);
-  for (const [title, kind] of [["Lời mời đã nhận", "received"], ["Lời mời đã gửi", "sent"], ["Danh sách đã chặn", "blocked"]]) {
+  for (const [title, kind] of [["Lời mời đã nhận", "received"], ["Lời mời đã gửi", "sent"]]) {
     elements(renderProfile()).find(node => node.props?.title === "Lời mời đang chờ").props.onPress();
     const link = elements(renderProfile()).find(node => node.props?.title === title); link.props.onPress();
     expect(router.push).toHaveBeenLastCalledWith({ pathname: "/social/relationships", params: { kind } });

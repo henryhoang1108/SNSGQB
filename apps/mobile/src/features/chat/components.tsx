@@ -13,11 +13,11 @@ export function ConnectionStatus({ owner, compact = false, onReconnect, disabled
   const connection = useChatConnection();
   const { colors: c } = useAppTheme();
   const state = connection.owner === owner ? connection.state : "disconnected";
-  if (compact) return <View accessible accessibilityLabel={state === "connected" ? "Realtime đã kết nối" : state === "connecting" ? "Realtime đang kết nối" : "Realtime chưa kết nối"} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connected" ? c.success : c.warning }} />;
+  if (compact) return <View accessible accessibilityLabel={state === "connected" ? "Trò chuyện đã kết nối" : state === "connecting" ? "Trò chuyện đang kết nối" : "Trò chuyện chưa kết nối"} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connected" ? c.success : c.warning }} />;
   if (state === "connected") return null;
   return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12, paddingRight: 4, minHeight: 36, borderRadius: 12, backgroundColor: state === "connecting" ? c.surfaceMuted : c.accentSoft }}>
     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connecting" ? c.warning : c.accent }} />
-    <Text style={{ flex: 1, color: c.textSecondary, fontSize: 12.5 }}>{state === "connecting" ? "Đang kết nối…" : "Mất kết nối. Tin đang soạn vẫn được giữ."}</Text>
+    <Text style={{ flex: 1, color: c.textSecondary, fontSize: 12.5 }}>{state === "connecting" ? "Đang kết nối…" : "Mất kết nối. Tin bạn gửi lúc này sẽ tự gửi khi có mạng."}</Text>
     {onReconnect && <AppButton compact iconOnly icon="refresh" title="Kết nối lại tin nhắn" variant="ghost" disabled={disabled || state === "connecting"} onPress={onReconnect} />}
   </View>;
 }
@@ -33,14 +33,16 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, p
   const divider = dayLabel && <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 5 }}>
     <Text accessibilityRole="header" style={{ color: c.textMuted, backgroundColor: c.surfaceMuted, borderRadius: 12, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, fontWeight: "600" }}>{dayLabel}</Text>
   </View>;
-  if (message.message_type === "SYSTEM") return <>
+  // Divider and bubble must be one view: in the inverted list the cell's children are laid out in reverse,
+  // so two siblings would put the date under the first message of that day.
+  if (message.message_type === "SYSTEM") return <View>
     {divider}
     <View style={{ alignItems: "center", paddingVertical: 6, gap: 2 }}>
       <Text selectable style={{ color: c.textMuted, fontSize: 13, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
       {time && <Text accessibilityLabel={date ?? undefined} style={{ color: c.textMuted, fontSize: 11 }}>{time}</Text>}
     </View>
-  </>;
-  return <>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 5, paddingBottom: joinedBelow ? 1 : 5 }}>
+  </View>;
+  return <View>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 5, paddingBottom: joinedBelow ? 1 : 5 }}>
     {showSender && !own && !joinedAbove && <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, marginLeft: 48, marginBottom: 3, fontWeight: "600" }}>{message.sender_name ?? "Thành viên"}</Text>}
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "80%" }}>
     {!own && <View style={{ width: 28 }}>{!joinedBelow && <Avatar name={message.sender_name} uri={message.avatar_url} frameUri={message.frame_url} size={28} />}</View>}
@@ -74,7 +76,7 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, p
       {time && <Text accessibilityLabel={date ?? undefined} style={{ color: own && !message.revoked ? c.onHero : c.textMuted, opacity: own ? 0.75 : 1, fontSize: 10 }}>{time}{message.edited ? " · Đã sửa" : ""}</Text>}
       {own && !message.revoked && <View accessible accessibilityLabel="Tin nhắn đã gửi" style={{ opacity: 0.75 }}><Icon name="check" size={11} color={c.onHero} /></View>}
     </View>}
-  </View></Pressable></View></View></>;
+  </View></Pressable></View></View></View>;
 }
 function MessageFile({ uri, canOpen }: { uri: string; canOpen?: () => boolean }) {
   const [error, setError] = useState<string | null>(null);

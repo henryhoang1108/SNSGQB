@@ -34,7 +34,7 @@ export function OfflineBanner({ online }: { online: boolean | null }) {
     <Animated.View style={{ height: height.interpolate({ inputRange: [0, 1], outputRange: [0, 34] }), overflow: "hidden", justifyContent: "center" }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
         <Icon name={offline ? "warning" : "check"} size={13} color={c.surface} />
-        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: c.surface, fontSize: 13, fontWeight: "600" }}>{offline ? (savedAt ? `Offline · dữ liệu lưu lúc ${savedLabel(savedAt)}` : "Không có kết nối mạng") : "Đã kết nối lại"}</Text>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: c.surface, fontSize: 13, fontWeight: "600" }}>{offline ? (savedAt ? `Mất mạng · đang xem dữ liệu lúc ${savedLabel(savedAt)}` : "Không có kết nối mạng") : "Đã kết nối lại"}</Text>
       </View>
     </Animated.View>
   </SafeAreaView>;
