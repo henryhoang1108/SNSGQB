@@ -271,7 +271,7 @@ Trong **Ngân hàng câu hỏi → Đề xuất**, tác giả tìm phiên theo t
 | GET | `/lecturer/questions/export` | Xuất tài liệu ôn tập theo môn |
 
 Tab **Đề thi** dùng cả sáu API. Chọn môn để xem ngân hàng hoặc xuất tài liệu ôn tập. Chọn một đề đã tạo để xem ma trận và xuất đúng bản chụp của đề đó. Cả hai luồng hỗ trợ PDF và XLSX. [Hợp đồng đề thi và xuất tài liệu](../../docs/API_CONTRACT.md#module-20--đề-thi-và-xuất-tài-liệu)
-
+ (đã xong module 20)
 ## 21. Gamification & Minigames
 
 | Method | Path | Swagger summary |
