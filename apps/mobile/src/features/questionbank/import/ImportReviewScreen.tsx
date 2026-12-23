@@ -1,7 +1,7 @@
 import { showToast } from "@/components/Toast";
 import { userFacingErrorText } from "@/utils/errors";
 import { useRef, useState, type ComponentRef } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View, Platform } from "react-native";
 import { router, usePreventRemove } from "expo-router";
 import { AppButton, AppCard, Feedback, ScreenContainer } from "@/components/ui";
 import { Icon } from "@/components/design";
@@ -141,7 +141,7 @@ function ImportIntro() {
     <AppCard style={{ padding: 16, gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Icon name="book" size={16} color={c.primaryDark} /><Text style={{ fontWeight: "700", color: c.textPrimary }}>Cách trình bày file</Text></View>
       <View style={{ padding: 12, borderRadius: 12, backgroundColor: c.surfaceMuted, gap: 2 }}>
-        {sample.map(line => <Text key={line} style={{ fontFamily: "monospace", fontSize: 12.5, color: line.startsWith("*") ? c.success : c.textPrimary }}>{line}</Text>)}
+        {sample.map(line => <Text key={line} style={{ fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: 12.5, color: line.startsWith("*") ? c.success : c.textPrimary }}>{line}</Text>)}
       </View>
       {[
         "Mỗi câu bắt đầu bằng \"Câu 1.\", \"Câu 2:\"… hoặc dùng danh sách đánh số của Word.",

@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, Pressable, Text, type NativeScrollEvent, t
 import { useScrollToTop } from "expo-router";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { useUndoStore } from "@/store/undo.store";
 
 type Scrollable = { scrollToOffset?: (options: { offset: number; animated?: boolean }) => void; scrollTo?: (options: { y: number; animated?: boolean }) => void };
 
@@ -26,7 +27,10 @@ export function useBackToTop(threshold = 1400) {
   return { ref, onScroll, show, scrollTop };
 }
 
-export function BackToTopButton({ visible, onPress, label = "Lên đầu", bottom = 18 }: { visible: boolean; onPress: () => void; label?: string; bottom?: number }) {
+export function BackToTopButton({ visible: wanted, onPress, label = "Lên đầu", bottom = 18 }: { visible: boolean; onPress: () => void; label?: string; bottom?: number }) {
+  // The undo bar sits in the same spot above the tab bar: hide this pill while it shows.
+  const undoing = useUndoStore(state => !!state.pending || !!state.undone);
+  const visible = wanted && !undoing;
   const { colors: c } = useAppTheme();
   const progress = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);

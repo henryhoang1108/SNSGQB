@@ -52,7 +52,7 @@ export default function RelationshipListsScreen() {
             <Icon name={listIcons[kind]} size={21} color={c.primaryDark} /><Icon name="chevronDown" size={13} color={c.primaryDark} />
           </Pressable>
         </View>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Sắp xếp danh sách" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Sắp xếp danh sách" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <Text style={{ color: c.textMuted, fontSize: 13 }}>Sắp xếp:</Text>
           {([["recent", "Mới nhất"], ["name", "Tên A–Z"]] as const).map(([value, label]) => <AppButton key={value} compact title={label} selected={order === value}
             variant={order === value ? "primary" : "secondary"} onPress={() => setOrder(value)} />)}

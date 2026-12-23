@@ -46,7 +46,7 @@ function GroupBody({ owner, id }: { owner: string; id: number }) {
     {query.isPending ? <LoadingState /> : query.error ? <ErrorState message={chatError(query.error)} onRetry={() => void query.refetch()} /> : <>
       <AppButton title="Tải lại thành viên" variant="ghost" disabled={query.isFetching} onPress={() => void query.refetch()} />
       {!query.data?.length && <EmptyState title="Chưa tải được danh sách thành viên" />}
-      {!!query.data?.length && <View accessibilityRole="radiogroup" accessibilityLabel="Sắp xếp thành viên" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+      {!!query.data?.length && <View accessibilityRole="radiogroup" accessibilityLabel="Sắp xếp thành viên" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <Text style={{ color: c.textMuted, fontSize: 13 }}>Sắp xếp:</Text>
         {([["name", "Tên A–Z"], ["recent", "Thứ tự vào nhóm"]] as const).map(([value, label]) => <AppButton key={value} compact title={label} selected={order === value}
           variant={order === value ? "primary" : "secondary"} onPress={() => setOrder(value)} />)}
