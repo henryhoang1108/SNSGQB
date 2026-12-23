@@ -33,6 +33,7 @@ jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialShe
 import { chatDayLabel } from "@/utils/date-time";
 import { PostVideo } from "@/features/social/PostVideo";
 import { Alert } from "react-native";
+import { scheduleUndoable } from "@/store/undo.store";
 import { useEffect } from "react";
 import { router } from "expo-router";
 import { useChatMutation, useChatPresence, useConversations, useGroupCandidates, useGroupInvitations, useMembers, useMessages, useVisibleConversation } from "../src/features/chat/queries";
@@ -260,14 +261,16 @@ test("chat toolbar uses accessible icons and supplies a back arrow for a room en
   const back = nodes.find(node => node.type === "StackScreen").props.options.headerLeft(); expect(back.props.iconOnly).toBe(true); back.props.onPress(); expect(router.back).toHaveBeenCalledTimes(1);
   jest.mocked(router.canGoBack).mockReturnValue(false); back.props.onPress(); expect(router.replace).toHaveBeenCalledWith("/chat");
 });
-test("only sender sees EVERYONE recall; delete confirmation precedes mutation", () => {
-  const mutate = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any); jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }, { message_id: 10, sender_id: 2 }] }] } } as any);
+test("only sender sees EVERYONE recall; delete confirmation precedes mutation", async () => {
+  const mutate = jest.fn(), mutateAsync = jest.fn(async () => ({})); jest.mocked(useChatMutation).mockReturnValue({ mutate, mutateAsync } as any); jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }, { message_id: 10, sender_id: 2 }] }] } } as any);
   const list = elements(expand(RoomScreen())).find(n => n.type === "FlatList");
   const own = list.props.renderItem({ item: { message_id: 9, sender_id: 1 } });
   expect(elements(own).some(n => n.props?.title === "Thu hồi tin của tôi")).toBe(false);
   expect(messageActions({ message_id: 10, sender_id: 2 }, 1)).not.toContain("recall"); own.props.onMenu();
   const menu = elements(expand(RoomScreen())).find(node => node.type === MessageMenu); menu.props.onClose(); menu.props.onAction("recall"); expect(mutate).not.toHaveBeenCalled();
-  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Thu hồi")!.onPress!(); expect(mutate.mock.calls[0][0]).toEqual({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" } });
+  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Thu hồi")!.onPress!(); expect(mutateAsync).not.toHaveBeenCalled();
+  const undoable = jest.mocked(scheduleUndoable).mock.calls[0]![0]; expect(undoable).toMatchObject({ key: "message:9:EVERYONE", label: "Đã thu hồi tin nhắn" });
+  await undoable.commit(); expect((mutateAsync.mock.calls[0] as unknown[])[0]).toEqual({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" } });
 });
 
 test("message menu waits for sheet dismissal before running an action, without duplicate actions", () => {

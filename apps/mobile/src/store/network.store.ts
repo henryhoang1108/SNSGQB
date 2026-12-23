@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 export const useNetworkStore = create<{ online: boolean | null; cellular?: boolean | null }>(() => ({ online: null, cellular: null }));
 export class OfflineError extends Error {
-  constructor() { super("Không có kết nối mạng. Vui lòng thử lại khi có mạng."); this.name = "OfflineError"; }
+  constructor() { super("Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại."); this.name = "OfflineError"; }
 }
 export function assertOnline(): void {
   if (useNetworkStore.getState().online === false) throw new OfflineError();

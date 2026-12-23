@@ -5,6 +5,7 @@ import { Image, Pressable, Text, View } from "react-native";
 import { AppButton, AppTextInput, Avatar, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, type IconName } from "@/components/design";
 import { useProfileImage } from "./image";
+import { BirthDateField } from "@/components/BirthDateField";
 import { applyQueuedProfile, enqueue, useMySyncItems } from "@/offline/sync-queue";
 import { useNetworkStore } from "@/store/network.store";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -14,10 +15,6 @@ import { useMyProfile, useUpdateMyProfile } from "./hooks";
 import { editProfileSchema, genderLabels, genderSchema, profileFormUpdate, profileFormValues } from "./model";
 import type { EditProfileValues, Profile } from "./model";
 
-function formatBirthDateInput(value: string) {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join("/");
-}
 
 function EditForm({ profile }: { profile: Profile }) {
   const { colors: c, typography, spacing } = useAppTheme();
@@ -101,9 +98,7 @@ function EditForm({ profile }: { profile: Profile }) {
     </Section>
 
     <Section icon="calendar" title="Thông tin cá nhân">
-      <AppTextInput label="Ngày sinh" value={values.date_of_birth} editable={!busy} placeholder="Ngày/tháng/năm, ví dụ 25/08/2004"
-        maxLength={10} keyboardType="number-pad" autoCorrect={false} error={errors.date_of_birth}
-        onChangeText={v => change("date_of_birth", formatBirthDateInput(v))} />
+      <BirthDateField value={values.date_of_birth} disabled={busy} error={errors.date_of_birth} onChange={v => change("date_of_birth", v)} />
       <Text style={{ ...typography.caption, color: c.textPrimary, fontWeight: "600" }}>Giới tính</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
         {genderSchema.options.map(value => <AppButton key={value} compact selected={values.gender === value} icon={values.gender === value ? "check" : undefined} title={genderLabels[value]}

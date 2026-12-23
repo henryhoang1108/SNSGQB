@@ -49,7 +49,7 @@ export default function SyncQueueScreen() {
         <Icon name={online === false ? "warning" : running ? "refresh" : "check"} size={20} color={c.surface} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{online === false ? "Đang mất mạng" : running ? "Đang đồng bộ…" : rows.length ? "Đã có mạng" : "Đã đồng bộ"}</Text>
+        <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{online === false ? "Mất mạng" : running ? "Đang đồng bộ…" : rows.length ? "Đã có mạng" : "Đã đồng bộ"}</Text>
         <Text style={{ color: c.textSecondary, fontSize: 13 }}>{online === false ? "Các thao tác dưới đây sẽ tự gửi khi có mạng lại." : waiting.length ? `${waiting.length} thao tác đang được gửi lần lượt.` : failed.length ? "Một số thao tác chưa gửi được, xem bên dưới." : "Mọi thay đổi của bạn đã lên hệ thống."}</Text>
       </View>
     </View>

@@ -13,6 +13,20 @@ import { SocialSheet } from "@/features/social/SocialSheet";
 import { useChatMutation, useChatOwner, useChatPresence, useConversations, useMessages, useVisibleConversation } from "./queries";
 import { queueMessage, removeQueued, retryQueued, useQueuedMessages, type QueuedMessage } from "./outbox";
 import { mergeMessages, messagesStackTogether, type Message } from "./model";
+import { scheduleUndoable, useUndoStore } from "@/store/undo.store";
+import { showToast } from "@/components/Toast";
+
+/** Messages waiting out the undo window: hidden ones disappear, recalled ones already read "đã thu hồi". */
+export function withPendingRemovals(rows: Message[], hidden: Record<string, true>): Message[] {
+  if (!Object.keys(hidden).length) return rows;
+  return rows.flatMap(m => hidden[`message:${m.message_id}:ME`] ? [] : hidden[`message:${m.message_id}:EVERYONE`] ? [{ ...m, revoked: true }] : [m]);
+}
+/** Hide a conversation with a few seconds to undo; the request goes out when the time is up. */
+export function scheduleHideConversation(id: number, hide: () => Promise<unknown>) {
+  scheduleUndoable({ key: `conversation:${id}`, label: "Đã ẩn hội thoại",
+    commit: () => hide().then(() => true, () => false),
+    onFail: () => showToast("Chưa ẩn được hội thoại. Vui lòng thử lại.", "error") });
+}
 import { ConnectionDot, ConnectionStatus, MessageBubble } from "./components";
 import { MessageMenu, messageActions, type MessageAction } from "./MessageMenu";
 import { ComposerBar } from "./ComposerBar";
@@ -51,8 +65,9 @@ function RoomAccess({ owner, id, vault }: { owner: string; id: number | null; va
   if (!vault && !known && online === false && cached) return <Room owner={owner} id={id} />;
   if (!vault && !known && !access.error && access.data === true && access.isFetchedAfterMount) return <Room owner={owner} id={id}
     hidePending={visibilityMutation.isPending} hideError={visibilityMutation.error} onHide={() => {
-      if (owner === questionBankScope()) visibilityMutation.mutate({ owner, action: { kind: "hide", conversationId: id } },
-        { onSuccess: () => { if (owner === questionBankScope()) router.replace("/chat"); } });
+      if (owner !== questionBankScope()) return;
+      scheduleHideConversation(id, () => visibilityMutation.mutateAsync({ owner, action: { kind: "hide", conversationId: id } }));
+      router.replace("/chat");
     }} />;
   if (!vault && !known && !access.error) return <LoadingState message="Đang xác minh quyền mở hội thoại…" />;
   return <ScreenContainer>
@@ -69,7 +84,8 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const mutation = useChatMutation();
   const denied = !canDisplayCachedRead(query.error);
   const history = denied ? undefined : query.data?.pages[0];
-  const rows = denied ? [] : mergeMessages(query.data?.pages ?? []);
+  const undoHidden = useUndoStore(s => s.hidden);
+  const rows = denied ? [] : withPendingRemovals(mergeMessages(query.data?.pages ?? []), undoHidden);
   const online = useNetworkStore(s => s.online);
   const active = focused && foreground && online !== false && !query.error && id != null;
   const connected = useChatConnection(state => state.owner === owner && state.state === "connected");
@@ -105,8 +121,10 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
         { text: "Hủy", style: "cancel" }, { text: scope === "EVERYONE" ? "Thu hồi" : "Ẩn", style: "destructive", onPress: () => {
           const current = currentMessage(messageId);
           if (!current || id == null || !messageActions(current, state.current.viewerId).includes(action)) return;
-          deleting.current = true;
-          mutation.mutate({ owner, action: { kind: "deleteMessage", conversationId: id, messageId, scope } }, { onSettled: () => { deleting.current = false; } });
+          const conversationId = id;
+          scheduleUndoable({ key: `message:${messageId}:${scope}`, label: scope === "EVERYONE" ? "Đã thu hồi tin nhắn" : "Đã ẩn tin nhắn",
+            commit: () => mutation.mutateAsync({ owner, action: { kind: "deleteMessage", conversationId, messageId, scope } }).then(() => true, () => false),
+            onFail: () => showToast(scope === "EVERYONE" ? "Chưa thu hồi được tin nhắn. Vui lòng thử lại." : "Chưa ẩn được tin nhắn. Vui lòng thử lại.", "error") });
         } },
       ]);
   };
@@ -147,7 +165,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
               <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.textPrimary, fontWeight: "700", fontSize: 16 }}>{roomName}</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                 {peerActive ? <View accessible={false} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.success }} /> : <ConnectionDot owner={owner} />}
-                <Text numberOfLines={1} style={{ color: peerActive ? c.success : c.textMuted, fontSize: 12, fontWeight: peerActive ? "600" : "400" }}>{vaultEpoch !== undefined ? "Hội thoại ẩn" : online === false ? "Đang xem tin đã lưu · mất mạng"
+                <Text numberOfLines={1} style={{ color: peerActive ? c.success : c.textMuted, fontSize: 12, fontWeight: peerActive ? "600" : "400" }}>{vaultEpoch !== undefined ? "Hội thoại ẩn" : online === false ? "Mất mạng · đang xem tin đã lưu"
                   : type === "GROUP" ? "Nhóm · chạm để xem thành viên" : type === "DIRECT" ? (peerActive ? "Đang hoạt động" : peer ? "Chạm để xem trang cá nhân" : "Trò chuyện riêng") : "Đang tải…"}</Text>
               </View>
             </View>
@@ -186,7 +204,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
         onScroll={event => { nearBottom.current = event.nativeEvent.contentOffset.y < 80; }} scrollEventThrottle={100}
         onViewableItemsChanged={activity.onViewableItemsChanged} viewabilityConfig={activity.viewabilityConfig}
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải tin nhắn" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
+        ListEmptyComponent={online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
           description={type === "GROUP" ? "Nhóm chưa có tin nhắn nào. Hãy mở đầu cuộc trò chuyện!" : "Hai bạn chưa nhắn tin với nhau. Gửi lời chào để bắt đầu nhé."} />}
         onEndReachedThreshold={0.3} onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError && focused && foreground) void query.fetchNextPage(); }}
         ListHeaderComponent={queued.length ? <View style={{ gap: 2, paddingTop: 4 }}>{queued.map(item => <QueuedBubble key={item.localId} item={item} />)}</View> : undefined}

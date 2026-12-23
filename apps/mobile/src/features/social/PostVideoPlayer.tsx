@@ -12,7 +12,7 @@ export function PostVideoPlayer({ uri, aspect, onClose, label = "Video bài gi�
     return () => listener.remove();
   }, [player]);
   return <View style={{ gap: 8 }}>
-    {failed ? <><Feedback tone="error" message="Không tải được video. Kiểm tra kết nối hoặc URL đã hết hạn." /><AppButton icon="refresh" title="Quay lại và thử lại video" variant="secondary" onPress={onClose} /></>
+    {failed ? <><Feedback tone="error" message="Không tải được video. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /><AppButton icon="refresh" title="Quay lại và thử lại video" variant="secondary" onPress={onClose} /></>
       : <VideoView accessibilityLabel={label} player={player} nativeControls contentFit="contain" fullscreenOptions={{ enable: true }} allowsPictureInPicture={false}
         style={{ width: "100%", aspectRatio: aspect, maxHeight: 360, borderRadius: 12 }} />}
     {loading && !failed && <LoadingState message="Đang tải video…" />}

@@ -1,1 +1,1 @@
-export { default } from "@/features/settings/AppearanceScreen";
+export { default } from "@/features/settings/SettingsHubScreen";

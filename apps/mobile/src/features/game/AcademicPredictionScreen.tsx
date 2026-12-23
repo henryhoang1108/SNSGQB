@@ -163,7 +163,7 @@ function PredictionForm({ owner, game, choices, pending, fetching, error, refres
   const firstLabel = game === "game-1" ? "Số sinh viên dự đoán" : game === "game-2" ? "Số câu do AI tạo" : "Số câu trong ngân hàng đề";
   return <ScreenContainer>
     <Feedback tone="info" message={rules[game]} />
-    {!online && <Feedback tone="info" message="Kết nối mạng để tải dữ liệu và gửi dự đoán." />}
+    {!online && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {pending && online && <LoadingState />}
     {error && <ErrorState message={gameResultsError(error)} onRetry={online && !fetching ? refresh : undefined} />}
     {!pending && !error && !choices.length && <EmptyState title={game === "game-1" ? "Không có lớp để tham gia" : game === "game-2" ? "Bạn chưa có phiên đề xuất" : "Chưa có môn học"} />}

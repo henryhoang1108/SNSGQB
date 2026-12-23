@@ -47,7 +47,7 @@ export default function CatalogScreen() {
         <Text style={{ color: c.textMuted, fontSize: 13 }}>Học · đóng góp · luyện tập mỗi ngày</Text>
       </View>
       <AppButton compact iconOnly icon="search" title="Tìm câu hỏi" variant="ghost" onPress={() => router.push("/search")} />
-      <AppButton compact iconOnly icon="settings" title="Cài đặt giao diện" variant="ghost" onPress={() => router.push("/settings")} />
+      <AppButton compact iconOnly icon="settings" title="Cài đặt" variant="ghost" onPress={() => router.push("/settings")} />
     </View>
     <CatalogHero lecturer={lecturer} />
     <SelectedSummary />

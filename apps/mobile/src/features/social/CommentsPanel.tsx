@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { scheduleUndoable, useUndoHidden } from "@/store/undo.store";
 import { enqueue, removeSyncItem, retrySyncItem, useMySyncItems } from "@/offline/sync-queue";
 import { useNetworkStore } from "@/store/network.store";
 import { showToast } from "@/components/Toast";
@@ -146,6 +147,7 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
 
 export function CommentRow({ owner, target, comment, onReply }: { owner: string; target: CommentTarget; comment: Comment; onReply: (comment: Comment) => void }) {
   const { colors: c } = useAppTheme(); const userId = useAuthStore(s => s.user?.userId); const mutation = useSocialWrite();
+  const undoHidden = useUndoHidden(comment.comment_id != null ? `comment:${comment.comment_id}` : null);
   const [menu, setMenu] = useState(false); const [editing, setEditing] = useState(false); const [content, setContent] = useState(comment.content ?? ""); const [media, setMedia] = useState(comment.media_url ?? ""); const [error, setError] = useState<string | null>(null); const saving = useRef(false);
   const upload = useCommentUpload(owner, setMedia, setError);
   const unavailable = isUnavailableComment(comment);
@@ -156,6 +158,7 @@ export function CommentRow({ owner, target, comment, onReply }: { owner: string;
   const openAuthor = author?.user_id != null && author.user_id > 0 ? () => router.push({ pathname: "/social/user", params: { userId: String(author.user_id) } }) : undefined;
   const replies = comment.reply_count ?? comment.replies?.length ?? 0;
   const time = formatRelativeTime(comment.created_at);
+  if (undoHidden) return null;
   return <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 7 }}>
     <Pressable accessibilityRole={openAuthor ? "button" : undefined} accessibilityLabel={`Xem hồ sơ ${author?.full_name ?? "tác giả"}`} disabled={!openAuthor} onPress={openAuthor}>
       <Avatar uri={author?.avatar_url} frameUri={author?.frame_url} name={author?.full_name} size={34} />
@@ -198,7 +201,12 @@ export function CommentRow({ owner, target, comment, onReply }: { owner: string;
       </View>}
       {menu && mine && !editing && <View accessibilityLabel="Thao tác bình luận" style={{ flexDirection: "row", alignSelf: "flex-start", gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.divider }}>
         <AppButton compact icon="edit" title="Sửa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { if (owner !== questionBankScope()) return; setMenu(false); setContent(comment.content ?? ""); setMedia(comment.media_url ?? ""); setEditing(true); setError(null); mutation.reset(); }} />
-        <AppButton compact icon="trash" title="Xóa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { setMenu(false); Alert.alert("Xóa bình luận?", "Bình luận sẽ bị xóa vĩnh viễn.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { if (owner === questionBankScope()) mutation.mutate({ owner, action: { kind: "deleteComment", target, comment } }); } }]); }} />
+        <AppButton compact icon="trash" title="Xóa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { setMenu(false); Alert.alert("Xóa bình luận?", "Bình luận sẽ bị xóa vĩnh viễn.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
+          if (owner !== questionBankScope() || comment.comment_id == null) return;
+          scheduleUndoable({ key: `comment:${comment.comment_id}`, label: "Đã xóa bình luận",
+            commit: () => mutation.mutateAsync({ owner, action: { kind: "deleteComment", target, comment } }).then(() => true, () => false),
+            onFail: () => showToast("Chưa xóa được bình luận. Vui lòng thử lại.", "error") });
+        } }]); }} />
       </View>}
       {comment.comment_id != null && !editing && (unavailable ? (!!comment.reply_count || !!comment.has_more_replies || !!comment.replies?.length) : replies > 0 || !!comment.has_more_replies) &&
         <TextAction title={unavailable ? `Xem phản hồi${comment.reply_count != null ? ` (${comment.reply_count})` : ""}` : `Xem ${replies > 0 ? `${replies} ` : ""}phản hồi`}

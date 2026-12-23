@@ -35,7 +35,7 @@ export function GameResultsList<T>({ items, query, enabled = true, header, empty
       refreshControl={<RefreshControl enabled={enabled && !offline} refreshing={query.isRefetching} onRefresh={refresh} />}
       ListHeaderComponent={<View style={{ gap: 14 }}>
         {header}
-        {enabled && offline && <Feedback tone="info" message="Kết nối mạng để tải dữ liệu mới." />}
+        {enabled && offline && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
         {enabled && query.error && <ErrorState message={gameResultsError(query.error)} onRetry={blocked ? undefined : retry} />}
         {pagesAvailable && query.hasPreviousPage && <AppButton title="Tải trang trước" variant="secondary"
           loading={query.isFetchingPreviousPage} disabled={blocked} onPress={previous} />}

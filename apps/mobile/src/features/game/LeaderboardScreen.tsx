@@ -67,7 +67,7 @@ function Leaderboard({ owner }: { owner: string }) {
         <AppButton title={subject?.name ?? subject?.code ?? (subjectId != null ? `Môn học ${subjectId}` : "Chọn môn học")}
           icon="book" variant="secondary" onPress={() => setPicking(value => !value)} />
         {picking && <AppCard>
-          {subjects.isPending && (offline ? <Feedback tone="info" message="Kết nối mạng để tải danh mục môn học." /> : <LoadingState />)}
+          {subjects.isPending && (offline ? <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : <LoadingState />)}
           {subjects.error && <ErrorState message={gameResultsError(subjects.error)}
             onRetry={offline || subjects.isFetching ? undefined : () => void subjects.refetch()} />}
           {!subjects.isPending && !subjects.error && !choices.length && <EmptyState title="Chưa có môn học" />}

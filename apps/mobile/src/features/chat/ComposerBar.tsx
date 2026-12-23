@@ -45,7 +45,7 @@ export function ComposerBar({ composer, active, canSend, queueOffline = false, r
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4 }}>
       <AppButton compact iconOnly icon="plus" title="Đính kèm ảnh hoặc tệp" variant="ghost" loading={composer.uploading} disabled={!active || locked || composer.attachments.length >= 10} onPress={chooseAttachment} />
       <View style={{ flex: 1, borderRadius: 22, backgroundColor: c.surfaceMuted }}>
-        <TextInput ref={inputRef} accessibilityLabel="Soạn tin nhắn" placeholder={offline ? "Đang mất mạng · tin sẽ tự gửi khi có mạng" : "Nhắn tin…"} placeholderTextColor={c.textMuted} keyboardAppearance={mode}
+        <TextInput ref={inputRef} accessibilityLabel="Soạn tin nhắn" placeholder={offline ? "Mất mạng · tin sẽ tự gửi khi có mạng" : "Nhắn tin…"} placeholderTextColor={c.textMuted} keyboardAppearance={mode}
           selectionColor={c.primary} multiline scrollEnabled value={composer.draft} editable={(active || queueOffline) && !locked} onChangeText={onChange} onBlur={onBlur}
           style={{ minHeight: 42, maxHeight: 120, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, fontSize: 15, lineHeight: 21, color: c.textPrimary }} />
       </View>

@@ -9,7 +9,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useRelationList, useRelationOwner } from "./queries";
 import { listLabels, type RelationList } from "./model";
-import { relationRows } from "./list.model";
+import { relationRows, sortPeople, type PeopleOrder } from "./list.model";
 import { relationshipError } from "./service";
 import { PersonCard } from "./components";
 
@@ -27,10 +27,11 @@ export default function RelationshipListsScreen() {
   const query = useRelationList(kind); const owner = useRelationOwner(); const focused = useIsFocused();
   const { colors: c } = useAppTheme();
   const [menu, setMenu] = useState<string | null>(null);
+  const [order, setOrder] = useState<PeopleOrder>("recent");
   const scope = owner ? `${owner}:${kind}` : null;
   useEffect(() => { setMenu(null); }, [owner, kind, focused]);
   const unavailable = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
-  const rows = owner && !unavailable ? relationRows(query.data?.pages ?? []) : [];
+  const rows = owner && !unavailable ? sortPeople(relationRows(query.data?.pages ?? []), order, row => row.person.full_name) : [];
   const showingMenu = focused && !!scope && menu === scope;
   const currentSession = () => focused && !!owner && owner === questionBankScope();
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
@@ -50,6 +51,11 @@ export default function RelationshipListsScreen() {
             style={({ pressed }) => ({ minWidth: 58, minHeight: 50, paddingHorizontal: 12, borderRadius: 12, backgroundColor: pressed ? c.surfaceMuted : c.primarySoft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 })}>
             <Icon name={listIcons[kind]} size={21} color={c.primaryDark} /><Icon name="chevronDown" size={13} color={c.primaryDark} />
           </Pressable>
+        </View>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Sắp xếp danh sách" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          <Text style={{ color: c.textMuted, fontSize: 13 }}>Sắp xếp:</Text>
+          {([["recent", "Mới nhất"], ["name", "Tên A–Z"]] as const).map(([value, label]) => <AppButton key={value} compact title={label} selected={order === value}
+            variant={order === value ? "primary" : "secondary"} onPress={() => setOrder(value)} />)}
         </View>
         {query.blockListIncomplete && !query.error && <ErrorState message="Danh sách chặn chưa đầy đủ. Vui lòng tải lại." onRetry={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} />}
         {query.error && <ErrorState message={relationshipError(query.error)} onRetry={() => { if (currentSession() && !query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}

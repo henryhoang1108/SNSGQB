@@ -69,7 +69,7 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
       {collection.kind === "mine" && <AppButton icon="edit" title="Viết bài mới" variant="secondary" onPress={() => router.push("/social/compose")} />}
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
     </View>}</View>}
-    ListEmptyComponent={!enabled ? undefined : online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải bài viết" /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
+    ListEmptyComponent={!enabled ? undefined : online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
     ListFooterComponent={enabled && query.hasNextPage && !denied ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}
     renderItem={({ item }) => collection.kind === "videos" ? <VideoPostRow post={item} active={visible.has(item.post_id!)} />
       : <PostCard key={`${owner}:${item.post_id}`} post={item} postId={item.post_id!} mediaActive={visible.has(item.post_id!)} />} />

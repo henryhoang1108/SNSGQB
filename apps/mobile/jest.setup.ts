@@ -27,3 +27,17 @@ jest.mock("@/store/data-saver.store", () => {
   return { useDataSaverStore, useDataSaver: jest.fn(() => false), isDataSaverMode: (v: unknown) => v === "off" || v === "cellular" || v === "always",
     dataSaverActive: (mode: string, cellular?: boolean | null) => mode === "always" || (mode === "cellular" && cellular === true) };
 });
+// Native modules without a Jest build: the shake detector and the date wheel are tested through their pure parts.
+jest.mock("expo-sensors", () => ({ Accelerometer: { isAvailableAsync: jest.fn(async () => false), setUpdateInterval: jest.fn(), addListener: jest.fn(() => ({ remove: jest.fn() })) } }));
+jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: "DateTimePicker", DateTimePickerAndroid: { open: jest.fn() } }));
+// Screens are plain functions in tests: the undo bar's store is a static snapshot here; undo-store.test.ts tests the real one.
+jest.mock("@/store/undo.store", () => {
+  const state = { pending: null, hidden: {} };
+  const useUndoStore = Object.assign((selector?: (s: typeof state) => unknown) => selector ? selector(state) : state, { getState: () => state, setState: jest.fn() });
+  return { UNDO_WINDOW_MS: 5000, useUndoStore, useUndoHidden: () => false, scheduleUndoable: jest.fn(), flushUndo: jest.fn(), undoPending: jest.fn(() => false), discardUndo: jest.fn() };
+});
+jest.mock("@/store/prefs.store", () => {
+  const state = { shakeEnabled: true, tourSeen: true, tourOpen: false, hydrated: true, hydrate: jest.fn(async () => {}), setShakeEnabled: jest.fn(async () => {}), finishTour: jest.fn(async () => {}), openTour: jest.fn() };
+  const usePrefsStore = Object.assign((selector?: (s: typeof state) => unknown) => selector ? selector(state) : state, { getState: () => state, setState: jest.fn() });
+  return { usePrefsStore };
+});

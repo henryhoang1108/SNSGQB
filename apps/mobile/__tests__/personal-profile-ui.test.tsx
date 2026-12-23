@@ -80,10 +80,11 @@ test("profile opens the cosmetics inventory and passes the server-confirmed fram
   button("Túi đồ").props.onPress();
   expect(router.push).toHaveBeenCalledWith("/cosmetics/inventory");
 });
-test("edit, appearance and notification settings keep their existing navigation", () => {
+test("profile menu opens edit, the single Settings screen and Help", () => {
   openMenu(); button("Chỉnh sửa hồ sơ").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/profile/edit");
-  openMenu(); button("Giao diện").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings");
-  openMenu(); button("Cài đặt thông báo").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings/notifications");
+  openMenu(); button("Cài đặt").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings");
+  openMenu(); button("Trợ giúp").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/help");
+  openMenu(); expect(button("Cài đặt thông báo")).toBeUndefined(); expect(button("Tiết kiệm dữ liệu")).toBeUndefined();
   openMenu(); button("Bạn bè và lời mời").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/social/relationships");
 });
 test("profile edits prevent leaving until discarded or saved", async () => {
@@ -169,7 +170,7 @@ test("missing profile data does not create a person or enable image changes", ()
   jest.mocked(useMyProfile).mockReturnValue({ isPending: true } as any);
   const tree = render();
   expect(nodes(tree).some(node => node.type === "LoadingState" || node.props?.refreshing !== undefined)).toBe(true);
-  openMenu(); expect(button("Đổi ảnh đại diện")?.props.disabled).toBe(true); expect(button("Giao diện")).toBeDefined();
+  openMenu(); expect(button("Đổi ảnh đại diện")?.props.disabled).toBe(true); expect(button("Cài đặt")).toBeDefined();
 });
 
 test("personal stats show backend totals including zero and open the matching relationship lists", () => {

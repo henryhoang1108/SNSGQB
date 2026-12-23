@@ -140,7 +140,7 @@ async function rawRequest(path: string, options: RequestOptions = {}, scopedToke
   } catch {
     if (timedOut) throw new ApiError("TIMEOUT", "Yêu cầu quá thời gian chờ. Vui lòng thử lại.", 0);
     if (options.signal?.aborted) throw new ApiError("CANCELLED", "Yêu cầu đã được hủy.", 0);
-    throw new ApiError("NETWORK", "Không thể kết nối máy chủ. Kiểm tra mạng rồi thử lại.", 0);
+    throw new ApiError("NETWORK", "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.", 0);
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abort);

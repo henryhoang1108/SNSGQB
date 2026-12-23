@@ -99,7 +99,7 @@ function CheckInCard({ owner }: { owner: string }) {
   }
 
   return <ScreenContainer>
-    {offline && <Feedback tone="info" message="Kết nối mạng để cập nhật trạng thái và điểm danh." />}
+    {offline && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {!offline && query.isPending && <LoadingState message="Đang tải trạng thái điểm danh…" />}
     {query.error && <ErrorState message={checkInError(query.error)} onRetry={offline || query.isFetching ? undefined : () => void query.refetch()} />}
     {status && <AppCard>

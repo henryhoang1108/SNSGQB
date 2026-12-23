@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { scheduleHideConversation } from "./RoomScreen";
 import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { AppButton, Avatar, EmptyState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
@@ -62,7 +63,7 @@ export default function RoomOptionsScreen() {
   const openProfile = peer?.sender_id != null ? () => router.push({ pathname: "/social/user", params: { userId: String(peer.sender_id) } }) : undefined;
   const hide = () => Alert.alert("Ẩn hội thoại?", "Hội thoại sẽ được chuyển vào kho trò chuyện ẩn. Cần mã PIN để mở lại.", [
     { text: "Hủy", style: "cancel" },
-    { text: "Ẩn", onPress: () => { if (current()) mutation.mutate({ owner, action: { kind: "hide", conversationId: id } }, { onSuccess: () => { if (current()) router.replace("/chat"); } }); } },
+    { text: "Ẩn", onPress: () => { if (!current()) return; scheduleHideConversation(id, () => mutation.mutateAsync({ owner, action: { kind: "hide", conversationId: id } })); router.replace("/chat"); } },
   ]);
   const count = { images: shared.images.length, videos: shared.videos.length, links: shared.links.length };
 

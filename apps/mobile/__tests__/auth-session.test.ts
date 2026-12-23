@@ -127,7 +127,7 @@ test.each([401, 403])("invalid refresh (%i) clears the persisted session", async
 test("transient refresh failures keep the persisted session available for retry", async () => {
   await login(); fetchMock.mockReset(); jest.mocked(SecureStore.deleteItemAsync).mockClear();
   fetchMock.mockRejectedValue(new TypeError("network failed"));
-  await expect(refreshSession()).rejects.toThrow("Không thể kết nối máy chủ");
+  await expect(refreshSession()).rejects.toThrow("Không có kết nối mạng");
   expect(useAuthStore.getState().user).not.toBeNull();
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 });

@@ -29,7 +29,7 @@ export default function PushPreferences({ owner }: { owner: string }) {
     },
   });
   if (query.error) return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
-  if (!query.data) return online === false ? <Feedback tone="info" message="Cần kết nối mạng để tải cài đặt." /> : <LoadingState />;
+  if (!query.data) return online === false ? <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : <LoadingState />;
   const current = query.data;
   const disabled = online === false || save.isPending;
   const hours = { ...current.quiet_hours, ...draft.quiet_hours };

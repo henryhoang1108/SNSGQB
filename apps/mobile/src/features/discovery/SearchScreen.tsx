@@ -80,7 +80,7 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
         <View style={{ flex: 1, gap: 1 }}><Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{item.title}</Text><Text style={{ color: c.textMuted, fontSize: 12 }}>{item.hint}</Text></View>
         <Icon name="chevron" size={14} color={c.textMuted} />
       </Pressable>)}
-    </View> : online === false ? <EmptyState title="Cần kết nối mạng để tìm kiếm" /> : waiting || query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Không có kết quả phù hợp" description={type === "ALL" ? "Thử từ khóa ngắn hơn hoặc viết không dấu." : `Không thấy trong mục ${searchLabels[type]}. Thử tìm trong Tất cả.`} />}
+    </View> : online === false ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : waiting || query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Không có kết quả phù hợp" description={type === "ALL" ? "Thử từ khóa ngắn hơn hoặc viết không dấu." : `Không thấy trong mục ${searchLabels[type]}. Thử tìm trong Tất cả.`} />}
     renderItem={({ item }) => <SearchResultCard item={item} term={term} onOpen={() => confirm(term)} />}
     ListFooterComponent={!waiting && query.hasNextPage ? <AppButton icon="plus" title="Tải thêm kết quả" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
   </SafeAreaView>;

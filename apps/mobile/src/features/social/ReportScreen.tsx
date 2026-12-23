@@ -83,7 +83,7 @@ export function ReportForm({ owner, postId: id, embedded = false, targetType = "
       <Feedback tone="error" message={evidenceError} />
       <Text style={{ color: c.textMuted, fontSize: 11.5 }}>Ảnh chỉ quản trị viên xem được, không hiển thị công khai.</Text>
     </View>
-    {offline && !locked && <Feedback tone="info" message="Kết nối mạng để gửi báo cáo. Bạn vẫn có thể điền nội dung." />}
+    {offline && !locked && <Feedback tone="info" message="Không có kết nối mạng. Bạn vẫn có thể điền nội dung, có mạng thì gửi." />}
     <AppButton icon="send" title={result?.status === "retryable" ? "Thử gửi lại" : "Gửi báo cáo"} loading={busy} disabled={offline || locked} onPress={() => void submit()} />
     <Feedback tone={result?.status === "sent" ? "success" : "error"} message={result?.text ?? null} />
   </AppCard>;

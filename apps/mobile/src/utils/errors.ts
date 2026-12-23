@@ -20,6 +20,9 @@ export function validationMessage(issue: z.ZodIssue): string {
   return userFacingErrorText(issue.message, "Giá trị chưa hợp lệ. Vui lòng kiểm tra lại.");
 }
 
+/** The one sentence every screen shows when there is no network (same situation, same words). */
+export const OFFLINE_MESSAGE = "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
+
 /** A plain-language message for any status the screen did not map itself. */
 type ApiLike = { code: string; status: number; message: string };
 /** Duck-typed so this file stays free of the network client (and its native imports). */
@@ -27,7 +30,7 @@ function isApiError(error: unknown): error is ApiLike {
   return error instanceof Error && error.name === "ApiError" && typeof (error as { status?: unknown }).status === "number";
 }
 export function statusMessage(error: ApiLike): string | null {
-  if (["NETWORK", "TIMEOUT"].includes(error.code)) return "Không kết nối được. Kiểm tra mạng rồi thử lại.";
+  if (["NETWORK", "TIMEOUT"].includes(error.code)) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
   if (error.status === 404) return "Nội dung không còn tồn tại hoặc đã bị gỡ.";

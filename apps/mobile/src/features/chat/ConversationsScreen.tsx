@@ -1,4 +1,5 @@
 import { useTabBarInset } from "@/components/TabBarInset";
+import { useUndoStore } from "@/store/undo.store";
 import { useNetworkStore } from "@/store/network.store";
 import { useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -20,7 +21,8 @@ export default function ConversationsScreen() {
   const tab = useTabBarInset();
   const { colors: c } = useAppTheme(); const owner = useChatOwner(); const query = useConversations(); const vault = useHiddenVault(); const online = useNetworkStore(state => state.online);
   const knownHidden = vault.owner === owner ? vault.knownHidden : undefined;
-  const all = useMemo(() => visibleInbox(query.data, query.error, knownHidden).sort(latestFirst), [query.data, query.error, knownHidden]);
+  const undoHidden = useUndoStore(st => st.hidden);
+  const all = useMemo(() => visibleInbox(query.data, query.error, knownHidden).filter(row => !undoHidden[`conversation:${row.conversation_id}`]).sort(latestFirst), [query.data, query.error, knownHidden, undoHidden]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "unread" | "group">("all");
   const unreadTotal = all.filter(row => (row.unread_count ?? 0) > 0).length;
@@ -48,7 +50,7 @@ export default function ConversationsScreen() {
         <Chip title="Nhóm" icon="people" selected={filter === "group"} onPress={() => setFilter("group")} />
       </ScrollView>
       {query.error && <ErrorState message={chatError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
-    ListEmptyComponent={online === false && !query.data ? <EmptyState title="Cần kết nối mạng để tải hội thoại" /> : query.isPending ? <LoadingState /> : query.error ? undefined : all.length > 0 ? <EmptyState title={search.trim() ? "Không tìm thấy hội thoại" : filter === "unread" ? "Bạn đã đọc hết tin nhắn" : "Chưa có nhóm nào"} description={search.trim() ? "Thử tên khác." : undefined} />
+    ListEmptyComponent={online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : all.length > 0 ? <EmptyState title={search.trim() ? "Không tìm thấy hội thoại" : filter === "unread" ? "Bạn đã đọc hết tin nhắn" : "Chưa có nhóm nào"} description={search.trim() ? "Thử tên khác." : undefined} />
       : <EmptyState title="Chưa có hội thoại" description="Tìm bạn bè để bắt đầu trò chuyện hoặc tạo nhóm học tập." illustration={<ChatArtwork />} />}
     renderItem={({ item }) => {
       const id = item.conversation_id;

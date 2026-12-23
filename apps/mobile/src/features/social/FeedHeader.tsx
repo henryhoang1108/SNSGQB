@@ -19,7 +19,7 @@ export function FeedTopBar({ filter, onFilter }: { filter: FeedFilter; onFilter:
   return <View style={{ paddingHorizontal: 14, paddingTop: 2, paddingBottom: 8, gap: 4, backgroundColor: c.background, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Brand /><View style={{ flexDirection: "row", gap: 2 }}>
       <AppButton compact iconOnly icon="search" title="Tìm trong SQB" variant="ghost" onPress={() => router.push("/search")} /><NotificationEntry compact />
-      <AppButton compact iconOnly icon="settings" title="Giao diện và cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
+      <AppButton compact iconOnly icon="settings" title="Cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
     </View>
     <View accessibilityRole="radiogroup" accessibilityLabel="Lọc bảng tin" style={{ flexDirection: "row", gap: 8 }}>
       {filters.map(item => <Chip key={item.value} title={"Lọc: " + item.label} label={item.label} icon={item.icon} selected={filter === item.value} onPress={() => onFilter(item.value)} />)}
