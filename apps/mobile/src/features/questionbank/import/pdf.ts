@@ -212,8 +212,20 @@ class PdfFile {
 
 function skipWhite(s: string, i: number) { while (i < s.length && WHITE.test(s[i]!)) i++; return i; }
 
-type Font = { bytes: number; map: Map<number, string> | null; widths: Map<number, number>; defaultWidth: number };
-const plainFont = (): Font => ({ bytes: 1, map: null, widths: new Map(), defaultWidth: 500 });
+type Font = { bytes: number; map: Map<number, string> | null; widths: Map<number, number>; defaultWidth: number; bold: boolean };
+const plainFont = (): Font => ({ bytes: 1, map: null, widths: new Map(), defaultWidth: 500, bold: false });
+/** Bold faces: the font name says so ("…-Bold", "…,Bold", "…Black"), or the descriptor's weight / force-bold flag does. */
+function isBoldFont(pdf: PdfFile, dict: Dict): boolean {
+  const named = (d: Dict | undefined) => isName(d?.BaseFont) && /bold|black|heavy|semibold|demi/i.test(d!.BaseFont.name);
+  const described = (d: Dict | undefined) => {
+    const desc = pdf.get(d?.FontDescriptor) as Dict | undefined;
+    if (!isDict(desc)) return false;
+    const weight = pdf.get(desc.FontWeight); const flags = pdf.get(desc.Flags);
+    return (typeof weight === "number" && weight >= 600) || (typeof flags === "number" && (flags & 262144) !== 0) || named({ BaseFont: desc.FontName } as Dict);
+  };
+  const descendant = pdf.get(((pdf.get(dict.DescendantFonts) as PdfValue[] | undefined) ?? [])[0]) as Dict | undefined;
+  return named(dict) || described(dict) || (isDict(descendant) && (named(descendant) || described(descendant)));
+}
 
 function parseCMap(text: string): { bytes: number; map: Map<number, string> } {
   const map = new Map<number, string>();
@@ -259,6 +271,7 @@ function loadFont(pdf: PdfFile, value: PdfValue | undefined, cache: Map<string, 
   let font = plainFont();
   if (isDict(dict)) {
     const type0 = isName(dict.Subtype) && dict.Subtype.name === "Type0";
+    font.bold = isBoldFont(pdf, dict);
     const data = pdf.streamOf(dict.ToUnicode);
     if (data) { const cmap = parseCMap(latin1(data)); font = { ...font, bytes: type0 ? Math.max(2, cmap.bytes) : cmap.bytes, map: cmap.map }; }
     else if (type0) font = { ...font, bytes: 2 };
@@ -310,7 +323,7 @@ function decodeChars(raw: string, font: Font) {
   return out;
 }
 
-function pageText(pdf: PdfFile, page: { dict: Dict; resources: Dict }, fonts: Map<string, Font>, lines: string[]) {
+function pageText(pdf: PdfFile, page: { dict: Dict; resources: Dict }, fonts: Map<string, Font>, lines: SourceLine[]) {
   const contents = pdf.get(page.dict.Contents);
   const parts = Array.isArray(contents) ? contents : [page.dict.Contents];
   let source = "";
@@ -322,7 +335,12 @@ function pageText(pdf: PdfFile, page: { dict: Dict; resources: Dict }, fonts: Ma
   let font = plainFont(); let size = 12;
   let line = [1, 0, 0, 1, 0, 0]; let leading = 0;
   let current = ""; let lastY: number | null = null; let endX = 0; let advance = 0;
-  const flush = () => { if (current.trim()) lines.push(current); current = ""; };
+  // Same rule as DOCX: a line is "marked" when most of its visible characters are bold.
+  let chars = 0; let boldChars = 0;
+  const flush = () => {
+    if (current.trim()) lines.push({ text: current, marked: chars > 0 && boldChars / chars >= 0.6 });
+    current = ""; chars = 0; boldChars = 0;
+  };
   const em = () => size * Math.abs(line[0]! || 1);
   const moveTo = (e: number, f: number) => {
     advance = 0;
@@ -334,6 +352,8 @@ function pageText(pdf: PdfFile, page: { dict: Dict; resources: Dict }, fonts: Ma
     const { text, width } = decodeText(raw, font);
     if (lastY == null) lastY = line[5]!;
     current += text;
+    const visible = text.replace(/\s/g, "").length;
+    chars += visible; if (font.bold) boldChars += visible;
     advance += width / 1000;
     endX = line[4]! + advance * em();
   };
@@ -383,7 +403,7 @@ export function extractPdfLines(bytes: Uint8Array): SourceLine[] {
   if (/\/Encrypt\s/.test(latin1(bytes, Math.max(0, bytes.length - 4096)))) throw new Error("File PDF đang được đặt mật khẩu. Hãy bỏ mật khẩu rồi thử lại.");
   const pdf = new PdfFile(bytes);
   const fonts = new Map<string, Font>();
-  const lines: string[] = [];
+  const lines: SourceLine[] = [];
   for (const page of pdf.pages()) pageText(pdf, page, fonts, lines);
-  return lines.map(text => ({ text: text.normalize("NFC") }));
+  return lines.map(line => ({ ...line, text: line.text.normalize("NFC") }));
 }
