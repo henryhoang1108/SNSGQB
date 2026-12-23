@@ -1,4 +1,7 @@
 import { useRef, useState } from "react";
+import { enqueue, removeSyncItem, retrySyncItem, useMySyncItems } from "@/offline/sync-queue";
+import { useNetworkStore } from "@/store/network.store";
+import { showToast } from "@/components/Toast";
 import { Alert, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { router } from "expo-router";
 import { AppButton, AppTextInput, Avatar, EmptyState, ErrorState, Feedback, LoadingState } from "@/components/ui";
@@ -59,6 +62,32 @@ export function CommentsPanel({ owner, target, initialParentId }: { owner: strin
   </View>;
 }
 
+/** Comments written offline for this thread, shown above the list until they are sent. */
+function QueuedComments({ target, parentId }: { target: CommentTarget; parentId?: number }) {
+  const { colors: c } = useAppTheme(); const me = useAuthStore(state => state.user);
+  const items = useMySyncItems().filter(item => item.kind === "comment" && item.target.type === target.type && item.target.id === target.id
+    && (item.parent?.comment_id ?? undefined) === parentId);
+  if (!items.length) return null;
+  return <View style={{ gap: 8, paddingHorizontal: 14, paddingVertical: 8 }}>
+    {items.map(item => item.kind === "comment" && <View key={item.id} style={{ flexDirection: "row", gap: 10, opacity: item.error ? 1 : 0.65 }}>
+      <Avatar uri={me?.avatarUrl} name={me?.fullName} size={32} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ padding: 10, borderRadius: 16, backgroundColor: c.surfaceMuted, gap: 3 }}>
+          <Text style={{ color: c.textPrimary, fontWeight: "700", fontSize: 13 }}>{me?.fullName ?? "Bạn"}</Text>
+          {!!item.content && <Text style={{ color: c.textPrimary, fontSize: 14.5, lineHeight: 20 }}>{item.content}</Text>}
+          {!!item.mediaUrl && <Text style={{ color: c.textMuted, fontSize: 12 }}>Kèm 1 ảnh</Text>}
+        </View>
+        <Text style={{ color: item.error ? c.danger : c.textMuted, fontSize: 12 }}>{item.error ? `Chưa gửi được · ${item.error}` : "Đang chờ mạng · sẽ tự gửi"}</Text>
+        {item.error && <View style={{ flexDirection: "row", gap: 4 }}>
+          <AppButton compact title="Thử lại" variant="ghost" onPress={() => retrySyncItem(item.id)} />
+          <AppButton compact title="Xóa" variant="ghost" onPress={() => Alert.alert("Xóa bình luận chưa gửi?", "Bình luận này sẽ không được gửi nữa.", [
+            { text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => removeSyncItem(item.id) }])} />
+        </View>}
+      </View>
+    </View>)}
+  </View>;
+}
+
 export function CommentThread({ owner, target, parentId, parent, resolvingParent = false, sort = "newest", onReply, draft, onDraftChange, draftMedia, onDraftMediaChange }: {
   owner: string; target: CommentTarget; parentId?: number; parent?: Comment; resolvingParent?: boolean; sort?: CommentSort; onReply: (comment: Comment) => void;
   draft?: string; onDraftChange?: (value: string) => void; draftMedia?: string; onDraftMediaChange?: (value: string) => void;
@@ -76,11 +105,13 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
   const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
   const canWrite = !denied && (parentId == null || (parent?.comment_id === parentId && matchesCommentTarget(parent, target) && !isUnavailableComment(parent)));
   const busy = mutation.isPending || upload.uploading;
+  const offline = useNetworkStore(state => state.online) === false;
   const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
   return <View style={{ flex: 1 }}>
     <FlatList data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
-      ListHeaderComponent={query.error ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} /> : undefined}
+      ListHeaderComponent={query.error && !(offline && query.data) ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />
+        : <QueuedComments target={target} parentId={parentId} />}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={parentId == null ? "Chưa có bình luận" : "Chưa có phản hồi"} description={canWrite ? (parentId == null ? "Hãy là người đầu tiên chia sẻ ý kiến." : "Viết phản hồi đầu tiên ở ô bên dưới.") : undefined} />}
       renderItem={({ item }) => <CommentRow owner={owner} target={target} comment={item} onReply={onReply} />}
       ListFooterComponent={query.hasNextPage ? <AppButton compact icon="plus" title="Tải thêm bình luận" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
@@ -95,9 +126,14 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
             onChangeText={value => { setContent(value); setError(null); mutation.reset(); }} /></View>
           {canWrite && <View style={{ paddingBottom: 3 }}><CommentImageButton uploading={upload.uploading} disabled={busy} hasImage={!!media} onChoose={upload.choose} /></View>}
         </View>
-        <AppButton requiresNetwork compact iconOnly icon="send" title="Gửi bình luận" loading={mutation.isPending} disabled={busy || !canWrite || (!content.trim() && !media)} style={{ borderRadius: 20 }} onPress={() => {
+        <AppButton compact iconOnly icon="send" title={offline ? "Gửi khi có mạng" : "Gửi bình luận"} loading={mutation.isPending} disabled={busy || !canWrite || (!content.trim() && !media)} style={{ borderRadius: 20 }} onPress={() => {
           if (sending.current || busy || upload.pending.current || !canWrite || owner !== questionBankScope()) return;
           const parsed = commentWriteSchema.safeParse({ content, media_url: media || undefined }); if (!parsed.success) { setError(socialError(parsed.error)); return; }
+          // Offline: keep it on this device and send it, once, when the network is back.
+          if (offline) {
+            enqueue({ kind: "comment", target, content: parsed.data.content ?? content, ...(parent ? { parent } : {}), ...(media ? { mediaUrl: media } : {}) });
+            setContent(""); setMedia(""); setError(null); showToast("Đã lưu bình luận · sẽ gửi khi có mạng", "info"); return;
+          }
           sending.current = true;
           mutation.mutate({ owner, action: { kind: "comment", target, parent, content, ...(media ? { mediaUrl: media } : {}) } }, { onSuccess: () => { if (owner === questionBankScope()) { setContent(""); setMedia(""); } }, onSettled: () => { sending.current = false; } });
         }} />

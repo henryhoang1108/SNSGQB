@@ -1,3 +1,6 @@
+// Screens are called as plain functions here, so the network store is read without React hooks.
+jest.mock("@/store/network.store", () => ({ ...jest.requireActual("@/store/network.store"),
+  useNetworkStore: Object.assign((selector: (s: { online: boolean }) => unknown) => selector({ online: true }), { getState: () => ({ online: true }), setState: () => {} }) }));
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   function cell(initial: any) { const i = cursor++; if (!(i in cells)) cells[i] = typeof initial === "function" ? initial() : initial; return i; }

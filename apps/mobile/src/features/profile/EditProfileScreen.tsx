@@ -5,6 +5,8 @@ import { Image, Pressable, Text, View } from "react-native";
 import { AppButton, AppTextInput, Avatar, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, type IconName } from "@/components/design";
 import { useProfileImage } from "./image";
+import { applyQueuedProfile, enqueue, useMySyncItems } from "@/offline/sync-queue";
+import { useNetworkStore } from "@/store/network.store";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
@@ -46,6 +48,12 @@ function EditForm({ profile }: { profile: Profile }) {
       return;
     }
     setErrors({});
+    // Offline: keep only this latest version and send it when the network is back.
+    if (offline) {
+      const change = profileFormUpdate(parsed.data);
+      enqueue({ kind: "profile", update: change }); applyQueuedProfile(change);
+      baseline.current = values; setSaved(true); return;
+    }
     saving.current = true;
     try {
       const result = await update.mutateAsync(profileFormUpdate(parsed.data));
@@ -56,6 +64,8 @@ function EditForm({ profile }: { profile: Profile }) {
     finally { saving.current = false; }
   }
   const busy = update.isPending || !!image.isPending;
+  const offline = useNetworkStore(state => state.online) === false;
+  const queued = useMySyncItems().some(item => item.kind === "profile" && !item.error);
   const cover = profile.cover_url && /^https:\/\//i.test(profile.cover_url) ? profile.cover_url : null;
   return <>
     {/* Pictures first, like the profile itself: tap the cover or the camera badge to change them. */}
@@ -109,8 +119,9 @@ function EditForm({ profile }: { profile: Profile }) {
     </Section>
 
     <Feedback message={update.error ? errorMessage(update.error) : null} tone="error" />
-    <Feedback message={saved ? "Đã lưu hồ sơ của bạn." : null} />
-    <AppButton icon="check" title="Lưu thay đổi" loading={update.isPending} disabled={!dirty || !!image.isPending} onPress={() => void submit()} />
+    <Feedback message={saved ? (queued ? "Đã lưu trên máy · hồ sơ sẽ được cập nhật khi có mạng." : "Đã lưu hồ sơ của bạn.") : null} />
+    {queued && !saved && <Feedback tone="info" message="Có thay đổi hồ sơ đang chờ đồng bộ khi có mạng." />}
+    <AppButton icon="check" title={offline ? "Lưu · cập nhật khi có mạng" : "Lưu thay đổi"} loading={update.isPending} disabled={!dirty || !!image.isPending} onPress={() => void submit()} />
     <AppButton title={saved ? "Về hồ sơ" : "Quay lại"} disabled={busy} variant="ghost" onPress={() => router.back()} />
   </>;
 }

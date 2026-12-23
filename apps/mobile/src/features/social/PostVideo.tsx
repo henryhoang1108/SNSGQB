@@ -5,6 +5,7 @@ import { AppButton } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
 import { useNetworkStore } from "@/store/network.store";
+import { useDataSaver } from "@/store/data-saver.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import type { Media } from "./model";
 
@@ -15,6 +16,8 @@ export function isVideoUrl(uri?: string | null) {
 export function PostVideo({ media, active = true, canAccess, label }: { media: Media; active?: boolean; canAccess?: () => boolean; label?: string }) {
   useAuthStore(state => state.user); const owner = questionBankScope();
   const focused = useIsFocused(); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme();
+  const saver = useDataSaver();
+  const sizeLabel = media.size && media.size > 0 ? `${Math.max(1, Math.round(media.size / 1024 / 1024))} MB` : null;
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [opened, setOpened] = useState<{ owner: string; url: string } | null>(null); const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const current = useRef({ owner, focused, active }); current.current = { owner, focused, active };
@@ -28,8 +31,8 @@ export function PostVideo({ media, active = true, canAccess, label }: { media: M
     return <Player key={`${owner}:${media.url}`} uri={media.url!} aspect={aspect} label={label} onClose={() => setOpened(null)} />;
   }
   return <View style={{ gap: 8 }}><View style={{ aspectRatio: aspect, width: "100%", maxHeight: 360, borderRadius: 12, overflow: "hidden", backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
-    {!thumbnailFailed && isVideoUrl(media.thumbnail_url) && <Image accessibilityLabel="Ảnh xem trước video" source={{ uri: media.thumbnail_url! }} resizeMode="cover" onError={() => setThumbnailFailed(true)} style={{ position: "absolute", width: "100%", height: "100%" }} />}
-    <AppButton icon="play" title="Phát video" disabled={!playable} onPress={() => {
+    {!saver && !thumbnailFailed && isVideoUrl(media.thumbnail_url) && <Image accessibilityLabel="Ảnh xem trước video" source={{ uri: media.thumbnail_url! }} resizeMode="cover" onError={() => setThumbnailFailed(true)} style={{ position: "absolute", width: "100%", height: "100%" }} />}
+    <AppButton icon="play" title={saver && sizeLabel ? `Phát video · ${sizeLabel}` : "Phát video"} disabled={!playable} onPress={() => {
       const now = current.current;
       if (playable && now.active && now.focused && now.owner === owner && owner === questionBankScope() && (!canAccess || canAccess())) setOpened({ owner: owner!, url: media.url! });
     }} />

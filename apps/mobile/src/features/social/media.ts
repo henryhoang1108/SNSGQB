@@ -1,4 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
+import { POST_VIDEO_MAX_BYTES } from "@sqb/contracts";
 import { uploadMediaItems, type UploadFile } from "@/api/media";
 import { assertSocialOwner } from "./service";
 import type { Media } from "./model";
@@ -60,4 +61,39 @@ async function pickImages(owner: string, purpose: "POST" | "QUESTION" | "COMMENT
   if (media.length !== assets.length || media.some(item => !item.key || !/^https:\/\//i.test(item.url))) throw new Error("Không xác nhận được ảnh tải lên.");
   return assets.map((asset, index) => ({ ...media[index]!, type: "IMAGE", width: asset.width, height: asset.height,
     size: files[index]!.data.size, name: asset.fileName ?? files[index]!.file_name }));
+}
+
+const videoFormats: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+const videoByExtension: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+export const MAX_POST_VIDEO_MB = POST_VIDEO_MAX_BYTES / 1024 / 1024;
+function videoType(name: string, ...types: (string | null | undefined)[]) {
+  const explicit = types.map(type => type?.split(";")[0]?.trim().toLowerCase()).find(type => type && videoFormats[type]);
+  return explicit ?? videoByExtension[name.split(".").at(-1)?.toLowerCase() ?? ""];
+}
+/** One video per ordinary post, uploaded through POST /medias/presign (purpose POST, ≤ 100 MiB per the API). */
+export async function pickAndUploadPostVideo(owner: string, signal?: AbortSignal, onProgress?: (step: "reading" | "uploading" | "checking") => void): Promise<Media | null> {
+  const assertActive = () => { assertSocialOwner(owner); if (signal?.aborted) throw new Error("Đã hủy tải video."); };
+  assertActive();
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsMultipleSelection: false, allowsEditing: false, exif: false, base64: false });
+  assertActive();
+  if (result.canceled) return null;
+  const asset = result.assets[0];
+  if (!asset) throw new Error("Không đọc được video đã chọn.");
+  const tooBig = `Video phải nhỏ hơn ${MAX_POST_VIDEO_MB} MB. Hãy chọn video ngắn hơn.`;
+  if ((asset.fileSize ?? 0) > POST_VIDEO_MAX_BYTES) throw new Error(tooBig);
+  onProgress?.("reading");
+  const local = await fetch(asset.uri, { signal }); const blob = await local.blob(); assertActive();
+  if (!blob.size) throw new Error("Video không có dữ liệu. Hãy chọn video khác.");
+  if (blob.size > POST_VIDEO_MAX_BYTES) throw new Error(tooBig);
+  const name = asset.fileName ?? "";
+  const type = videoType(name, blob.type, asset.mimeType);
+  if (!type) throw new Error("Chọn video MP4, MOV hoặc WebM.");
+  const data = blob.type === type ? blob : blob.slice(0, blob.size, type);
+  const file: UploadFile = { data, content_type: type, file_name: `post-video.${videoFormats[type]}`, purpose: "POST" };
+  onProgress?.("uploading");
+  const media = await uploadMediaItems([file], { verify: true, signal, onProgress: p => { if (p.step === "verify") onProgress?.("checking"); } });
+  assertActive();
+  const item = media[0];
+  if (media.length !== 1 || !item?.key || !/^https:\/\//i.test(item.url)) throw new Error("Không xác nhận được video tải lên.");
+  return { ...item, type: "VIDEO", width: asset.width ? Math.round(asset.width) : undefined, height: asset.height ? Math.round(asset.height) : undefined, size: data.size, name: name || file.file_name };
 }

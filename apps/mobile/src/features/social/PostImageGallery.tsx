@@ -6,15 +6,16 @@ import { StatusBar } from "expo-status-bar";
 import { Icon, useReducedMotionPreference } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
+import { useDataSaver } from "@/store/data-saver.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { galleryIndex, postImageLayout } from "./post-images";
 import type { Media } from "./model";
 
-function Photo({ item, full = false }: { item: Media; full?: boolean }) {
+function Photo({ item, full = false, waiting = false }: { item: Media; full?: boolean; waiting?: boolean }) {
   const { colors: c } = useAppTheme(); const [failed, setFailed] = useState(false);
   const valid = !!item.url && /^https:\/\//i.test(item.url);
   return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: full ? c.hero : c.surfaceMuted }}>
-    {valid && !failed ? <Image accessibilityLabel={item.name ?? "Ảnh bài viết"} source={{ uri: item.url! }} resizeMode={full ? "contain" : "cover"}
+    {waiting ? <Icon name="image" size={26} color={c.textMuted} /> : valid && !failed ? <Image accessibilityLabel={item.name ?? "Ảnh bài viết"} source={{ uri: item.url! }} resizeMode={full ? "contain" : "cover"}
       onError={() => setFailed(true)} style={{ width: "100%", height: "100%" }} />
       : <View style={{ alignItems: "center", gap: 8, padding: 8 }}><Icon name="image" size={26} color={full ? c.onHero : c.textMuted} />
         {full && <Text style={{ color: c.onHero, fontSize: 14 }}>Không tải được ảnh</Text>}
@@ -30,6 +31,8 @@ export function PostImageGallery({ images }: { images: Media[] }) {
   const signature = JSON.stringify(images.map(item => [item.url, item.width, item.height]));
   const latestSignature = useRef(signature); latestSignature.current = signature;
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const saver = useDataSaver(); const [revealed, setRevealed] = useState<string | null>(null);
+  const waiting = saver && revealed !== signature;
   const [viewer, setViewer] = useState<{ owner: string | null; signature: string; index: number } | null>(null);
   useEffect(() => {
     active.current = focused; setViewer(null);
@@ -45,9 +48,9 @@ export function PostImageGallery({ images }: { images: Media[] }) {
     const extra = index === layout.visible.length - 1 ? layout.extra : 0;
     return <Pressable key={`${item.url}:${index}`} accessibilityRole="button"
       accessibilityLabel={`Ảnh ${index + 1} trên ${images.length}${extra ? `, còn ${extra} ảnh` : ""}. Xem ảnh đầy đủ`}
-      onPress={() => open(index)} style={({ pressed }) => ({ flex: 1, overflow: "hidden", opacity: pressed ? 0.8 : 1 })}>
-      <Photo key={item.url} item={item} />
-      {extra > 0 && <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.overlay, alignItems: "center", justifyContent: "center" }}>
+      onPress={() => { if (waiting) setRevealed(signature); else open(index); }} style={({ pressed }) => ({ flex: 1, overflow: "hidden", opacity: pressed ? 0.8 : 1 })}>
+      <Photo key={item.url} item={item} waiting={waiting} />
+      {extra > 0 && !waiting && <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: c.overlay, alignItems: "center", justifyContent: "center" }}>
         <Text accessible={false} style={{ color: c.onHero, fontSize: 30, fontWeight: "600" }}>+{extra}</Text>
       </View>}
     </Pressable>;
@@ -60,6 +63,13 @@ export function PostImageGallery({ images }: { images: Media[] }) {
         <View style={{ flex: 2 }}>{tile(0)}</View>
         <View style={{ flex: 1, gap: 4 }}>{tile(1)}{tile(2)}</View>
       </>}
+      {waiting && <Pressable accessibilityRole="button" accessibilityLabel={`Tải ${images.length} ảnh`} onPress={() => setRevealed(signature)}
+        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: c.overlay }}>
+          <Icon name="image" size={16} color="#FFFFFF" />
+          <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>Chạm để tải {images.length} ảnh</Text>
+        </View>
+      </Pressable>}
     </View>
     {showing && <PhotoViewer key={`${owner}:${signature}`} images={images} initialIndex={viewer.index} reducedMotion={reduced} onClose={() => setViewer(current => current === viewer ? null : current)} />}
   </View>;

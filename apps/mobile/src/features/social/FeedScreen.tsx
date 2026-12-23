@@ -18,6 +18,7 @@ import { socialError } from "./service";
 import { PostCard } from "./PostCard";
 import { PostSkeleton } from "./PostSkeleton";
 import type { FeedItem } from "./model";
+import { useDataSaver } from "@/store/data-saver.store";
 type Tone = "primary" | "accent" | "warning" | "info";
 /** How each non-post activity reads in the feed: a sentence after the actor's name, plus an icon. */
 export const activityStyles = new Map<string, { text: string; icon: IconName; tone: Tone }>([
@@ -78,6 +79,7 @@ function Activity({ item, active }: { item: FeedItem; active: boolean }) {
   </AppCard>;
 }
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
+  const saver = useDataSaver();
   const { colors: c, isDark } = useAppTheme(); const query = useSocialFeed();
   const top = useBackToTop(); const tab = useTabBarInset();
   const header = useCollapsingHeader(top.onScroll);
@@ -97,7 +99,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
     keyExtractor={(item, i) => `${item.feed_id ?? "missing"}:${i}`} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: (header.height || 96) + 10, paddingBottom: 28 + tab.space, gap: 14, flexGrow: 1 }}
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} progressViewOffset={header.height} />}
-    onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }} onEndReachedThreshold={0.4}
+    onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }} onEndReachedThreshold={saver ? 0.15 : 0.4}
     ListHeaderComponent={<View style={{ gap: 14 }}><FeedHeader />
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={query.isPending ? <PostSkeleton /> : query.error ? undefined : <EmptyState

@@ -41,7 +41,7 @@ const names = {
   identity: { ios: "person.text.rectangle", android: "badge" }, school: { ios: "graduationcap", android: "school" },
   clock: { ios: "clock", android: "schedule" },
   flame: { ios: "flame.fill", android: "local_fire_department" }, target: { ios: "scope", android: "target" },
-  play: { ios: "play.fill", android: "play_arrow" },
+  play: { ios: "play.fill", android: "play_arrow" }, video: { ios: "video.badge.plus", android: "video_call" },
   logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
 } satisfies Record<string, SymbolViewProps["name"]>;
 export type IconName = keyof typeof names;

@@ -45,7 +45,8 @@ export const commentPageSchema = z.object({ items: z.array(commentSchema).nullis
 const requestMedia = mediaSchema.transform(item => Object.fromEntries(Object.entries(item).filter(([, value]) => value != null)));
 const socialContent = z.string().refine(value => countWords(value) <= SOCIAL_WORD_LIMIT, "Nội dung không được vượt quá 500 từ");
 const postFields = z.object({ content: socialContent.optional(), visibility, media_urls: z.array(requestMedia).optional() })
-  .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài");
+  .refine(v => (v.media_urls?.filter(m => m.type === "IMAGE").length ?? 0) <= 4, "Tối đa 4 ảnh mỗi bài")
+  .refine(v => (v.media_urls?.filter(m => m.type === "VIDEO").length ?? 0) <= 1, "Mỗi bài chỉ đính kèm 1 video");
 export const postWriteSchema = postFields.refine(v => !!v.content?.trim() || !!v.media_urls?.length, "Bài viết cần nội dung hoặc tệp đính kèm");
 export const updatePostSchema = postFields.refine(v => v.content === undefined || v.media_urls === undefined || !!v.content.trim() || !!v.media_urls.length,
   "Bài viết cần nội dung hoặc tệp đính kèm");

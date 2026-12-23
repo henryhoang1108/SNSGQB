@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { AppButton, AppCard, Avatar } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { Icon, type IconName } from "@/components/design";
+import { useDataSaver } from "@/store/data-saver.store";
 import { AnimatedPopover } from "@/components/AnimatedPopover";
 import { PostImageGallery } from "./PostImageGallery";
 import { ReactionTotals } from "./ReactionPicker";
@@ -13,7 +14,12 @@ import type { ReactNode } from "react";
 import type { Media, Post } from "./model";
 export function SocialImage({ uri, ratio }: { uri?: string | null; ratio?: number }) {
   const { colors: c } = useAppTheme(); const [aspect, setAspect] = useState(ratio && ratio > 0 ? ratio : 1); const [failed, setFailed] = useState(false);
+  const saver = useDataSaver(); const [revealed, setRevealed] = useState<string | null>(null);
   if (!uri || !/^https:\/\//i.test(uri)) return null;
+  if (saver && revealed !== uri) return <Pressable accessibilityRole="button" accessibilityLabel="Tải ảnh" onPress={() => setRevealed(uri)}
+    style={({ pressed }) => ({ width: "100%", aspectRatio: aspect, minHeight: 90, borderRadius: 12, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.8 : 1 })}>
+    <Icon name="image" size={22} color={c.textMuted} /><Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "600" }}>Chạm để tải ảnh</Text>
+  </Pressable>;
   return failed ? <Text style={{ color: c.textMuted }}>Không tải được ảnh</Text> : <Image accessibilityLabel="Ảnh đính kèm" source={{ uri }} resizeMode="contain"
     onLoad={event => { const { width, height } = event.nativeEvent.source; if (width > 0 && height > 0) setAspect(width / height); }} onError={() => setFailed(true)} style={{ width: "100%", aspectRatio: aspect, backgroundColor: c.surfaceMuted, borderRadius: 12 }} />;
 }

@@ -1,3 +1,6 @@
+// Screens are called as plain functions here, so the network store is read without React hooks.
+jest.mock("@/store/network.store", () => ({ ...jest.requireActual("@/store/network.store"),
+  useNetworkStore: Object.assign((selector: (s: { online: boolean }) => unknown) => selector({ online: true }), { getState: () => ({ online: true }), setState: () => {} }) }));
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   function cell(initial: any) { const index = cursor++; if (!(index in cells)) cells[index] = typeof initial === "function" ? initial() : initial; return index; }
@@ -16,7 +19,7 @@ jest.mock("@/store/auth.store", () => ({ useAuthStore: Object.assign((selector: 
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: () => "scope", usePost: jest.fn(), useSocialWrite: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: any) => error.issues?.map((issue: any) => issue.message).join("\n") ?? error.message }));
-jest.mock("../src/features/social/media", () => ({ MAX_POST_IMAGES: 4, pickAndUploadPostImages: jest.fn() }));
+jest.mock("../src/features/social/media", () => ({ MAX_POST_IMAGES: 4, MAX_POST_VIDEO_MB: 100, pickAndUploadPostImages: jest.fn(), pickAndUploadPostVideo: jest.fn() }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody" }));
 jest.mock("../src/features/social/ComposerAttachments", () => ({ ComposerAttachments: "ComposerAttachments" }));
 jest.mock("../src/features/social/LectureVideoPicker", () => ({ LectureVideoPicker: "LectureVideoPicker" }));
@@ -27,7 +30,7 @@ import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from "ex
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { usePost, useSocialWrite } from "../src/features/social/queries";
-import { pickAndUploadPostImages } from "../src/features/social/media";
+import { pickAndUploadPostImages, pickAndUploadPostVideo } from "../src/features/social/media";
 import PostComposer from "../src/features/social/PostComposer";
 import { PostAudience } from "../src/features/social/PostAudience";
 
@@ -160,4 +163,26 @@ test("audience is one compact selector; its dropdown keeps all three real visibi
   audience().find(node => node.props?.accessibilityLabel === "Quyền xem: Công khai").props.onPress();
   const options = audience().filter(node => node.props?.accessibilityRole === "radio"); expect(options.map(node => node.props.accessibilityLabel)).toEqual(["Công khai", "Bạn bè", "Chỉ mình tôi"]);
   options[2]!.props.onPress(); expect(onChange).toHaveBeenCalledWith("ONLY_ME"); expect(audience().filter(node => node.props?.accessibilityRole === "radio")).toHaveLength(0);
+});
+
+test("an ordinary post accepts one uploaded video, alongside images, and blocks a second video", async () => {
+  const video = { key: "users/7/posts/v.mp4", url: "https://example.org/v.mp4", type: "VIDEO" as const, size: 5_000_000, name: "clip.mp4" };
+  jest.mocked(pickAndUploadPostVideo).mockResolvedValue(video);
+  jest.mocked(pickAndUploadPostImages).mockResolvedValue([media(1)]);
+  const videoButton = () => nodes().find(node => node.props?.accessibilityLabel === "Thêm video (1 video, tối đa 100 MB)");
+  expect(videoButton().props.disabled).toBe(false);
+  videoButton().props.onPress(); await settle();
+  expect(pickAndUploadPostVideo).toHaveBeenCalledWith("scope", expect.any(AbortSignal), expect.any(Function));
+  choose("Chọn ảnh từ thư viện"); await settle();
+  expect(nodes().find(node => node.type === "ComposerAttachments").props.media).toEqual([video, media(1)]);
+  expect(videoButton().props.disabled).toBe(true);
+});
+
+test("a canceled or failed video keeps the draft text and adds nothing", async () => {
+  input("Bài có video");
+  jest.mocked(pickAndUploadPostVideo).mockRejectedValue(new Error("Video phải nhỏ hơn 100 MB. Hãy chọn video ngắn hơn."));
+  nodes().find(node => node.props?.accessibilityLabel === "Thêm video (1 video, tối đa 100 MB)").props.onPress(); await settle();
+  expect(nodes().find(node => node.type === "Feedback").props.message).toBe("Video phải nhỏ hơn 100 MB. Hãy chọn video ngắn hơn.");
+  expect(nodes().some(node => node.type === "ComposerAttachments")).toBe(false);
+  expect(nodes().find(node => node.type === "AppTextInput").props.value).toBe("Bài có video");
 });

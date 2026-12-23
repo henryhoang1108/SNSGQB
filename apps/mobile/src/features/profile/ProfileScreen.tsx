@@ -56,7 +56,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   const busy = image.isPending || loggingOut;
   const ready = !!p && !!owner;
   const showMenu = () => { if (current() && !imageBusy.current && !logoutBusy.current) setPanel("menu"); };
-  function navigate(path: "/settings" | "/settings/notifications" | "/settings/devices" | "/profile/edit" | "/social/relationships" | "/cosmetics/inventory") {
+  function navigate(path: "/settings" | "/settings/notifications" | "/settings/devices" | "/settings/sync" | "/settings/data-saver" | "/profile/edit" | "/social/relationships" | "/cosmetics/inventory") {
     if (!current() || imageBusy.current || logoutBusy.current) return;
     setPanel(null); router.push(path);
   }
@@ -178,6 +178,8 @@ function PersonalProfile({ owner }: { owner: string | null }) {
         <ProfileOption icon="settings" title="Giao diện" disabled={busy} onPress={() => navigate("/settings")} />
         <ProfileOption icon="bell" title="Cài đặt thông báo" disabled={busy} onPress={() => navigate("/settings/notifications")} />
           <ProfileOption icon="lock" title="Quản lý thiết bị" disabled={busy} onPress={() => navigate("/settings/devices")} />
+          <ProfileOption icon="leaf" title="Tiết kiệm dữ liệu" disabled={busy} onPress={() => navigate("/settings/data-saver")} />
+          <ProfileOption icon="refresh" title="Đang chờ đồng bộ" disabled={busy} onPress={() => navigate("/settings/sync")} />
           <ProfileOption icon="logout" title="Đăng xuất" danger disabled={busy} onPress={requestLogout} />
         <ExitApp />
       </ScrollView>}

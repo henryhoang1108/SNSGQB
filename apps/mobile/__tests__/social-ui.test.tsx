@@ -9,7 +9,7 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionVi
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
-jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn() }));
+jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
