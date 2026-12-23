@@ -3,8 +3,7 @@ import { Alert, AppState } from "react-native";
 import { router } from "expo-router";
 import { Accelerometer } from "expo-sensors";
 import { usePrefsStore } from "@/store/prefs.store";
-import { undoPending, useUndoStore } from "@/store/undo.store";
-import { showToast } from "@/components/Toast";
+import { redoUndone, undoPending, useUndoStore } from "@/store/undo.store";
 import { haptics } from "@/utils/haptics";
 
 /** Readings are in g; a firm shake goes well past 2 g, walking or putting the phone down stays under it. */
@@ -41,7 +40,12 @@ export function useShakeGesture(signedIn: boolean) {
       if (pending) {
         Alert.alert("Hoàn tác?", `${pending.label}. Bạn muốn hoàn tác không?`, [
           { text: "Không", style: "cancel", onPress: done },
-          { text: "Hoàn tác", onPress: () => { done(); if (undoPending()) showToast("Đã hoàn tác", "info", "refresh"); } },
+          { text: "Hoàn tác", onPress: () => { done(); undoPending(); } },
+        ], { onDismiss: done });
+      } else if (useUndoStore.getState().undone) {
+        Alert.alert("Làm lại?", "Bạn vừa hoàn tác. Bạn muốn làm lại thao tác đó không?", [
+          { text: "Không", style: "cancel", onPress: done },
+          { text: "Làm lại", onPress: () => { done(); redoUndone(); } },
         ], { onDismiss: done });
       } else {
         Alert.alert("Cần trợ giúp?", "Bạn vừa lắc máy. Mở màn Trợ giúp để xem hướng dẫn sử dụng?", [

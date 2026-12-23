@@ -13,7 +13,7 @@ const steps = (lecturer: boolean): Step[] => [
   lecturer
     ? { icon: "check", title: "Duyệt câu hỏi của sinh viên", body: "Tab Câu hỏi → Xét duyệt: duyệt cả phiên hoặc từng câu, nhờ AI tinh chỉnh câu chưa rõ, rồi Hoàn tất xét duyệt." }
     : { icon: "book", title: "Luyện tập và đề xuất câu hỏi", body: "Tab Câu hỏi → Kho luyện tập để làm bài. Chọn lớp học phần → Đề xuất để gửi câu hỏi cho giảng viên, có thể nhập từ file PDF hoặc DOCX." },
-  { icon: "refresh", title: "Lỡ tay cũng không sao", body: "Sau khi xóa bài, bình luận hay thu hồi tin nhắn, bấm Hoàn tác trong 5 giây hoặc lắc máy. Giữ lâu tin nhắn hay nút Thích để có thêm lựa chọn." },
+  { icon: "refresh", title: "Lỡ tay cũng không sao", body: "Sau khi xóa bài, bình luận, thu hồi tin nhắn hay xóa câu hỏi trong bản nháp, bấm Hoàn tác trong 5 giây hoặc lắc máy; bấm Làm lại nếu đổi ý. Giữ lâu tin nhắn hay nút Thích để có thêm lựa chọn." },
   { icon: "globe", title: "Mất mạng vẫn dùng được", body: "Bạn vẫn xem được nội dung đã tải, soạn bài, bình luận, nhắn tin. App tự gửi khi có mạng lại. Cần giúp đỡ? Lắc máy hoặc vào Cài đặt → Trợ giúp." },
 ];
 

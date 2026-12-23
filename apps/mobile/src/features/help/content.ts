@@ -11,8 +11,8 @@ export const helpTopics: HelpTopic[] = [
     { q: "Xem lại hướng dẫn nhanh ở đâu?", a: "Vào Cài đặt (biểu tượng bánh răng ở Trang chủ) → Xem lại hướng dẫn nhanh." },
   ] },
   { id: "gestures", title: "Thao tác nhanh", icon: "sparkle", items: [
-    { q: "Lỡ tay xóa bài viết hay bình luận thì sao?", a: "Ngay sau khi xóa, thanh \"Đã xóa · Hoàn tác\" hiện ở cuối màn hình trong 5 giây. Bấm Hoàn tác (hoặc lắc máy) để lấy lại. Áp dụng cho xóa bài viết, xóa bình luận, thu hồi hoặc ẩn tin nhắn và ẩn hội thoại." },
-    { q: "Lắc máy để làm gì?", a: "Nếu vừa xóa hoặc thu hồi thứ gì đó, lắc máy để hoàn tác. Nếu không, lắc máy để mở màn Trợ giúp. Có thể tắt trong Cài đặt → Lắc máy." },
+    { q: "Lỡ tay xóa bài viết hay bình luận thì sao?", a: "Ngay sau khi xóa, thanh \"Đã xóa · Hoàn tác\" hiện ở cuối màn hình trong 5 giây. Bấm Hoàn tác (hoặc lắc máy) để lấy lại. Đổi ý thì thanh chuyển thành \"Đã hoàn tác · Làm lại\" thêm 5 giây nữa. Áp dụng cho xóa bài viết, xóa bình luận, thu hồi hoặc ẩn tin nhắn, ẩn hội thoại, và khi soạn đề xuất: xóa câu hỏi, xóa phương án, xóa bản nháp cũ." },
+    { q: "Lắc máy để làm gì?", a: "Nếu vừa xóa hoặc thu hồi thứ gì đó, lắc máy để hoàn tác; nếu vừa hoàn tác, lắc máy để làm lại. Các trường hợp khác, lắc máy để mở màn Trợ giúp. Có thể tắt trong Cài đặt → Lắc máy." },
     { q: "Giữ lâu để làm gì?", a: "Giữ lâu một tin nhắn để trả lời, chọn văn bản, thu hồi hoặc ẩn. Giữ lâu nút Thích để chọn cảm xúc khác. Giữ lâu bình luận để mở menu." },
     { q: "Làm mới danh sách thế nào?", a: "Kéo danh sách xuống rồi thả ra ở bất kỳ màn nào có danh sách." },
   ] },

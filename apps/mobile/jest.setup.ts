@@ -32,9 +32,9 @@ jest.mock("expo-sensors", () => ({ Accelerometer: { isAvailableAsync: jest.fn(as
 jest.mock("@react-native-community/datetimepicker", () => ({ __esModule: true, default: "DateTimePicker", DateTimePickerAndroid: { open: jest.fn() } }));
 // Screens are plain functions in tests: the undo bar's store is a static snapshot here; undo-store.test.ts tests the real one.
 jest.mock("@/store/undo.store", () => {
-  const state = { pending: null, hidden: {} };
+  const state = { pending: null, undone: null, hidden: {} };
   const useUndoStore = Object.assign((selector?: (s: typeof state) => unknown) => selector ? selector(state) : state, { getState: () => state, setState: jest.fn() });
-  return { UNDO_WINDOW_MS: 5000, useUndoStore, useUndoHidden: () => false, scheduleUndoable: jest.fn(), flushUndo: jest.fn(), undoPending: jest.fn(() => false), discardUndo: jest.fn() };
+  return { UNDO_WINDOW_MS: 5000, useUndoStore, useUndoHidden: () => false, scheduleUndoable: jest.fn(), scheduleLocalUndo: jest.fn(), flushUndo: jest.fn(), undoPending: jest.fn(() => false), redoUndone: jest.fn(() => false), discardUndo: jest.fn() };
 });
 jest.mock("@/store/prefs.store", () => {
   const state = { shakeEnabled: true, tourSeen: true, tourOpen: false, hydrated: true, hydrate: jest.fn(async () => {}), setShakeEnabled: jest.fn(async () => {}), finishTour: jest.fn(async () => {}), openTour: jest.fn() };

@@ -1,5 +1,5 @@
 jest.unmock("@/store/undo.store");
-import { flushUndo, scheduleUndoable, undoPending, discardUndo, useUndoStore } from "@/store/undo.store";
+import { flushUndo, scheduleUndoable, scheduleLocalUndo, undoPending, redoUndone, discardUndo, useUndoStore } from "@/store/undo.store";
 import { createShakeDetector, SHAKE_G } from "@/features/help/shake";
 import { helpTopics, searchHelp } from "@/features/help/content";
 import { sortPeople } from "@/features/relationships/list.model";
@@ -43,6 +43,39 @@ describe("undo (Nielsen 3: user control and freedom)", () => {
     scheduleUndoable({ key: "post:5", label: "Đã xóa bài viết", commit });
     discardUndo(); jest.advanceTimersByTime(10_000);
     expect(commit).not.toHaveBeenCalled(); expect(useUndoStore.getState().hidden).toEqual({});
+  });
+});
+
+describe("redo and local undo (Nielsen 3: undo and redo)", () => {
+  test("after undo, Làm lại hides the item again and starts a new undo window", () => {
+    const commit = jest.fn(async () => true);
+    scheduleUndoable({ key: "post:7", label: "Đã xóa bài viết", commit });
+    undoPending();
+    expect(useUndoStore.getState().undone?.key).toBe("post:7"); expect(useUndoStore.getState().hidden["post:7"]).toBeUndefined();
+    expect(redoUndone()).toBe(true);
+    expect(useUndoStore.getState().undone).toBeNull(); expect(useUndoStore.getState().hidden["post:7"]).toBe(true);
+    expect(useUndoStore.getState().pending?.key).toBe("post:7");
+    jest.advanceTimersByTime(5000); expect(commit).toHaveBeenCalledTimes(1);
+  });
+  test("Làm lại is offered only for a short time and is dropped by a new action", () => {
+    scheduleUndoable({ key: "comment:8", label: "Đã xóa bình luận", commit: async () => true });
+    undoPending(); jest.advanceTimersByTime(5000);
+    expect(useUndoStore.getState().undone).toBeNull(); expect(redoUndone()).toBe(false);
+    scheduleUndoable({ key: "comment:9", label: "Đã xóa bình luận", commit: async () => true });
+    undoPending();
+    scheduleUndoable({ key: "comment:10", label: "Đã xóa bình luận", commit: async () => true });
+    expect(useUndoStore.getState().undone).toBeNull();
+  });
+  test("removing a question from a draft can be undone and redone, with nothing sent", () => {
+    let questions = ["A", "B", "C"];
+    const removed = "B", index = 1;
+    const drop = () => { questions = questions.filter(q => q !== removed); };
+    drop();
+    scheduleLocalUndo({ label: "Đã xóa câu 2", undo: () => { questions = [...questions.slice(0, index), removed, ...questions.slice(index)]; }, redo: drop });
+    expect(questions).toEqual(["A", "C"]);
+    undoPending(); expect(questions).toEqual(["A", "B", "C"]);
+    redoUndone(); expect(questions).toEqual(["A", "C"]);
+    jest.advanceTimersByTime(5000); expect(useUndoStore.getState().pending).toBeNull(); expect(questions).toEqual(["A", "C"]);
   });
 });
 
