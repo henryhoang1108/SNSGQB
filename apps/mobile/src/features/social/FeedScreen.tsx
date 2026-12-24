@@ -19,6 +19,7 @@ import { PostCard } from "./PostCard";
 import { PostSkeleton } from "./PostSkeleton";
 import type { FeedItem } from "./model";
 import { useDataSaver } from "@/store/data-saver.store";
+import { useAuthStore } from "@/store/auth.store";
 type Tone = "primary" | "accent" | "warning" | "info";
 /** How each non-post activity reads in the feed: a sentence after the actor's name, plus an icon. */
 export const activityStyles = new Map<string, { text: string; icon: IconName; tone: Tone }>([
@@ -51,7 +52,7 @@ function FeedPost({ id, active }: { id: number; active: boolean }) {
     {query.isPending ? <PostSkeleton count={1} /> : query.data && canDisplayCachedRead(query.error) ? <PostCard post={query.data} postId={id} mediaActive={active} /> : null}
   </View>;
 }
-function Activity({ item, active }: { item: FeedItem; active: boolean }) {
+function Activity({ item, active, lecturer }: { item: FeedItem; active: boolean; lecturer: boolean }) {
   const { colors: c } = useAppTheme();
   if (item.target_type === "POST" && item.target_id != null && item.target_id > 0) return <FeedPost id={item.target_id} active={active} />;
   const style = activityStyles.get(item.action_type ?? "") ?? { text: "có hoạt động mới", icon: "sparkle" as IconName, tone: "primary" as Tone };
@@ -75,10 +76,11 @@ function Activity({ item, active }: { item: FeedItem; active: boolean }) {
         {time && <Text style={{ color: c.textMuted, fontSize: 12 }}>{time}</Text>}
       </View>
     </Pressable>
-    {session && <AppButton compact icon="target" title="Luyện câu hỏi của phiên" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(item.target_id) } })} />}
+    {session && !lecturer && <AppButton compact icon="target" title="Luyện câu hỏi của phiên" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(item.target_id) } })} />}
   </AppCard>;
 }
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
+  const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const saver = useDataSaver();
   const { colors: c, isDark } = useAppTheme(); const query = useSocialFeed();
   const top = useBackToTop(); const tab = useTabBarInset();
@@ -111,7 +113,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
         <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: "600" }}>Bạn đã xem hết bảng tin</Text>
         <Text style={{ color: c.textMuted, fontSize: 12 }}>Kéo xuống ở đầu trang để làm mới</Text>
       </View> : undefined}
-    renderItem={({ item, index }) => <MotionView trigger={filter} delay={Math.min(index, 5) * 50}><Activity item={item} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>} />
+    renderItem={({ item, index }) => <MotionView trigger={filter} delay={Math.min(index, 5) * 50}><Activity item={item} lecturer={lecturer} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>} />
     <CollapsingHeader translateY={header.translateY} onLayout={header.onHeaderLayout}><FeedTopBar filter={filter} onFilter={setFilter} /></CollapsingHeader>
     {!query.error && query.data?.pages[0]?.checkedAt != null && <FollowHeader translateY={header.translateY} height={header.height}>
       <NewActivityButton since={query.data.pages[0].checkedAt} busy={query.isFetching} refresh={() => { top.scrollTop(); void query.refetch(); }} />

@@ -98,3 +98,13 @@ test("the teaching management entry is visible only to lecturers", () => {
   entry().props.onPress();
   expect(router.push).toHaveBeenCalledWith("/question/course-classes");
 });
+
+test("students get practice, proposals and their classes; lecturers get review, without student-only tiles", () => {
+  const labels = () => nodes(CatalogScreen().props.header).map(node => node.props?.accessibilityLabel).filter(Boolean);
+  mockRole = "STUDENT";
+  expect(labels()).toContain("Luyện tập"); expect(labels()).toContain("Đề xuất"); expect(labels()).not.toContain("Đề thi");
+  mockRole = "LECTURER";
+  expect(labels()).not.toContain("Luyện tập"); expect(labels()).not.toContain("Đề xuất"); expect(labels()).not.toContain("Đề thi");
+  expect(nodes(CatalogScreen().props.header).some(node => node.props?.title === "Danh mục: Lớp của tôi")).toBe(false);
+  expect(labels()).toContain("Xét duyệt câu hỏi");
+});

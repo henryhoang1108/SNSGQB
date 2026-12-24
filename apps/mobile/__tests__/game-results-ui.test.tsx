@@ -33,6 +33,7 @@ jest.mock("@/features/questionbank/submissions.queries", () => ({
   useMySubmissions: () => ({ data: { pages: [{ contents: [{ session_id: 41, title: "Phiên do tôi đề xuất" }] }] } }),
 }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
+jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: (state: { user: { role: string } }) => unknown) => selector({ user: { role: "STUDENT" } }) }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: (state: { online: boolean }) => unknown) => selector({ online: true }) }));
 jest.mock("@/features/questionbank/queries", () => ({
   useCatalogScope: () => mockOwner,

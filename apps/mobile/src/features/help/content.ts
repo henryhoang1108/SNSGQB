@@ -28,7 +28,7 @@ export const helpTopics: HelpTopic[] = [
     { q: "Kho trò chuyện ẩn là gì?", a: "Nơi cất các hội thoại riêng tư, mở bằng mã PIN 6 số. Để ẩn: mở hội thoại → nút ba chấm → Ẩn hội thoại. Mở kho: Tin nhắn → Kho trò chuyện ẩn. Có thể đổi PIN và khóa kho bất cứ lúc nào." },
     { q: "Gửi tin lúc mất mạng thì sao?", a: "Tin chữ được giữ lại với nhãn \"Đang chờ mạng\" và tự gửi khi có mạng. Ảnh và video cần mạng để tải lên." },
   ] },
-  { id: "practice", title: "Luyện tập", icon: "book", items: [
+  { id: "practice", title: "Luyện tập", icon: "book", who: "STUDENT", items: [
     { q: "Luyện tập ở đâu?", a: "Tab Câu hỏi → Kho luyện tập. Chọn một bộ câu hỏi, hoặc nhập mã số bộ nếu bạn biết mã." },
     { q: "Làm bài và nộp thế nào?", a: "Các câu nằm liền nhau, cuộn để làm. Dải số ở cuối màn cho biết bạn đang ở câu nào; chạm số để nhảy tới câu đó. Chọn xong thì bấm Nộp bài để chấm cả bộ." },
     { q: "Đề quá dài, đọc đáp án bị trôi mất đề?", a: "Khi cuộn xuống phần đáp án, đề bài tự ghim ở đầu màn hình. Chạm vào thanh đó để đọc toàn bộ đề." },
@@ -57,7 +57,7 @@ export const helpTopics: HelpTopic[] = [
     { q: "Xuất đề ra file?", a: "Mở đề → Xuất đề thi → PDF hoặc Excel, có thể kèm bảng đáp án, rồi Tải và lưu/chia sẻ." },
     { q: "Thêm sinh viên vào lớp?", a: "Tab Câu hỏi → Lớp học phần → chọn lớp → Ghi danh sinh viên, nhập mã số tài khoản sinh viên." },
   ] },
-  { id: "games", title: "Trò chơi, xếp hạng, huy hiệu", icon: "trophy", items: [
+  { id: "games", title: "Trò chơi, xếp hạng, huy hiệu", icon: "trophy", who: "STUDENT", items: [
     { q: "Điểm danh để làm gì?", a: "Mỗi ngày điểm danh một lần để nhận xu và giữ chuỗi ngày liên tiếp." },
     { q: "Các game dự đoán chơi thế nào?", a: "Mỗi game hỏi bạn dự đoán một con số của phiên (ví dụ số câu được duyệt). Xem lại rồi nộp trước khi phiên đóng; kết quả thực tế và điểm có trong Lịch sử dự đoán." },
     { q: "Xem hạng của người khác?", a: "Bảng xếp hạng → ô tìm, gõ tên hoặc mã sinh viên rồi chạm để nhảy tới vị trí của họ. Chạm vào người để mở trang cá nhân." },

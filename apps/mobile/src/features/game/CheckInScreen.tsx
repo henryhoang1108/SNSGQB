@@ -26,13 +26,18 @@ const shortcuts = [
 ] as const satisfies readonly { route: Href; icon: IconName; label: string; surface: "accentSoft" | "primarySoft" | "surfaceMuted";
   ink: "accent" | "primaryDark" | "info" }[];
 
+/** Lecturers do not play the prediction games, check in for coins or shop: they only see badges and the leaderboard. */
+const LECTURER_SHORTCUTS: readonly string[] = ["/badges", "/game/leaderboard"];
+
 export default function CheckInScreen() {
-  useAuthStore(state => state.user);
+  const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const owner = questionBankScope();
+  if (lecturer) return <ScreenContainer><GameShortcuts lecturer /></ScreenContainer>;
   return owner ? <CheckInCard key={owner} owner={owner} /> : <ScreenContainer><LoadingState /></ScreenContainer>;
 }
 
 function CheckInCard({ owner }: { owner: string }) {
+  const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const { colors, typography } = useAppTheme();
   const cache = useQueryClient();
   const focused = useIsFocused();
@@ -116,7 +121,7 @@ function CheckInCard({ owner }: { owner: string }) {
       {mutation.error && !duplicate && <ErrorState message={checkInError(mutation.error, true)}
         onRetry={offline || query.isFetching || writing || checkedIn ? undefined : () => void retryCheckIn()} />}
     </AppCard>}
-    <GameShortcuts />
+    <GameShortcuts lecturer={lecturer} />
     {focused && receipt && dismissed !== receipt.check_in_date && <Modal transparent animationType="fade"
       onRequestClose={() => setDismissed(receipt.check_in_date)}>
       <View accessibilityViewIsModal style={{ flex: 1, justifyContent: "center", padding: 28, backgroundColor: colors.overlay }}>
@@ -136,12 +141,12 @@ function CheckInCard({ owner }: { owner: string }) {
   </ScreenContainer>;
 }
 
-function GameShortcuts() {
+function GameShortcuts({ lecturer }: { lecturer: boolean }) {
   const { colors } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const twoColumns = width < 350 || fontScale >= 1.35;
   return <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 }}>
-    {shortcuts.map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.label}
+    {shortcuts.filter(item => !lecturer || LECTURER_SHORTCUTS.includes(item.route)).map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.label}
       style={({ pressed }) => ({ width: twoColumns ? "48%" : "31%", alignItems: "center", gap: 6, paddingVertical: 6, opacity: pressed ? 0.65 : 1 })}
       onPress={() => router.push(item.route)}>
       <View style={{ width: 72, height: 72, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[item.surface] }}>

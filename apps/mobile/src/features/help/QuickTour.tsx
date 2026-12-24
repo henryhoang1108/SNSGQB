@@ -21,7 +21,7 @@ const steps = (lecturer: boolean): Step[] => [
 export function QuickTour() {
   const { colors: c } = useAppTheme();
   const { hydrated, tourSeen, tourOpen, finishTour } = usePrefsStore();
-  const lecturer = useAuthStore(s => s.user?.role === "LECTURER");
+  const lecturer = useAuthStore(s => s.user?.role) === "LECTURER";
   const [index, setIndex] = useState(0);
   const visible = hydrated && (tourOpen || !tourSeen);
   if (!visible) return null;

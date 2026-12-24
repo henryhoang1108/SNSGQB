@@ -135,7 +135,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
           </Pressable>)}
         </View>}
         {ready && <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
-          <AppButton title="Túi đồ" icon="bag" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/cosmetics/inventory")} />
+          {role !== "LECTURER" && <AppButton title="Túi đồ" icon="bag" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/cosmetics/inventory")} />}
           <AppButton title="Bạn bè" icon="people" variant="secondary" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/social/relationships")} />
         </View>}
       </View>

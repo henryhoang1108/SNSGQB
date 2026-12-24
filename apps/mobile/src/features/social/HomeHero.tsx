@@ -37,19 +37,20 @@ export function HomeHero() {
   const owner = questionBankScope();
   if (!user || !owner) return null;
   return <View style={{ gap: 14 }}>
-    <GreetingCard key={owner} owner={owner} name={user.fullName} />
+    <GreetingCard key={owner} owner={owner} name={user.fullName} lecturer={user.role === "LECTURER"} />
     <QuickActions lecturer={user.role === "LECTURER"} />
   </View>;
 }
 
-function GreetingCard({ owner, name }: { owner: string; name: string }) {
+/** Lecturers earn no coins and have no rank: their card is only the greeting. */
+function GreetingCard({ owner, name, lecturer }: { owner: string; name: string; lecturer: boolean }) {
   const { colors: c } = useAppTheme();
   const cache = useQueryClient();
   const focused = useIsFocused();
   const offline = useNetworkStore(state => state.online) === false;
   // Same cache keys as the check-in screen, so both always show the same state.
   const key = ["daily-check-in", owner] as const;
-  const status = useQuery({ queryKey: key, queryFn: ({ signal }) => getCheckInStatus(owner, signal), enabled: focused && !offline, retry: false });
+  const status = useQuery({ queryKey: key, queryFn: ({ signal }) => getCheckInStatus(owner, signal), enabled: focused && !offline && !lecturer, retry: false });
   const checkIn = useMutation({
     mutationKey: ["daily-check-in-write", owner], retry: false,
     mutationFn: async () => { await cache.cancelQueries({ queryKey: key, exact: true }); return submitCheckIn(owner); },
@@ -61,7 +62,7 @@ function GreetingCard({ owner, name }: { owner: string; name: string }) {
     },
     onSettled: () => { if (owner === questionBankScope()) void cache.invalidateQueries({ queryKey: key, exact: true }); },
   });
-  const board = useLeaderboard(owner, "SEMESTER", null);
+  const board = useLeaderboard(owner, "SEMESTER", null, null, !lecturer);
   const rank = canDisplayCachedRead(board.error) ? board.data?.pages.find(page => page.my_rank != null)?.my_rank : undefined;
   const data = canDisplayCachedRead(status.error) ? status.data : undefined;
   const checkedIn = !!data?.has_checked_in_today || alreadyCheckedIn(checkIn.error);
@@ -79,6 +80,7 @@ function GreetingCard({ owner, name }: { owner: string; name: string }) {
         <Text numberOfLines={1} style={{ color: c.heroMuted, fontSize: 12, textTransform: "capitalize" }}>{dateLabel}</Text>
         <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.onHero, fontSize: 18, lineHeight: 24, fontWeight: "700", letterSpacing: -0.3 }}>{greeting(now.getHours())}, {firstName}</Text>
       </View>
+      {!lecturer && <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Chuỗi điểm danh ${streak} ngày. Mở điểm danh`} onPress={() => router.push("/game")} hitSlop={6} style={chip}>
         <Icon name="flame" size={15} color={streak > 0 ? "#F2A65A" : c.heroMuted} />
         <Text style={{ color: c.onHero, fontSize: 14, fontWeight: "700" }}>{data ? streak : "–"}</Text>
@@ -87,9 +89,10 @@ function GreetingCard({ owner, name }: { owner: string; name: string }) {
         <Icon name="trophy" size={15} color="#E9C46A" />
         <Text style={{ color: c.onHero, fontSize: 14, fontWeight: "700" }}>{rank?.rank != null ? `#${rank.rank}` : "–"}</Text>
       </Pressable>
+      </>}
     </View>
 
-    {data && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    {data && !lecturer && <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View accessible accessibilityLabel={`7 ngày qua: đã điểm danh ${days.filter(d => d.done).length} ngày`} style={{ flex: 1, flexDirection: "row", justifyContent: "space-between", maxWidth: 200 }}>
         {days.map((d, i) => <View key={i} style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center",
           backgroundColor: d.done ? "#F2A65A" : "rgba(255,255,255,0.08)", borderWidth: d.isToday && !d.done ? 1.5 : 0, borderColor: c.heroMuted, borderStyle: "dashed" }}>
@@ -115,16 +118,14 @@ function GreetingCard({ owner, name }: { owner: string; name: string }) {
 type Shortcut = { title: string; icon: IconName; route: Parameters<typeof router.push>[0]; tone: "primary" | "accent" | "info" | "warning" };
 export function shortcuts(lecturer: boolean): Shortcut[] {
   const common: Shortcut[] = [
-    { title: "Luyện tập", icon: "target", route: "/question/practice", tone: "primary" },
     { title: "Xếp hạng", icon: "trophy", route: "/game/leaderboard", tone: "warning" },
-    { title: "Trò chơi", icon: "sparkle", route: "/game", tone: "accent" },
     { title: "Bài giảng", icon: "play", route: "/social/videos", tone: "info" },
     { title: "Huy hiệu", icon: "medal", route: "/badges", tone: "warning" },
-    { title: "Cửa hàng", icon: "bag", route: "/cosmetics/shop", tone: "accent" },
   ];
   return lecturer
     ? [{ title: "Duyệt câu", icon: "check", route: "/question/review", tone: "primary" }, { title: "Đề thi", icon: "exam", route: "/question/exams", tone: "info" }, ...common]
-    : [{ title: "Đề xuất", icon: "edit", route: "/question/classes", tone: "primary" }, ...common];
+    : [{ title: "Đề xuất", icon: "edit", route: "/question/classes", tone: "primary" }, { title: "Luyện tập", icon: "target", route: "/question/practice", tone: "primary" },
+      ...common, { title: "Trò chơi", icon: "sparkle", route: "/game", tone: "accent" }, { title: "Cửa hàng", icon: "bag", route: "/cosmetics/shop", tone: "accent" }];
 }
 
 function QuickActions({ lecturer }: { lecturer: boolean }) {

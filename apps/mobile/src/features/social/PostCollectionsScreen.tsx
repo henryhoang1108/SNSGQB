@@ -30,7 +30,7 @@ export function VideoPostsScreen() {
 function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: boolean }) {
   const [subjectId, setSubjectId] = useState(initialId); const [open, setOpen] = useState(false); const [term, setTerm] = useState("");
   const subjects = useSubjects(); const { colors: c } = useAppTheme();
-  const lecturer = useAuthStore(state => state.user?.role === "LECTURER");
+  const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const selected = subjects.data?.find(item => item.subject_id === subjectId);
   const header = <View style={{ gap: 8 }}><AppButton icon="filter" title={subjectId == null ? "Tất cả môn học" : selected?.name ?? "Môn học"} variant="secondary" selected={subjectId != null} onPress={() => setOpen(value => !value)} />
     {lecturer && <AppButton icon="plus" title={subjectId == null ? "Chọn môn để đăng video" : "Đăng video bài giảng"} variant="secondary"
