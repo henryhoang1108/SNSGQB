@@ -5,10 +5,13 @@ const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹ
 /** Words and shapes that only make sense to developers: codes, ids, protocol and backend terms. */
 const TECHNICAL = /\b(ID|API|HTTPS?|JWT|[Tt]oken|[Bb]ackend|[Ss]erver|WebSocket|[Ss]ocket|[Cc]ache|FID|DTO|JSON|[Ss]chema|endpoint|payload|null|undefined|NaN|[Ee]xception|SQL|stack|PENDING|REVIEWING|APPROVED|REJECTED|RESOLVED|prefill|snapshot|cursor|Zod|UUID|metadata)\b|[A-Z]{2,}_[A-Z_]{2,}|[a-z]+_[a-z_]+|#\d|[{}<>]|=>|\bat [\w.]+ \(/;
 
+/** Request-level wording ("Tham số 'after' không đúng kiểu dữ liệu"): about how the app called the server, never something the user can act on. */
+const REQUEST_DETAIL = /tham số|kiểu dữ liệu|định dạng tham|\bparam(eter)?s?\b|['"`][a-z][a-z0-9_]*['"`]/iu;
+
 /** Server and library text is shown only when it reads as plain Vietnamese for end users. */
 export function isFriendlyText(message: string) {
   const text = message.trim().normalize("NFC");
-  return !!text && VIETNAMESE.test(text) && !TECHNICAL.test(text);
+  return !!text && VIETNAMESE.test(text) && !TECHNICAL.test(text) && !REQUEST_DETAIL.test(text);
 }
 export function userFacingErrorText(message: string, replacement = fallback): string {
   const text = message.trim().normalize("NFC");

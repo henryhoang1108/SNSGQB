@@ -46,7 +46,7 @@ test("both roles see the subject's topics and the lecturer enters management for
 });
 
 test("subject videos use the verified subject ID and keep the class entry", () => {
-  const buttons = nodes(SubjectScreen()).filter(node => node.type === "AppButton");
+  const buttons = nodes(SubjectScreen()).filter(node => node.props?.title);
   buttons.find(node => node.props.title === "Video bài giảng").props.onPress();
   expect(router.push).toHaveBeenLastCalledWith({ pathname: "/social/videos", params: { subjectId: "7" } });
   buttons.find(node => node.props.title === "Lớp học phần của tôi").props.onPress();

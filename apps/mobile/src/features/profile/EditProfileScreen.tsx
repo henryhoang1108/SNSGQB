@@ -1,9 +1,9 @@
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useRef, useState } from "react";
-import { router } from "expo-router";
 import { Image, Pressable, Text, View } from "react-native";
 import { AppButton, AppTextInput, Avatar, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
-import { Icon, type IconName } from "@/components/design";
+import { Icon } from "@/components/design";
+import { Chip } from "@/components/Chip";
 import { useProfileImage } from "./image";
 import { BirthDateField } from "@/components/BirthDateField";
 import { applyQueuedProfile, enqueue, useMySyncItems } from "@/offline/sync-queue";
@@ -80,53 +80,58 @@ function EditForm({ profile }: { profile: Profile }) {
           style={{ padding: 4, borderRadius: 60, backgroundColor: c.background }}>
           <Avatar uri={profile.avatar_url} frameUri={profile.frame_url} name={values.full_name || profile.full_name} size={100} />
           <View style={{ position: "absolute", right: 4, bottom: 4, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: c.primaryDark, borderWidth: 3, borderColor: c.background }}>
-            <Icon name="camera" size={14} color={c.onHero} />
+            <Icon name="camera" size={14} color={c.onPrimaryDark} />
           </View>
         </Pressable>
         <Text style={{ color: c.textPrimary, fontSize: 20, fontWeight: "800", marginTop: 8 }}>{values.full_name.trim() || "Tên của bạn"}</Text>
-        <Text style={{ color: c.textMuted, fontSize: 13 }}>Chạm vào ảnh để thay đổi</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Chọn ảnh đại diện mới" disabled={busy} onPress={() => void changeImage("AVATAR")} hitSlop={8}>
+          <Text style={{ color: c.primaryDark, fontSize: 14, fontWeight: "700" }}>Chỉnh sửa ảnh</Text>
+        </Pressable>
       </View>
     </View>
     <Feedback tone="error" message={image.error ? errorMessage(image.error) : null} />
     <Feedback message={imageDone} />
 
-    <Section icon="person" title="Thông tin cơ bản">
+    {/* Flat rows grouped by a small caption, like Instagram and Facebook: no boxes around each group. */}
+    <Group title="Công khai" hint="Mọi người xem được trên trang cá nhân của bạn">
       <AppTextInput label="Họ và tên" value={values.full_name} editable={!busy} maxLength={100} error={errors.full_name} onChangeText={v => change("full_name", v)} />
-      <AppTextInput label="Giới thiệu" value={values.bio} editable={!busy} multiline maxLength={500} error={errors.bio} placeholder="Vài dòng về bạn: sở thích, môn học yêu thích…"
-        style={{ minHeight: 104 }} onChangeText={v => change("bio", v)} />
-      <Text style={{ ...typography.caption, color: values.bio.length > 450 ? c.warning : c.textMuted, textAlign: "right", marginTop: -4 }}>{values.bio.length}/500</Text>
-    </Section>
-
-    <Section icon="calendar" title="Thông tin cá nhân">
-      <BirthDateField value={values.date_of_birth} disabled={busy} error={errors.date_of_birth} onChange={v => change("date_of_birth", v)} />
-      <Text style={{ ...typography.caption, color: c.textPrimary, fontWeight: "600" }}>Giới tính</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-        {genderSchema.options.map(value => <AppButton key={value} compact selected={values.gender === value} icon={values.gender === value ? "check" : undefined} title={genderLabels[value]}
-          variant={values.gender === value ? "primary" : "secondary"} disabled={busy} onPress={() => change("gender", value)} />)}
+      <View style={{ gap: 4 }}>
+        <AppTextInput label="Giới thiệu" value={values.bio} editable={!busy} multiline maxLength={500} error={errors.bio} placeholder="Viết vài dòng về bạn"
+          style={{ minHeight: 88 }} onChangeText={v => change("bio", v)} />
+        <Text style={{ ...typography.caption, color: values.bio.length > 450 ? c.warning : c.textMuted, textAlign: "right" }}>{values.bio.length}/500</Text>
       </View>
-    </Section>
+    </Group>
 
-    <Section icon="clock" title="Múi giờ">
-      <AppTextInput label="Múi giờ" value={values.timezone} editable={!busy} placeholder="Ví dụ: Asia/Ho_Chi_Minh"
+    <Group title="Cá nhân">
+      <BirthDateField value={values.date_of_birth} disabled={busy} error={errors.date_of_birth} onChange={v => change("date_of_birth", v)} />
+      <View style={{ gap: 8 }}>
+        <Text style={{ ...typography.caption, color: c.textPrimary, fontWeight: "600" }}>Giới tính</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
+          {genderSchema.options.map(value => <Chip key={value} title={genderLabels[value]} selected={values.gender === value} icon={values.gender === value ? "check" : undefined}
+            disabled={busy} onPress={() => change("gender", value)} />)}
+        </View>
+      </View>
+    </Group>
+
+    <Group title="Múi giờ" hint="Dùng để hiển thị giờ của bài viết, tin nhắn và thông báo">
+      <AppTextInput label="Múi giờ" value={values.timezone} editable={!busy} placeholder="Asia/Ho_Chi_Minh"
         autoCapitalize="none" autoCorrect={false} error={errors.timezone} onChangeText={v => change("timezone", v)} />
-      {values.timezone !== "Asia/Ho_Chi_Minh" && <AppButton compact variant="ghost" icon="clock" title="Dùng giờ Việt Nam" disabled={busy} onPress={() => change("timezone", "Asia/Ho_Chi_Minh")} />}
-      <Text style={{ ...typography.caption, color: c.textMuted }}>Dùng để hiển thị giờ của bài viết, tin nhắn và thông báo.</Text>
-    </Section>
+      {values.timezone !== "Asia/Ho_Chi_Minh" && <View style={{ flexDirection: "row" }}><Chip title="Dùng giờ Việt Nam" icon="clock" disabled={busy} onPress={() => change("timezone", "Asia/Ho_Chi_Minh")} /></View>}
+    </Group>
 
     <Feedback message={update.error ? errorMessage(update.error) : null} tone="error" />
     <Feedback message={saved ? (queued ? "Đã lưu trên máy · hồ sơ sẽ được cập nhật khi có mạng." : "Đã lưu hồ sơ của bạn.") : null} />
     {queued && !saved && <Feedback tone="info" message="Có thay đổi hồ sơ đang chờ đồng bộ khi có mạng." />}
     <AppButton icon="check" title={offline ? "Lưu · cập nhật khi có mạng" : "Lưu thay đổi"} loading={update.isPending} disabled={!dirty || !!image.isPending} onPress={() => void submit()} />
-    <AppButton title={saved ? "Về hồ sơ" : "Quay lại"} disabled={busy} variant="ghost" onPress={() => router.back()} />
   </>;
 }
 
-function Section({ icon, title, children }: { icon: IconName; title: string; children: React.ReactNode }) {
+function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   const { colors: c } = useAppTheme();
-  return <View style={{ gap: 10, padding: 16, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.divider }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View style={{ width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}><Icon name={icon} size={15} color={c.primaryDark} /></View>
-      <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{title}</Text>
+  return <View style={{ gap: 14, paddingTop: 18, borderTopWidth: 1, borderTopColor: c.divider }}>
+    <View style={{ gap: 2 }}>
+      <Text accessibilityRole="header" style={{ color: c.textMuted, fontSize: 12.5, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" }}>{title}</Text>
+      {!!hint && <Text style={{ color: c.textMuted, fontSize: 12.5 }}>{hint}</Text>}
     </View>
     {children}
   </View>;

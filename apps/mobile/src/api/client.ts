@@ -87,7 +87,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   const base = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   if (!query) return base;
   const qs = Object.entries(query)
-    .filter(([, value]) => value !== undefined)
+    .filter(([, value]) => value !== undefined && value !== null)
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
     .join("&");
   return qs ? `${base}?${qs}` : base;

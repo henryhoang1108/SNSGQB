@@ -89,8 +89,12 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   }
   const joined = p?.created_at && /^\d{4}-\d{2}/.test(p.created_at) ? `Tham gia ${p.created_at.slice(5, 7)}/${p.created_at.slice(0, 4)}` : null;
   const subline = [roleName, p?.class_name || p?.major || p?.school_faculty, joined].filter(Boolean).join(" · ");
-  const checklist = p ? [p.avatar_url ?? user?.avatarUrl, cover, p.bio, p.school_faculty || p.major, p.class_name, p.date_of_birth] : [];
-  const filled = checklist.filter(Boolean).length;
+  // Only what the user can fill in themselves: faculty and class come from the school.
+  const checklist = p ? [
+    { label: "Ảnh đại diện", done: !!(p.avatar_url ?? user?.avatarUrl) }, { label: "Ảnh bìa", done: !!cover },
+    { label: "Giới thiệu", done: !!p.bio?.trim() }, { label: "Ngày sinh", done: !!p.date_of_birth }, { label: "Giới tính", done: !!p.gender },
+  ] : [];
+  const filled = checklist.filter(item => item.done).length;
   const showCompletion = !!p && filled < checklist.length;
   const openStats = (kind: string) => { if (current() && !imageBusy.current && !logoutBusy.current) router.push({ pathname: "/social/relationships", params: { kind } }); };
   const glass = { borderRadius: 20, backgroundColor: "rgba(0,0,0,0.32)" } as const;
@@ -141,19 +145,20 @@ function PersonalProfile({ owner }: { owner: string | null }) {
       </View>
     </View>
     {showCompletion && <Pressable accessibilityRole="button" accessibilityLabel={`Hoàn thiện hồ sơ, đã xong ${filled} trên ${checklist.length} mục`} disabled={busy} onPress={() => navigate("/profile/edit")}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, backgroundColor: c.hero, opacity: pressed ? 0.85 : 1, overflow: "hidden" })}>
-      <View pointerEvents="none" style={{ position: "absolute", right: -30, top: -40, width: 120, height: 120, borderRadius: 60, backgroundColor: c.heroShape, opacity: 0.6 }} />
-      <View style={{ width: 50, height: 50, borderRadius: 25, borderWidth: 4, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: c.onHero, fontSize: 13, fontWeight: "800" }}>{Math.round(filled / checklist.length * 100)}%</Text>
+      style={({ pressed }) => ({ gap: 10, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.divider, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Text style={{ flex: 1, color: c.textPrimary, fontSize: 15, fontWeight: "700" }}>Hoàn thiện hồ sơ</Text>
+        <Text style={{ color: c.textMuted, fontSize: 13, fontWeight: "600" }}>{filled}/{checklist.length}</Text>
+        <Icon name="chevron" size={14} color={c.textMuted} />
       </View>
-      <View style={{ flex: 1, gap: 6 }}>
-        <Text style={{ color: c.onHero, fontSize: 15, fontWeight: "800" }}>Hoàn thiện hồ sơ</Text>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.2)", overflow: "hidden" }}>
-          <View style={{ width: `${filled / checklist.length * 100}%`, height: "100%", borderRadius: 3, backgroundColor: c.onHero }} />
-        </View>
-        <Text style={{ color: c.heroMuted, fontSize: 12 }}>Thêm {checklist.length - filled} thông tin để bạn bè dễ nhận ra bạn</Text>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
+        <View style={{ width: `${filled / checklist.length * 100}%`, height: "100%", borderRadius: 2, backgroundColor: c.primary }} />
       </View>
-      <Icon name="chevron" size={16} color={c.onHero} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {checklist.filter(item => !item.done).map(item => <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: c.surfaceMuted }}>
+          <Icon name="plus" size={12} color={c.textSecondary} /><Text style={{ color: c.textSecondary, fontSize: 12.5, fontWeight: "600" }}>{item.label}</Text>
+        </View>)}
+      </View>
     </Pressable>}
     {ready && owner && <ProfileHighlights owner={owner} lecturer={role === "LECTURER"} points={p?.gamification_points} proposed={p?.total_proposed_questions} badges={p?.badges_count} />}
     {ready && <BadgePreview />}

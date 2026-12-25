@@ -107,9 +107,10 @@ export function AppTextInput({ label, error, trailing, status, bare = false, ...
 }
 
 export function AppCard({ children, style, onLayout }: { children: ReactNode; style?: StyleProp<ViewStyle>; onLayout?: ViewProps["onLayout"] }) {
-  const { colors: c, radius, spacing, isDark } = useAppTheme();
-  return <View onLayout={onLayout} style={[{ ...softSurface(c, isDark), padding: 20, borderRadius: radius.md,
-    backgroundColor: c.surface, gap: spacing.lg }, style]}>{children}</View>;
+  // Flat block: no border or shadow, a small radius — content sections, not stacked "cards".
+  const { colors: c, spacing } = useAppTheme();
+  return <View onLayout={onLayout} style={[{ padding: 16, borderRadius: 12,
+    backgroundColor: c.surface, gap: spacing.md }, style]}>{children}</View>;
 }
 
 export function Avatar({ uri, frameUri, name, size = 88 }: { uri?: string | null; frameUri?: string | null; name?: string | null; size?: number }) {
@@ -210,7 +211,13 @@ export function Feedback({ message: raw, tone = "success" }: { message: string |
   </View>;
 }
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <AppCard><Feedback message={message} tone="error" />{onRetry && <AppButton icon="refresh" title="Thử lại" variant="secondary" onPress={onRetry} />}</AppCard>;
+  // Quiet, centred notice: what went wrong in plain words, and one way out.
+  const { colors: c } = useAppTheme();
+  return <View style={{ alignItems: "center", gap: 10, paddingVertical: 28, paddingHorizontal: 24 }}>
+    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}><Icon name="warning" size={22} color={c.textMuted} /></View>
+    <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 15, lineHeight: 21, textAlign: "center" }}>{userFacingErrorText(message)}</Text>
+    {onRetry && <AppButton compact icon="refresh" title="Thử lại" variant="secondary" onPress={onRetry} />}
+  </View>;
 }
 export function ConfirmationDialog({ visible, title, message, confirmLabel, loading, onCancel, onConfirm }: {
   visible: boolean; title: string; message: string; confirmLabel: string; loading?: boolean; onCancel: () => void; onConfirm: () => void;

@@ -13,6 +13,10 @@ jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppTextInput: "AppTextInput", Feedback: "Feedback", EmptyState: "EmptyState", LoadingState: "LoadingState", ErrorState: "ErrorState" }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/actionSheet", () => ({ showActionSheet: jest.fn() }));
+import { showActionSheet } from "@/components/actionSheet";
+const openMenu = (nodes: any[]) => { nodes.find(n => n.props?.accessibilityLabel === "Tùy chọn bình luận").props.onPress(); return jest.mocked(showActionSheet).mock.calls.at(-1)![1]; };
+const pick = (options: { label: string; onPress: () => void }[], label: string) => options.find(o => o.label === label)!.onPress();
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: () => 7 }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
@@ -35,13 +39,38 @@ const target = { type: "POST", id: 11 } as const;
 const parent = { comment_id: 31, target_type: "POST", target_id: 11 };
 function panel() { state.begin(); return CommentsPanel({ owner: "scope", target }); }
 const rowProps = { owner: "scope", target, comment: { comment_id: 31, content: "Original", author: { user_id: 7 } }, onReply: jest.fn() };
-function row(props = rowProps) { state.begin(); return CommentRow(props); }
+function row(props: Parameters<typeof CommentRow>[0] = rowProps) { state.begin(); return CommentRow(props); }
 beforeEach(() => { state.resetState(); jest.clearAllMocks(); jest.mocked(questionBankScope).mockReturnValue("scope"); jest.mocked(useComments).mockReturnValue({ data: { pages: [{ items: [] }] }, refetch: jest.fn() } as any); jest.mocked(useSocialWrite).mockReturnValue({ mutate: jest.fn(), reset: jest.fn() } as any); });
 
-test("reply navigation stays inside the panel and preserves the root draft", () => {
-  const root = elements(panel()).find(n => n.type === CommentThread); root.props.onDraftChange("Draft on post"); root.props.onReply({ ...parent, content: "Parent" });
-  const reply = elements(panel()).find(n => n.type === CommentThread); expect(reply.props.parentId).toBe(31); expect(reply.props.draft).toBe(""); reply.props.onDraftChange("Reply draft");
-  elements(panel()).find(n => n.props?.title === "Quay lại tất cả bình luận").props.onPress(); expect(elements(panel()).find(n => n.type === CommentThread).props.draft).toBe("Draft on post"); expect(router.push).not.toHaveBeenCalled();
+test("replying points the one composer at the comment, keeps the draft and opens its replies inline", () => {
+  const root = elements(panel()).find(n => n.type === CommentThread); root.props.onDraftChange("Draft on post"); root.props.onReply({ ...parent, content: "Parent", author: { full_name: "An" } });
+  const replying = elements(panel()).find(n => n.type === CommentThread);
+  expect(replying.props.parentId).toBeUndefined(); expect(replying.props.replyTo.comment_id).toBe(31); expect(replying.props.draft).toBe("Draft on post");
+  replying.props.onReplied(replying.props.replyTo);
+  const after = elements(panel()).find(n => n.type === CommentThread);
+  expect(after.props.replyTo).toBeUndefined(); expect(after.props.expandedIds.has(31)).toBe(true); expect(router.push).not.toHaveBeenCalled();
+  root.props.onReply({ ...parent, deleted: true }); expect(elements(panel()).find(n => n.type === CommentThread).props.replyTo).toBeUndefined();
+});
+
+test("a reply is sent to the chosen comment and the banner can cancel it", () => {
+  const mutate = jest.fn(), onCancelReply = jest.fn(), onReplied = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate, reset: jest.fn() } as any);
+  const replyTo = { ...parent, author: { full_name: "An" } };
+  const nodes = elements(CommentThread({ owner: "scope", target, onReply: jest.fn(), draft: "Hi", replyTo, onCancelReply, onReplied }));
+  nodes.find(n => n.props?.title === "Hủy").props.onPress(); expect(onCancelReply).toHaveBeenCalled();
+  expect(nodes.find(n => n.type === "AppTextInput").props.placeholder).toBe("Trả lời An…");
+  nodes.find(n => n.props?.title === "Gửi bình luận").props.onPress();
+  expect(mutate.mock.calls[0]![0].action).toMatchObject({ kind: "comment", parent: replyTo, content: "Hi" });
+  mutate.mock.calls[0]![1].onSuccess(); expect(onReplied).toHaveBeenCalledWith(replyTo);
+});
+
+test("view replies opens them inline under the comment instead of a new page", () => {
+  const onToggleReplies = jest.fn(); const props = { ...rowProps, comment: { ...rowProps.comment, reply_count: 2 }, onToggleReplies, expandedIds: new Set<number>() };
+  const closed = elements(row(props)); closed.find(n => n.props?.accessibilityLabel === "Xem 2 phản hồi").props.onPress(); expect(onToggleReplies).toHaveBeenCalledWith(31);
+  const open = elements(row({ ...props, expandedIds: new Set([31]) }));
+  const inline = open.find(n => n.type?.name === "InlineReplies"); expect(inline.props.parent.comment_id).toBe(31); expect(inline.props.depth).toBe(1);
+  expect(rowProps.onReply).not.toHaveBeenCalled();
+  const hideLinks = (depth: number) => { state.begin(); return elements(inline.type({ ...inline.props, depth })).filter(n => n.props?.title === "Ẩn phản hồi").length; };
+  expect(hideLinks(1)).toBe(1); expect(hideLinks(2)).toBe(0);
 });
 
 test.each([undefined, 31])("comment submit uses the exact thread target %s and clears only after server success", parentId => {
@@ -73,30 +102,31 @@ test("access-denied response hides previously cached comments and blocks posting
 test("own comment edit/delete live in the ellipsis menu and edits save inline", () => {
   const mutate = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate, reset: jest.fn() } as any);
   expect(elements(row()).some(n => n.props?.title === "Sửa bình luận")).toBe(false);
-  elements(row()).find(n => n.props?.title === "Tùy chọn bình luận").props.onPress(); const menu = elements(row()); expect(menu.some(n => n.props?.title === "Xóa bình luận")).toBe(true);
-  menu.find(n => n.props?.title === "Sửa bình luận").props.onPress(); elements(row()).find(n => n.props?.label === "Sửa bình luận").props.onChangeText("Edited");
+  const menu = openMenu(elements(row())); expect(menu.map(o => o.label)).toEqual(["Chỉnh sửa bình luận", "Xóa bình luận"]); expect(menu[1]!.destructive).toBe(true);
+  pick(menu, "Chỉnh sửa bình luận"); elements(row()).find(n => n.props?.label === "Sửa bình luận").props.onChangeText("Edited");
   elements(row()).find(n => n.props?.title === "Lưu bình luận").props.onPress(); expect(mutate).toHaveBeenCalledWith({ owner: "scope", action: { kind: "updateComment", target, comment: rowProps.comment, content: "Edited" } }, expect.any(Object));
   expect(elements(row()).some(n => n.props?.label === "Sửa bình luận")).toBe(true); mutate.mock.calls[0]![1].onSuccess(); expect(elements(row()).some(n => n.props?.label === "Sửa bình luận")).toBe(false); expect(router.push).not.toHaveBeenCalled();
 });
 
 test("other authors never get edit/delete while reply stays inline", () => {
   const onReply = jest.fn(); const props = { ...rowProps, comment: { ...rowProps.comment, author: { user_id: 99 } }, onReply };
-  const nodes = elements(row(props)); expect(nodes.some(n => n.props?.title === "Tùy chọn bình luận")).toBe(true); expect(nodes.some(n => /^(Sửa|Xóa) bình luận$/.test(n.props?.title ?? ""))).toBe(false); nodes.find(n => n.props?.title === "Trả lời").props.onPress(); expect(onReply).toHaveBeenCalledWith(props.comment); expect(router.push).not.toHaveBeenCalled();
+  const nodes = elements(row(props)); expect(openMenu(nodes).map(o => o.label)).toEqual(["Báo cáo bình luận"]); nodes.find(n => n.props?.label === "Trả lời").props.onPress(); expect(onReply).toHaveBeenCalledWith(props.comment); expect(router.push).not.toHaveBeenCalled();
 });
 
 test("comment delete still requires confirmation and rejects a late action after logout", () => {
   const mutate = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate } as any);
-  elements(row()).find(n => n.props?.title === "Tùy chọn bình luận").props.onPress(); elements(row()).find(n => n.props?.title === "Xóa bình luận").props.onPress(); expect(mutate).not.toHaveBeenCalled();
+  pick(openMenu(elements(row())), "Xóa bình luận"); expect(mutate).not.toHaveBeenCalled();
   jest.mocked(questionBankScope).mockReturnValue(null); jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Xóa")!.onPress!(); expect(mutate).not.toHaveBeenCalled();
 });
 
 
 test("switching sort resets the destination query and pagination dedupes by comment ID", () => {
-  expect(elements(panel()).find(n => n.props?.title === "Mới nhất").props.selected).toBe(true);
-  elements(panel()).find(n => n.props?.title === "Cũ nhất").props.onPress();
+  const sorter = () => elements(panel()).find(n => /^Đang xếp/.test(n.props?.accessibilityLabel ?? ""));
+  expect(sorter().props.accessibilityLabel).toContain("mới nhất trước");
+  sorter().props.onPress();
   expect(resetCommentSort).toHaveBeenLastCalledWith("scope", target, undefined, "oldest");
   expect(elements(panel()).find(n => n.type === CommentThread).props.sort).toBe("oldest");
-  elements(panel()).find(n => n.props?.title === "Mới nhất").props.onPress();
+  sorter().props.onPress();
   expect(resetCommentSort).toHaveBeenLastCalledWith("scope", target, undefined, "newest");
 
   state.resetState();
@@ -128,8 +158,8 @@ test.each(["hidden", "deleted"] as const)("a %s row hides its media and text whi
   const props = { ...rowProps, comment: { ...rowProps.comment, [flag]: true, media_url: "https://example.org/private.png", reply_count: 1 } };
   const nodes = elements(row(props));
   expect(nodes.some(n => n.props?.children === "Original" || n.props?.uri === props.comment.media_url)).toBe(false);
-  expect(nodes.some(n => n.props?.title === "Tùy chọn bình luận")).toBe(false);
-  expect(nodes.some(n => n.props?.title === "Xem phản hồi (1)")).toBe(true);
+  expect(nodes.some(n => n.props?.accessibilityLabel === "Tùy chọn bình luận")).toBe(false);
+  expect(nodes.some(n => n.props?.accessibilityLabel === "Xem phản hồi (1)")).toBe(true);
 });
 
 test.each(["keep", "replace", "remove"] as const)("editing can %s the existing image", action => {
@@ -137,8 +167,7 @@ test.each(["keep", "replace", "remove"] as const)("editing can %s the existing i
   jest.mocked(useSocialWrite).mockReturnValue({ mutate, reset: jest.fn() } as any);
   const oldUrl = "https://example.org/old.png", newUrl = "https://example.org/new.png";
   const props = { ...rowProps, comment: { ...rowProps.comment, media_url: oldUrl } };
-  elements(row(props)).find(n => n.props?.title === "Tùy chọn bình luận").props.onPress();
-  elements(row(props)).find(n => n.props?.title === "Sửa bình luận").props.onPress();
+  pick(openMenu(elements(row(props))), "Chỉnh sửa bình luận");
   const attachment = elements(row(props)).find(n => n.type === "CommentAttachment");
   expect(attachment.props.uri).toBe(oldUrl);
   if (action === "replace") jest.mocked(useCommentUpload).mock.calls.at(-1)![1](newUrl);

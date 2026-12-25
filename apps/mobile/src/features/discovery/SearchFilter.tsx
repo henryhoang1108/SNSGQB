@@ -23,8 +23,8 @@ export function SearchFilter({ value, onChange, input, onInputChange, onSubmit }
           onPress={() => { if (!checked) onChange(option); }} hitSlop={4}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17,
             backgroundColor: checked ? c.primaryDark : c.surface, borderWidth: checked ? 0 : 1, borderColor: c.divider, opacity: pressed ? 0.75 : 1 })}>
-          <Icon name={filterIcons[option]} size={13} color={checked ? c.onHero : c.primaryDark} />
-          <Text style={{ color: checked ? c.onHero : c.textPrimary, fontSize: 13, fontWeight: checked ? "700" : "500" }}>{searchLabels[option]}</Text>
+          <Icon name={filterIcons[option]} size={13} color={checked ? c.onPrimaryDark : c.primaryDark} />
+          <Text style={{ color: checked ? c.onPrimaryDark : c.textPrimary, fontSize: 13, fontWeight: checked ? "700" : "500" }}>{searchLabels[option]}</Text>
         </Pressable>;
       })}
     </ScrollView>

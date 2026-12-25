@@ -48,11 +48,13 @@ export function useRoomComposer(owner: string, id: number | null, active: boolea
         }
       } catch (e) { if (current()) { setError(chatError(e)); setUploadFailed(true); } } finally { finish(); }
     },
-    send: async () => {
-      if (!current() || !id || lock.current || uncertain || uploadFailed || (!draft.trim() && !attachments.length)) return;
+    /** Sends the draft; `text` sends a one-off message (the 👍 button) and leaves the draft untouched. */
+    send: async (text?: string) => {
+      const quick = text != null;
+      if (!current() || !id || lock.current || uncertain || uploadFailed || (quick ? !text.trim() : !draft.trim() && !attachments.length)) return;
       const controller = start();
       try {
-        await sendChatMessage(owner, id, { content: draft, message_type: attachments[0]?.kind ?? "TEXT",
+        await sendChatMessage(owner, id, quick ? { content: text, message_type: "TEXT" } : { content: draft, message_type: attachments[0]?.kind ?? "TEXT",
           ...(attachments.length ? { media_urls: attachments.map(item => item.url) } : {}), ...(replyId == null ? {} : { reply_to_message_id: replyId }) }, controller.signal, current);
         if (current()) { clear(); void invalidateChat(owner, id); }
       } catch (e) { if (current()) {

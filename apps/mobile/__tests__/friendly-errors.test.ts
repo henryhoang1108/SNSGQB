@@ -37,3 +37,10 @@ test("notification types added to the live API are accepted", () => {
   ] });
   expect(page.items.map((n: { type: unknown }) => n.type)).toEqual(["COMMENT_REPLY", "FRIEND_ACCEPTED"]);
 });
+
+test("server wording about request parameters never reaches the screen", () => {
+  for (const text of ["Tham số 'after' không đúng kiểu dữ liệu", "Giá trị 'limit' vượt quá giới hạn", "Sai định dạng tham số truy vấn"]) {
+    expect(isFriendlyText(text)).toBe(false);
+  }
+  expect(isFriendlyText("Bạn đã trả lời câu hỏi này rồi.")).toBe(true);
+});

@@ -6,7 +6,7 @@ const str = z.string().nullish();
 export const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const searchType = z.enum(["ALL", "USER", "POST", "SUBJECT", "QUESTION", "SESSION"]);
 export type SearchType = z.infer<typeof searchType>;
-export const searchLabels: Record<SearchType, string> = { ALL: "Tất cả", USER: "Người dùng", POST: "Bài viết", SUBJECT: "Môn học", QUESTION: "Câu hỏi", SESSION: "Phiên câu hỏi" };
+export const searchLabels: Record<SearchType, string> = { ALL: "Tất cả", USER: "Mọi người", POST: "Bài viết", SUBJECT: "Môn học", QUESTION: "Câu hỏi", SESSION: "Phiên câu hỏi" };
 export const searchResult = z.object({ type: searchType.nullish(), relevance_score: z.number().nullish(), user: searchUserSchema.nullish(),
   post: z.object({ post_id: num, content: str, author_id: num, author_name: str, author_avatar_url: str, post_type: z.enum(["LEARNING_VIDEO", "SOCIAL_POST", "QUESTION_APPROVED_NOTIFICATION", "LEADERBOARD_HONOR"]).nullish(), media_urls: z.array(z.string()).nullish(), react_count: num, comment_count: num, created_at: str }).nullish(),
   subject: z.object({ subject_id: num, subject_name: str, subject_code: str }).nullish(),
@@ -43,17 +43,17 @@ export function searchSummary(item: SearchResult) {
     default: return { title: "Kết quả chưa xác định", body: null };
   }
 }
-export const notificationType = z.enum(["FRIEND_REQUEST", "NEW_COMMENT", "COMMENT_REPLY", "FRIEND_ACCEPTED", "QUESTION_APPROVED", "EARNED_BADGE", "BADGE_REVOKED", "QUESTION_ERROR_PENALTY", "GAME5_SEMESTER_RECAP", "LEADERBOARD_HONOR", "REPORT_REVIEWED", "MODERATION_NOTICE"]);
+export const notificationType = z.enum(["FRIEND_REQUEST", "NEW_COMMENT", "COMMENT_REPLY", "FRIEND_ACCEPTED", "QUESTION_APPROVED", "EARNED_BADGE", "BADGE_REVOKED", "QUESTION_ERROR_REPORTED", "QUESTION_ERROR_PENALTY", "GAME5_SEMESTER_RECAP", "LEADERBOARD_HONOR", "REPORT_REVIEWED", "MODERATION_NOTICE"]);
 export const notificationLabels: Record<z.infer<typeof notificationType>, string> = {
   FRIEND_REQUEST: "Lời mời kết bạn", NEW_COMMENT: "Bình luận mới", COMMENT_REPLY: "Trả lời bình luận", FRIEND_ACCEPTED: "Đã chấp nhận kết bạn", QUESTION_APPROVED: "Câu hỏi được duyệt",
-  EARNED_BADGE: "Huy hiệu", BADGE_REVOKED: "Thu hồi huy hiệu", QUESTION_ERROR_PENALTY: "Điều chỉnh câu hỏi",
+  EARNED_BADGE: "Huy hiệu", BADGE_REVOKED: "Thu hồi huy hiệu", QUESTION_ERROR_REPORTED: "Báo lỗi câu hỏi", QUESTION_ERROR_PENALTY: "Điều chỉnh câu hỏi",
   GAME5_SEMESTER_RECAP: "Tổng kết học kỳ", LEADERBOARD_HONOR: "Vinh danh",
   REPORT_REVIEWED: "Kết quả xử lý báo cáo", MODERATION_NOTICE: "Thông báo kiểm duyệt",
 };
-export const notificationSchema = z.object({ notification_id: num, type: notificationType.nullish(), title: str, body: str, icon_url: str, read_at: str, created_at: str,
+export const notificationSchema = z.object({ notification_id: num, type: notificationType.nullish().catch(null), title: str, body: str, icon_url: str, read_at: str, created_at: str,
   actor: z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str }).nullish(),
-  target: z.object({ type: z.enum(["BADGE", "SESSION", "POST", "QUESTION", "USER", "CONVERSATION"]).nullish(), target_id: num, url: str }).nullish(),
-  metadata: z.object({ confirmed_questions: z.array(z.object({ question_id: num, subject_name: str, question_snippet: str, points: z.number().nullish() })).nullish() }).nullish(),
+  target: z.object({ type: z.enum(["BADGE", "SESSION", "POST", "QUESTION", "USER", "CONVERSATION"]).nullish().catch(null), target_id: num, url: str }).nullish(),
+  metadata: z.object({ confirmed_questions: z.array(z.object({ question_id: num, subject_name: str, question_snippet: str, points: z.number().nullish() })).nullish() }).nullish().catch(null),
 });
 export const notificationPageSchema = z.object({ items: z.array(notificationSchema).nullish(), pagination, unread_count: z.number().int().nonnegative().nullish() });
 export const readAck = z.object({ notification_id: num, read_at: str, unread_count: z.number().int().nonnegative().nullish(), read: z.boolean().nullish() });

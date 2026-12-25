@@ -27,7 +27,7 @@ const typeStyles: Record<NonNullable<Notification["type"]>, { icon: IconName; to
   FRIEND_REQUEST: { icon: "groupAdd", tone: "info" }, NEW_COMMENT: { icon: "comment", tone: "primary" },
   COMMENT_REPLY: { icon: "reply", tone: "primary" }, FRIEND_ACCEPTED: { icon: "groupAdd", tone: "success" },
   QUESTION_APPROVED: { icon: "check", tone: "success" }, EARNED_BADGE: { icon: "medal", tone: "warning" },
-  BADGE_REVOKED: { icon: "medal", tone: "danger" }, QUESTION_ERROR_PENALTY: { icon: "warning", tone: "danger" },
+  BADGE_REVOKED: { icon: "medal", tone: "danger" }, QUESTION_ERROR_REPORTED: { icon: "warning", tone: "warning" }, QUESTION_ERROR_PENALTY: { icon: "warning", tone: "danger" },
   GAME5_SEMESTER_RECAP: { icon: "trophy", tone: "accent" }, LEADERBOARD_HONOR: { icon: "trophy", tone: "warning" },
   REPORT_REVIEWED: { icon: "check", tone: "info" }, MODERATION_NOTICE: { icon: "info", tone: "danger" },
 };

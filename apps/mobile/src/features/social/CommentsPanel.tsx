@@ -18,48 +18,49 @@ import { socialError } from "./service";
 import { SocialImage } from "./components";
 import { CommentAttachment, CommentImageButton, CommentImagePreview, useCommentUpload } from "./CommentAttachment";
 import { confirmDiscardChanges } from "@/hooks/useUnsavedChanges";
+import { showActionSheet } from "@/components/actionSheet";
 
+/**
+ * Comments laid out like a social feed: replies open inline under their comment instead of on a separate page,
+ * and "Trả lời" points the single composer at that comment. A link from a notification still opens that one thread first.
+ */
 export function CommentsPanel({ owner, target, initialParentId }: { owner: string; target: CommentTarget; initialParentId?: number }) {
-  const [threads, setThreads] = useState<{ id: number; comment?: Comment }[]>(initialParentId == null ? [] : [{ id: initialParentId }]);
+  const [focusId, setFocusId] = useState<number | undefined>(initialParentId);
   const [sort, setSort] = useState<CommentSort>("newest");
   const [drafts, setDrafts] = useState<Record<string, { content?: string; media?: string }>>({});
-  const thread = threads.at(-1);
-  const linkedParent = useLinkedCommentParent(owner, target, thread && !thread.comment ? thread.id : undefined);
-  const parent = thread?.comment ?? linkedParent.data ?? undefined;
-  const draftKey = String(thread?.id ?? "root");
+  const [replyTo, setReplyTo] = useState<Comment>();
+  const [expanded, setExpanded] = useState<Set<number>>(new Set(initialParentId == null ? [] : [initialParentId]));
+  const linkedParent = useLinkedCommentParent(owner, target, focusId);
+  const parent = focusId == null ? undefined : linkedParent.data ?? undefined;
+  const draftKey = String(focusId ?? "root");
   const { colors: c } = useAppTheme();
   function selectSort(value: CommentSort) {
     if (value === sort || owner !== questionBankScope()) return;
-    void resetCommentSort(owner, target, thread?.id, value);
+    void resetCommentSort(owner, target, focusId, value);
     setSort(value);
   }
+  const toggle = (id: number, open?: boolean) => setExpanded(previous => {
+    const next = new Set(previous); if (open ?? !next.has(id)) next.add(id); else next.delete(id); return next;
+  });
   return <View style={{ flex: 1 }}>
-    {thread && <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: c.divider }}>
-      <AppButton compact icon="back" title={threads.length === 1 ? "Quay lại tất cả bình luận" : "Quay lại phản hồi trước"} variant="ghost" style={{ alignSelf: "flex-start" }} onPress={() => setThreads(previous => previous.slice(0, -1))} />
-      {parent && <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 4 }}>
-        <Avatar uri={parent.author?.avatar_url} name={parent.author?.full_name} size={30} />
-        <View style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: c.surfaceMuted, gap: 2 }}>
-          <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 13, fontWeight: "700" }}>{parent.author?.full_name ?? "Thành viên"}</Text>
-          <Text numberOfLines={3} style={{ color: isUnavailableComment(parent) ? c.textMuted : c.textPrimary, fontSize: 14, lineHeight: 20, fontStyle: isUnavailableComment(parent) ? "italic" : "normal" }}>
-            {isUnavailableComment(parent) ? (parent.deleted ? "Bình luận đã bị xóa" : "Bình luận đã bị ẩn") : parent.content || "Bình luận có ảnh"}</Text>
-        </View>
-      </View>}
+    {focusId != null ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.divider }}>
+      <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, fontWeight: "600" }}>Phản hồi của một bình luận</Text>
+      <TextAction title="Xem tất cả bình luận" strong onPress={() => { setFocusId(undefined); setReplyTo(undefined); }} />
+    </View> : <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingTop: 6, paddingBottom: 2 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={sort === "newest" ? "Đang xếp mới nhất trước, chạm để xếp cũ nhất trước" : "Đang xếp cũ nhất trước, chạm để xếp mới nhất trước"}
+        hitSlop={8} onPress={() => selectSort(sort === "newest" ? "oldest" : "newest")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: "700" }}>{sort === "newest" ? "Mới nhất" : "Cũ nhất"}</Text>
+        <Icon name="chevronDown" size={13} color={c.textPrimary} />
+      </Pressable>
     </View>}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 4 }}>
-      <Text style={{ flex: 1, color: c.textMuted, fontSize: 12, fontWeight: "600" }}>{thread ? "PHẢN HỒI" : "BÌNH LUẬN"}</Text>
-      <AppButton compact title="Mới nhất" variant="ghost" selected={sort === "newest"} onPress={() => selectSort("newest")} />
-      <AppButton compact title="Cũ nhất" variant="ghost" selected={sort === "oldest"} onPress={() => selectSort("oldest")} />
-    </View>
-    <CommentThread key={draftKey} owner={owner} target={target} parentId={thread?.id} parent={parent} resolvingParent={!!thread && !thread.comment && linkedParent.isLoading} sort={sort}
+    <CommentThread key={draftKey} owner={owner} target={target} parentId={focusId} parent={parent} resolvingParent={focusId != null && linkedParent.isLoading} sort={focusId != null ? "oldest" : sort}
       draft={drafts[draftKey]?.content ?? ""} draftMedia={drafts[draftKey]?.media ?? ""}
       onDraftChange={content => setDrafts(values => ({ ...values, [draftKey]: { ...values[draftKey], content } }))}
       onDraftMediaChange={media => setDrafts(values => ({ ...values, [draftKey]: { ...values[draftKey], media } }))}
-      onReply={comment => {
-        if (comment.comment_id != null && matchesCommentTarget(comment, target)) {
-          const id = comment.comment_id;
-          setThreads(previous => previous.some(entry => entry.id === id) ? previous : [...previous, { id, comment }]);
-        }
-      }} />
+      replyTo={replyTo} onCancelReply={() => setReplyTo(undefined)}
+      onReplied={comment => { if (comment.comment_id != null) toggle(comment.comment_id, true); setReplyTo(undefined); }}
+      expandedIds={expanded} onToggleReplies={toggle}
+      onReply={comment => { if (comment.comment_id != null && matchesCommentTarget(comment, target) && !isUnavailableComment(comment)) setReplyTo(comment); }} />
   </View>;
 }
 
@@ -89,9 +90,11 @@ function QueuedComments({ target, parentId }: { target: CommentTarget; parentId?
   </View>;
 }
 
-export function CommentThread({ owner, target, parentId, parent, resolvingParent = false, sort = "newest", onReply, draft, onDraftChange, draftMedia, onDraftMediaChange }: {
+export function CommentThread({ owner, target, parentId, parent, resolvingParent = false, sort = "newest", onReply, draft, onDraftChange, draftMedia, onDraftMediaChange,
+  replyTo, onCancelReply, onReplied, expandedIds, onToggleReplies }: {
   owner: string; target: CommentTarget; parentId?: number; parent?: Comment; resolvingParent?: boolean; sort?: CommentSort; onReply: (comment: Comment) => void;
   draft?: string; onDraftChange?: (value: string) => void; draftMedia?: string; onDraftMediaChange?: (value: string) => void;
+  replyTo?: Comment; onCancelReply?: () => void; onReplied?: (parent: Comment) => void; expandedIds?: Set<number>; onToggleReplies?: (id: number, open?: boolean) => void;
 }) {
   const { colors: c } = useAppTheme(); const query = useComments(target, parentId, sort, parent, !resolvingParent); const mutation = useSocialWrite();
   const me = useAuthStore(state => state.user);
@@ -104,7 +107,9 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
   const upload = useCommentUpload(owner, setMedia, setError);
   const seen = new Set<number>();
   const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
-  const canWrite = !denied && (parentId == null || (parent?.comment_id === parentId && matchesCommentTarget(parent, target) && !isUnavailableComment(parent)));
+  const writeParent = replyTo ?? parent;
+  const canWrite = !denied && (replyTo ? matchesCommentTarget(replyTo, target) && !isUnavailableComment(replyTo)
+    : parentId == null || (parent?.comment_id === parentId && matchesCommentTarget(parent, target) && !isUnavailableComment(parent)));
   const busy = mutation.isPending || upload.uploading;
   const offline = useNetworkStore(state => state.online) === false;
   const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
@@ -114,15 +119,19 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
       ListHeaderComponent={query.error && !(offline && query.data) ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />
         : <QueuedComments target={target} parentId={parentId} />}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={parentId == null ? "Chưa có bình luận" : "Chưa có phản hồi"} description={canWrite ? (parentId == null ? "Hãy là người đầu tiên chia sẻ ý kiến." : "Viết phản hồi đầu tiên ở ô bên dưới.") : undefined} />}
-      renderItem={({ item }) => <CommentRow owner={owner} target={target} comment={item} onReply={onReply} />}
+      renderItem={({ item }) => <CommentRow owner={owner} target={target} comment={item} onReply={onReply} expandedIds={expandedIds} onToggleReplies={onToggleReplies} />}
       ListFooterComponent={query.hasNextPage ? <AppButton compact icon="plus" title="Tải thêm bình luận" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
     <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10, gap: 8, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.divider }}>
-      {parentId != null && !parent && !denied && !resolvingParent && <Feedback tone="info" message="Mở bình luận cha từ danh sách để gửi phản hồi." />}
+      {parentId != null && !parent && !replyTo && !denied && !resolvingParent && <Feedback tone="info" message="Mở bình luận cha từ danh sách để gửi phản hồi." />}
+      {replyTo && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.textMuted, fontSize: 12.5 }}>Đang trả lời <Text style={{ color: c.textPrimary, fontWeight: "700" }}>{replyTo.author?.full_name ?? "Thành viên"}</Text></Text>
+        {onCancelReply && <TextAction title="Hủy" onPress={onCancelReply} />}
+      </View>}
       {canWrite && <CommentImagePreview uri={media} busy={busy} onRemove={() => setMedia("")} />}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
         <Avatar uri={me?.avatarUrl} name={me?.fullName} size={34} />
         <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", minHeight: 40, paddingLeft: 14, paddingRight: 3, borderRadius: 20, backgroundColor: c.surfaceMuted }}>
-          <View style={{ flex: 1 }}><AppTextInput bare label={parentId == null ? "Viết bình luận" : "Viết phản hồi"} placeholder={!canWrite ? "Không thể bình luận lúc này" : parentId == null ? "Viết bình luận…" : `Trả lời ${parent?.author?.full_name ?? ""}…`.replace(" …", "…")}
+          <View style={{ flex: 1 }}><AppTextInput bare label={writeParent == null ? "Viết bình luận" : "Viết phản hồi"} placeholder={!canWrite ? "Không thể bình luận lúc này" : writeParent == null ? "Viết bình luận…" : `Trả lời ${writeParent.author?.full_name ?? ""}…`.replace(" …", "…")}
             multiline scrollEnabled style={{ fontSize: 15, lineHeight: 20, minHeight: 40, maxHeight: 110, paddingVertical: 10 }} value={content} editable={!busy && canWrite}
             onChangeText={value => { setContent(value); setError(null); mutation.reset(); }} /></View>
           {canWrite && <View style={{ paddingBottom: 3 }}><CommentImageButton uploading={upload.uploading} disabled={busy} hasImage={!!media} onChoose={upload.choose} /></View>}
@@ -132,11 +141,12 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
           const parsed = commentWriteSchema.safeParse({ content, media_url: media || undefined }); if (!parsed.success) { setError(socialError(parsed.error)); return; }
           // Offline: keep it on this device and send it, once, when the network is back.
           if (offline) {
-            enqueue({ kind: "comment", target, content: parsed.data.content ?? content, ...(parent ? { parent } : {}), ...(media ? { mediaUrl: media } : {}) });
-            setContent(""); setMedia(""); setError(null); showToast("Đã lưu bình luận · sẽ gửi khi có mạng", "info"); return;
+            enqueue({ kind: "comment", target, content: parsed.data.content ?? content, ...(writeParent ? { parent: writeParent } : {}), ...(media ? { mediaUrl: media } : {}) });
+            setContent(""); setMedia(""); setError(null); if (replyTo) onReplied?.(replyTo); showToast("Đã lưu bình luận · sẽ gửi khi có mạng", "info"); return;
           }
           sending.current = true;
-          mutation.mutate({ owner, action: { kind: "comment", target, parent, content, ...(media ? { mediaUrl: media } : {}) } }, { onSuccess: () => { if (owner === questionBankScope()) { setContent(""); setMedia(""); } }, onSettled: () => { sending.current = false; } });
+          const answered = replyTo;
+          mutation.mutate({ owner, action: { kind: "comment", target, parent: writeParent, content, ...(media ? { mediaUrl: media } : {}) } }, { onSuccess: () => { if (owner === questionBankScope()) { setContent(""); setMedia(""); if (answered) onReplied?.(answered); } }, onSettled: () => { sending.current = false; } });
         }} />
       </View>
       {countWords(content) > 400 && <Text style={{ color: countWords(content) > 500 ? c.danger : c.warning, fontSize: 11, textAlign: "right" }}>{countWords(content)}/500 từ</Text>}
@@ -145,10 +155,16 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
   </View>;
 }
 
-export function CommentRow({ owner, target, comment, onReply }: { owner: string; target: CommentTarget; comment: Comment; onReply: (comment: Comment) => void }) {
+export function CommentRow({ owner, target, comment, onReply, depth = 0, expandedIds, onToggleReplies }: {
+  owner: string; target: CommentTarget; comment: Comment; onReply: (comment: Comment) => void; depth?: number;
+  expandedIds?: Set<number>; onToggleReplies?: (id: number, open?: boolean) => void;
+}) {
   const { colors: c } = useAppTheme(); const userId = useAuthStore(s => s.user?.userId); const mutation = useSocialWrite();
   const undoHidden = useUndoHidden(comment.comment_id != null ? `comment:${comment.comment_id}` : null);
-  const [menu, setMenu] = useState(false); const [editing, setEditing] = useState(false); const [content, setContent] = useState(comment.content ?? ""); const [media, setMedia] = useState(comment.media_url ?? ""); const [error, setError] = useState<string | null>(null); const saving = useRef(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const repliesOpen = comment.comment_id != null && (expandedIds ? expandedIds.has(comment.comment_id) : localOpen);
+  const toggleReplies = () => { if (comment.comment_id == null) return; if (onToggleReplies) onToggleReplies(comment.comment_id); else setLocalOpen(value => !value); };
+  const [editing, setEditing] = useState(false); const [content, setContent] = useState(comment.content ?? ""); const [media, setMedia] = useState(comment.media_url ?? ""); const [error, setError] = useState<string | null>(null); const saving = useRef(false);
   const upload = useCommentUpload(owner, setMedia, setError);
   const unavailable = isUnavailableComment(comment);
   const mine = isMine(comment.author, userId) && !unavailable && comment.comment_id != null;
@@ -158,10 +174,23 @@ export function CommentRow({ owner, target, comment, onReply }: { owner: string;
   const openAuthor = author?.user_id != null && author.user_id > 0 ? () => router.push({ pathname: "/social/user", params: { userId: String(author.user_id) } }) : undefined;
   const replies = comment.reply_count ?? comment.replies?.length ?? 0;
   const time = formatRelativeTime(comment.created_at);
+  const startEdit = () => { if (owner !== questionBankScope()) return; setContent(comment.content ?? ""); setMedia(comment.media_url ?? ""); setEditing(true); setError(null); mutation.reset(); };
+  const confirmDelete = () => Alert.alert("Xóa bình luận?", "Bạn có thể hoàn tác trong vài giây sau khi xóa.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
+    if (owner !== questionBankScope() || comment.comment_id == null) return;
+    scheduleUndoable({ key: `comment:${comment.comment_id}`, label: "Đã xóa bình luận",
+      commit: () => mutation.mutateAsync({ owner, action: { kind: "deleteComment", target, comment } }).then(() => true, () => false),
+      onFail: () => showToast("Chưa xóa được bình luận. Vui lòng thử lại.", "error") });
+  } }]);
+  const report = () => router.push({ pathname: "/social/report", params: { targetType: "COMMENT", targetId: String(comment.comment_id), ...(author?.user_id != null ? { authorId: String(author.user_id) } : {}) } });
+  const openMenu = () => {
+    if (editing || mutation.isPending) return;
+    if (mine) showActionSheet(undefined, [{ label: "Chỉnh sửa bình luận", onPress: startEdit }, { label: "Xóa bình luận", destructive: true, onPress: confirmDelete }]);
+    else if (canReport) showActionSheet(undefined, [{ label: "Báo cáo bình luận", destructive: true, onPress: report }]);
+  };
   if (undoHidden) return null;
-  return <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 7 }}>
+  return <View style={{ flexDirection: "row", gap: depth ? 8 : 10, paddingHorizontal: depth ? 0 : 14, paddingVertical: depth ? 5 : 7 }}>
     <Pressable accessibilityRole={openAuthor ? "button" : undefined} accessibilityLabel={`Xem hồ sơ ${author?.full_name ?? "tác giả"}`} disabled={!openAuthor} onPress={openAuthor}>
-      <Avatar uri={author?.avatar_url} frameUri={author?.frame_url} name={author?.full_name} size={34} />
+      <Avatar uri={author?.avatar_url} frameUri={author?.frame_url} name={author?.full_name} size={depth ? 26 : 34} />
     </Pressable>
     <View style={{ flex: 1, gap: 4 }}>
       {editing ? <View style={{ padding: 12, borderRadius: 16, gap: 8, borderWidth: 1, borderColor: c.primaryDark, backgroundColor: c.surface }}>
@@ -178,7 +207,7 @@ export function CommentRow({ owner, target, comment, onReply }: { owner: string;
           }} />
         </View>
       </View> : <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        <Pressable accessibilityLabel={unavailable ? undefined : `${author?.full_name ?? "Thành viên"}: ${comment.content ?? "ảnh"}`} disabled={!mine && !canReport} delayLongPress={350} onLongPress={() => setMenu(true)}
+        <Pressable accessibilityLabel={unavailable ? undefined : `${author?.full_name ?? "Thành viên"}: ${comment.content ?? "ảnh"}`} disabled={!mine && !canReport} delayLongPress={350} onLongPress={openMenu}
           style={{ flexShrink: 1, alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, backgroundColor: c.surfaceMuted, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
             <Text numberOfLines={1} style={{ flexShrink: 1, color: c.textPrimary, fontSize: 13, fontWeight: "700" }}>{author?.full_name ?? "Thành viên"}</Text>
@@ -189,30 +218,49 @@ export function CommentRow({ owner, target, comment, onReply }: { owner: string;
           {unavailable ? <Text style={{ color: c.textMuted, fontSize: 14, fontStyle: "italic" }}>{comment.deleted ? "Bình luận đã bị xóa" : "Bình luận đã bị ẩn"}</Text>
             : comment.content ? <Text selectable style={{ color: c.textPrimary, fontSize: 14, lineHeight: 20 }}>{comment.content}</Text> : null}
         </Pressable>
-        {(mine || canReport) && <AppButton compact iconOnly icon="more" title="Tùy chọn bình luận" variant="ghost" onPress={() => setMenu(value => !value)} />}
+        {(mine || canReport) && <Pressable accessibilityRole="button" accessibilityLabel="Tùy chọn bình luận" hitSlop={10} onPress={openMenu} style={({ pressed }) => ({ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+          <Icon name="more" size={16} color={c.textMuted} />
+        </Pressable>}
       </View>}
       {!editing && !unavailable && comment.media_url && <View style={{ width: 200, borderRadius: 14, overflow: "hidden" }}><SocialImage uri={comment.media_url} /></View>}
       {!editing && <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingLeft: 10 }}>
         {time && <Text accessibilityLabel={formatDateTime(comment.created_at) ?? time} style={{ color: c.textMuted, fontSize: 12 }}>{time}</Text>}
-        {comment.comment_id != null && !unavailable && <TextAction title={`Trả lời${comment.reply_count != null ? ` (${comment.reply_count})` : ""}`} label="Trả lời" onPress={() => onReply(comment)} />}
-      </View>}
-      {menu && canReport && !editing && <View accessibilityLabel="Thao tác bình luận" style={{ flexDirection: "row", alignSelf: "flex-start", gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.divider }}>
-        <AppButton compact icon="warning" title="Báo cáo bình luận" variant="ghost" onPress={() => { setMenu(false); router.push({ pathname: "/social/report", params: { targetType: "COMMENT", targetId: String(comment.comment_id), ...(author?.user_id != null ? { authorId: String(author.user_id) } : {}) } }); }} />
-      </View>}
-      {menu && mine && !editing && <View accessibilityLabel="Thao tác bình luận" style={{ flexDirection: "row", alignSelf: "flex-start", gap: 4, padding: 4, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.divider }}>
-        <AppButton compact icon="edit" title="Sửa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { if (owner !== questionBankScope()) return; setMenu(false); setContent(comment.content ?? ""); setMedia(comment.media_url ?? ""); setEditing(true); setError(null); mutation.reset(); }} />
-        <AppButton compact icon="trash" title="Xóa bình luận" variant="ghost" disabled={mutation.isPending} onPress={() => { setMenu(false); Alert.alert("Xóa bình luận?", "Bình luận sẽ bị xóa vĩnh viễn.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
-          if (owner !== questionBankScope() || comment.comment_id == null) return;
-          scheduleUndoable({ key: `comment:${comment.comment_id}`, label: "Đã xóa bình luận",
-            commit: () => mutation.mutateAsync({ owner, action: { kind: "deleteComment", target, comment } }).then(() => true, () => false),
-            onFail: () => showToast("Chưa xóa được bình luận. Vui lòng thử lại.", "error") });
-        } }]); }} />
+        {comment.comment_id != null && !unavailable && <TextAction title={`Trả lời ${author?.full_name ?? "bình luận"}`} label="Trả lời" onPress={() => onReply(comment)} />}
       </View>}
       {comment.comment_id != null && !editing && (unavailable ? (!!comment.reply_count || !!comment.has_more_replies || !!comment.replies?.length) : replies > 0 || !!comment.has_more_replies) &&
-        <TextAction title={unavailable ? `Xem phản hồi${comment.reply_count != null ? ` (${comment.reply_count})` : ""}` : `Xem ${replies > 0 ? `${replies} ` : ""}phản hồi`}
-          label={`↳ Xem ${replies > 0 ? `${replies} ` : ""}phản hồi`} strong onPress={() => onReply(comment)} />}
+        (repliesOpen ? <InlineReplies owner={owner} target={target} parent={comment} depth={depth + 1} onReply={onReply} expandedIds={expandedIds} onToggleReplies={onToggleReplies} onHide={toggleReplies} />
+          : <Pressable accessibilityRole="button" accessibilityLabel={unavailable ? `Xem phản hồi${comment.reply_count != null ? ` (${comment.reply_count})` : ""}` : `Xem ${replies > 0 ? `${replies} ` : ""}phản hồi`}
+            onPress={toggleReplies} hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingTop: 2, opacity: pressed ? 0.6 : 1 })}>
+            <View style={{ width: 22, height: 1, backgroundColor: c.textMuted }} />
+            <Text style={{ color: c.textSecondary, fontSize: 12.5, fontWeight: "700" }}>Xem {replies > 0 ? `${replies} ` : ""}phản hồi</Text>
+          </Pressable>)}
+      {comment.comment_id != null && !editing && repliesOpen && !(unavailable ? (!!comment.reply_count || !!comment.has_more_replies || !!comment.replies?.length) : replies > 0 || !!comment.has_more_replies) &&
+        <InlineReplies owner={owner} target={target} parent={comment} depth={depth + 1} onReply={onReply} expandedIds={expandedIds} onToggleReplies={onToggleReplies} onHide={toggleReplies} />}
       <Feedback tone="error" message={error || (mutation.error && mutation.variables?.owner === owner ? socialError(mutation.error) : null)} />
     </View>
+  </View>;
+}
+
+/** Replies of one comment, oldest first, nested under it. Deeper levels stop indenting so text never gets too narrow. */
+function InlineReplies({ owner, target, parent, depth, onReply, expandedIds, onToggleReplies, onHide }: {
+  owner: string; target: CommentTarget; parent: Comment; depth: number; onReply: (comment: Comment) => void;
+  expandedIds?: Set<number>; onToggleReplies?: (id: number, open?: boolean) => void; onHide: () => void;
+}) {
+  const { colors: c } = useAppTheme();
+  const query = useComments(target, parent.comment_id ?? undefined, "oldest", parent);
+  const seen = new Set<number>();
+  const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
+  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? parent.replies ?? []).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
+  return <View style={{ marginLeft: depth > 2 ? -34 : 0, paddingTop: 2 }}>
+    {rows.map((reply, i) => <CommentRow key={reply.comment_id ?? `reply:${i}`} owner={owner} target={target} comment={reply} onReply={onReply} depth={depth} expandedIds={expandedIds} onToggleReplies={onToggleReplies} />)}
+    {query.isPending && !rows.length && <Text style={{ color: c.textMuted, fontSize: 12.5, paddingVertical: 4 }}>Đang tải phản hồi…</Text>}
+    {query.error && !denied && <TextAction title="Không tải được phản hồi · Thử lại" onPress={() => void query.refetch()} />}
+    <QueuedComments target={target} parentId={parent.comment_id ?? undefined} />
+    {/* One "hide" link for the whole open branch: nested levels close together with their top comment. */}
+    {(query.hasNextPage || depth === 1) && <View style={{ flexDirection: "row", gap: 16, paddingTop: 2 }}>
+      {query.hasNextPage && <TextAction title="Xem thêm phản hồi" strong onPress={() => void query.fetchNextPage()} />}
+      {depth === 1 && <TextAction title="Ẩn phản hồi" onPress={onHide} />}
+    </View>}
   </View>;
 }
 

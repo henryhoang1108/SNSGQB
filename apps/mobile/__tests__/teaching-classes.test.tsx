@@ -1,6 +1,8 @@
 jest.mock("react-native", () => ({ Text: "Text", View: "View" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn() }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/Chip", () => ({ Chip: "Chip", SearchField: "SearchField" }));
+jest.mock("@/components/PressableCard", () => ({ PressableCard: "PressableCard", ListHero: "ListHero" }));
 jest.mock("@/components/SegmentedControl", () => ({ SegmentedControl: "SegmentedControl" }));
 jest.mock("@/components/ui", () => ({
   AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState",
@@ -62,7 +64,11 @@ afterEach(async () => {
 function render(screen: ReactElement) {
   return act(async () => root.render(<QueryClientProvider client={client}>{screen}</QueryClientProvider>));
 }
-function button(title: string) { return root.container.queryAll(n => n.type === "AppButton" && n.props.title === title)[0]; }
+function button(title: string) {
+  return root.container.queryAll(n => (n.type === "AppButton" || n.type === "Chip") && n.props.title === title)[0]
+    ?? root.container.queryAll(n => n.type === "PressableCard" && String(n.props.accessibilityLabel).startsWith(title))[0]
+    ?? root.container.queryAll(n => n.type === "ListHero" && n.props.action?.title === title).map(n => ({ props: { onPress: n.props.action.onPress, disabled: false } as Record<string, any> }))[0];
+}
 function field(label: string) { return root.container.queryAll(n => n.type === "AppTextInput" && n.props.label === label)[0]; }
 function tabs(label: string) { return root.container.queryAll(n => n.type === "SegmentedControl" && n.props.label === label)[0]; }
 async function waitFor(check: () => void) {
@@ -87,7 +93,7 @@ test("teaching catalog opens detail, filters own history by semester and loads t
   await waitFor(() => expect(button("Xem lớp")).toBeDefined());
   await act(async () => button("Xem lớp")!.props.onPress());
   expect(router.push).toHaveBeenCalledWith({ pathname: "/question/course-classes/[classId]", params: { classId: "42" } });
-  await act(async () => tabs("Phạm vi học kỳ")!.props.onChange("history"));
+  await act(async () => button("Mọi học kỳ")!.props.onPress());
   await waitFor(() => expect(button("2025")).toBeDefined());
   await act(async () => button("2025")!.props.onPress());
   await waitFor(() => expect(api.get).toHaveBeenCalledWith(path + "/my-classes", { semester_id: 20 }, expect.anything()));

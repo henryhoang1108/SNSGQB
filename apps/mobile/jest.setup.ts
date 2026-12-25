@@ -41,3 +41,4 @@ jest.mock("@/store/prefs.store", () => {
   const usePrefsStore = Object.assign((selector?: (s: typeof state) => unknown) => selector ? selector(state) : state, { getState: () => state, setState: jest.fn() });
   return { usePrefsStore };
 });
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));

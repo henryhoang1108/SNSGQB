@@ -4,7 +4,9 @@ jest.mock("react", () => {
   return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(), useMemo: (compute: () => unknown) => compute(),
     useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; }, useRef: (initial: any) => cells[cell({ current: initial })] };
 });
-jest.mock("react-native", () => ({ ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() } }));
+jest.mock("react-native", () => ({ ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", TextInput: "TextInput", Text: "Text", View: "View", Pressable: "Pressable", KeyboardAvoidingView: "KeyboardAvoidingView", Platform: { OS: "ios" }, AppState: { currentState: "active", addEventListener: jest.fn() }, Alert: { alert: jest.fn() },
+  Modal: "Modal", AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(true) }, useWindowDimensions: () => ({ width: 390, height: 844 }), PanResponder: { create: () => ({ panHandlers: {} }) },
+  Animated: { View: "AnimatedView", Value: class { setValue() {} stopAnimation() {} interpolate() { return 0; } }, spring: () => ({ start: () => {} }), timing: () => ({ start: (done?: () => void) => done?.() }) } }));
 jest.mock("expo-image", () => ({ Image: "PrivateImage" }));
 jest.mock("../src/features/chat/hidden-vault", () => ({ useHiddenVault: () => mockVault, isHiddenVaultOpen: () => false, leaveHiddenRoom: jest.fn() }));
 const mockRoute: { conversationId: string; vault?: string } = { conversationId: "4" };
@@ -176,7 +178,8 @@ test("chat shortcuts use icons only and preserve their real navigation destinati
 });
 test("room does not send an empty draft or fabricate a delivered message", () => {
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_id: 4, messages: [{ message_id: 9, sender_id: 2, content: "Server text" }] }] } } as any);
-  const room = expand(RoomScreen()); const button = elements(room).find(n => n.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(true);
+  const room = expand(RoomScreen()); expect(elements(room).some(n => n.props?.title === "Gửi tin nhắn")).toBe(false);
+  expect(elements(room).some(n => n.props?.accessibilityLabel === "Gửi biểu tượng thích")).toBe(true);
   const list = elements(room).find(n => n.type === "FlatList"); expect(list.props.data).toHaveLength(1); expect(list.props.data[0].message_id).toBe(9);
 });
 
@@ -205,16 +208,14 @@ test("the room shows one shared date above each day, even when an older page ext
   };
   const dec2 = chatDayLabel(latest.created_at), dec1 = chatDayLabel(previousDay.created_at);
   expect(dec2).not.toBe(dec1);
-  expect(render([{ messages: [latest] }])[0].dayLabel).toBe(dec2);
+  expect(render([{ messages: [latest] }])[0].dayLabel).toBe(`${dec2} lúc 00:03`);
   const rows = render([{ messages: [latest] }, { messages: [sameDay, { message_id: 43 }, previousDay] }]);
-  expect(rows.map((row: any) => row.dayLabel)).toEqual([undefined, dec2, undefined, dec1]);
-  const bubble = elements(MessageBubble({ ...rows[1], joinedBelow: false, message: { ...sameDay, content: "Tin đầu ngày" } }));
+  expect(rows.map((row: any) => row.dayLabel)).toEqual([undefined, `${dec2} lúc 00:01`, undefined, `${dec1} lúc 23:59`]);
+  hooks.reset(); const bubble = elements(MessageBubble({ ...rows[1], joinedBelow: false, message: { ...sameDay, content: "Tin đầu ngày" } }));
   const heading = bubble.find(node => node.props?.accessibilityRole === "header");
-  expect(text(heading)).toBe(dec2);
+  expect(text(heading)).toBe(`${dec2} lúc 00:01`);
   expect(bubble.indexOf(heading)).toBeLessThan(bubble.findIndex(node => node.type === "Pressable"));
-  expect(bubble.some(node => node.type === "Text" && text(node) === "00:01")).toBe(true);
-  expect(elements(MessageBubble({ ...rows[1], joinedBelow: true, message: { ...sameDay, content: "Tin giữa cụm" } })).some(node => node.type === "Text" && text(node) === "00:01")).toBe(false);
-  const midnight = render([{ messages: [sameDay, previousDay] }]);
+  hooks.reset(); const midnight = render([{ messages: [sameDay, previousDay] }]);
   expect(midnight[0].joinedAbove).toBe(false);
   expect(midnight[1].joinedBelow).toBe(false);
 });
@@ -267,28 +268,30 @@ test("only sender sees EVERYONE recall; delete confirmation precedes mutation", 
   const own = list.props.renderItem({ item: { message_id: 9, sender_id: 1 } });
   expect(elements(own).some(n => n.props?.title === "Thu hồi tin của tôi")).toBe(false);
   expect(messageActions({ message_id: 10, sender_id: 2 }, 1)).not.toContain("recall"); own.props.onMenu();
-  const menu = elements(expand(RoomScreen())).find(node => node.type === MessageMenu); menu.props.onClose(); menu.props.onAction("recall"); expect(mutate).not.toHaveBeenCalled();
-  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Thu hồi")!.onPress!(); expect(mutateAsync).not.toHaveBeenCalled();
+  const menu = elements(expand(RoomScreen())).find(node => node.type === MessageMenu); menu.props.onClose(); menu.props.onAction("recall"); expect(mutate).not.toHaveBeenCalled(); expect(mutateAsync).not.toHaveBeenCalled();
   const undoable = jest.mocked(scheduleUndoable).mock.calls[0]![0]; expect(undoable).toMatchObject({ key: "message:9:EVERYONE", label: "Đã thu hồi tin nhắn" });
   await undoable.commit(); expect((mutateAsync.mock.calls[0] as unknown[])[0]).toEqual({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 9, scope: "EVERYONE" } });
 });
 
 test("message menu waits for sheet dismissal before running an action, without duplicate actions", () => {
   const onAction = jest.fn(), onClose = jest.fn();
-  const menu = MessageMenu({ message: { message_id: 9, sender_id: 1, content: "Hello" }, viewerId: 1, replyDisabled: false, onAction, onClose });
-  const recall = elements(menu).find(node => node.props?.accessibilityLabel === "Thu hồi tin nhắn"); recall.props.onPress(); recall.props.onPress();
+  const render = () => { hooks.begin(); return MessageMenu({ message: { message_id: 9, sender_id: 1, content: "Hello" }, viewerId: 1, replyDisabled: false, onAction, onClose }); };
+  hooks.reset(); expect(elements(render()).map(node => node.props?.label).filter(Boolean)).toEqual(["Trả lời", "Sao chép", "Gỡ"]);
+  elements(render()).find(node => node.props?.label === "Gỡ").props.onPress();
+  const menu = render(); const recall = elements(menu.props.children).find(node => node.type?.name === "RemoveChoices");
+  recall.props.onPick("recall"); recall.props.onPick("recall");
   expect(onAction).not.toHaveBeenCalled(); expect(onClose).not.toHaveBeenCalled(); menu.props.onClose(); menu.props.onClose();
   expect(onAction).toHaveBeenCalledTimes(1); expect(onAction).toHaveBeenCalledWith("recall");
 });
 
-test("revoked messages offer only local hiding; a changed server record cannot be recalled from an old confirmation", () => {
+test("revoked messages offer only local hiding; a changed server record cannot be recalled from an old confirmation", async () => {
   expect(messageActions({ message_id: 9, sender_id: 1, revoked: true, content: "Old private content" }, 1)).toEqual(["hide"]);
   const mutate = jest.fn(); jest.mocked(useChatMutation).mockReturnValue({ mutate } as any);
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }] }] } } as any);
   elements(expand(RoomScreen())).find(node => node.type === "FlatList").props.renderItem({ item: { message_id: 9, sender_id: 1 } }).props.onMenu();
   elements(expand(RoomScreen())).find(node => node.type === MessageMenu).props.onAction("recall");
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1, revoked: true }] }] } } as any); expand(RoomScreen());
-  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(button => button.text === "Thu hồi")!.onPress!(); expect(mutate).not.toHaveBeenCalled();
+  await expect(jest.mocked(scheduleUndoable).mock.calls[0]![0].commit()).resolves.toBe(false); expect(mutate).not.toHaveBeenCalled();
 });
 
 test("composer uses one attachment picker and icon-only send, without the backend confirmation banner", () => {
@@ -296,6 +299,7 @@ test("composer uses one attachment picker and icon-only send, without the backen
   const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], attach, send, confirmed: true } as any);
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [] }] } } as any);
   try {
+    elements(expand(RoomScreen())).find(node => node.props?.title === "Hiện công cụ đính kèm").props.onPress();
     const nodes = elements(expand(RoomScreen())); const picker = nodes.find(node => node.props?.title === "Đính kèm ảnh hoặc tệp"); expect(picker.props.iconOnly).toBe(true); picker.props.onPress();
     const choices = jest.mocked(Alert.alert).mock.calls[0]![2]!;
     choices.find(choice => choice.text === "Ảnh từ thư viện")!.onPress!(); expect(attach).toHaveBeenCalledWith("IMAGE");
@@ -307,11 +311,16 @@ test("composer uses one attachment picker and icon-only send, without the backen
 });
 test.each([["CHIEF", 2], ["VILLAGE_ELDER", 1], ["VILLAGER", 0]] as const)("%s removal controls match hierarchy", (role, count) => {
   jest.mocked(useMembers).mockReturnValue({ data: [{ user_id: 1, role }, { user_id: 2, role: "VILLAGE_ELDER" }, { user_id: 3, role: "VILLAGER" }] } as any);
-  expect(elements(expand(GroupScreen())).filter(n => n.props?.title === "Xóa khỏi nhóm")).toHaveLength(count);
+  const group = () => elements(expand(GroupScreen()));
+  const rows = () => group().filter(n => n.type === "Pressable" && n.props.accessibilityState?.expanded !== undefined);
+  let removable = 0;
+  rows().forEach((_, i) => { rows()[i]!.props.onPress(); if (group().some(n => n.props?.title === "Xóa khỏi nhóm")) removable++; });
+  expect(removable).toBe(count);
+  expect(group().some(n => n.props?.title === "Xóa khỏi nhóm")).toBe(count > 0);
 });
 test("revoked message hides old content/media and never invents read receipt", () => {
   const result = MessageBubble({ message: { message_id: 9, revoked: true, content: "Private old text", media_urls: ["https://example.invalid/private.png"] }, viewerId: 1 });
-  expect(text(result)).toContain("đã được thu hồi"); expect(text(result)).not.toContain("Private old text"); expect(text(result)).not.toContain("Đã đọc");
+  expect(text(result)).toContain("đã thu hồi một tin nhắn"); expect(text(result)).not.toContain("Private old text"); expect(text(result)).not.toContain("Đã đọc");
 });
 test("unavailable original cannot leak its cached preview through the quote UI", () => {
   const message = { message_id: 10, content: "Reply", reply_to_message: { message_id: 9, unavailable: true, sender_name: "Person", content_preview: "Private old text" } };
@@ -354,8 +363,9 @@ test("chief can choose a successor by user ID and members display Vietnamese rol
   ] } as any);
   const group = () => expand(GroupScreen());
   expect(text(group())).toContain("Tù trưởng"); expect(text(group())).toContain("Già làng");
-  elements(group()).find(node => node.props?.title === "Chọn người kế nhiệm").props.onPress();
-  elements(group()).find(node => node.props?.title === "Bình").props.onPress();
+  expect(elements(group()).some(node => node.props?.title === "Thêm thành viên")).toBe(false);
+  elements(group()).find(node => node.props?.title === "Người kế nhiệm khi bạn rời nhóm").props.onPress();
+  elements(group()).find(node => node.props?.accessibilityRole === "radio" && node.props.accessibilityLabel === "Bình").props.onPress();
   elements(group()).find(node => node.props?.title === "Rời nhóm").props.onPress();
   jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find(button => button.text === "Rời nhóm")!.onPress!();
   expect(mutate.mock.calls[0]![0]).toEqual({ owner: "scope", action: { kind: "leave", conversationId: 4, newChiefId: 7 } });
@@ -396,4 +406,17 @@ test("video uses the native player path and a private GIF animates without disk 
   for (const message of [video, gif]) {
     expect(elements(MessageBubble({ message, privateAccess: () => false })).some(node => node.type === PostVideo || node.type === "PrivateImage")).toBe(false);
   }
+});
+
+test("message search ignores accents, revoked and system messages, newest first", () => {
+  const { searchMessages } = jest.requireActual<typeof import("../src/features/chat/MessageSearchScreen")>("../src/features/chat/MessageSearchScreen");
+  const rows = [
+    { message_id: 1, content: "Họp nhóm lúc 9h", created_at: "2026-12-01T09:00:00Z" },
+    { message_id: 2, content: "hop lai nhe", created_at: "2026-12-02T09:00:00Z" },
+    { message_id: 3, content: "Họp bí mật", revoked: true, created_at: "2026-12-03T09:00:00Z" },
+    { message_id: 4, content: "Họp đã tạo", message_type: "SYSTEM", created_at: "2026-12-04T09:00:00Z" },
+    { message_id: 5, content: "Không liên quan", created_at: "2026-12-05T09:00:00Z" },
+  ] as any;
+  expect(searchMessages(rows, "HOP").map(m => m.message_id)).toEqual([2, 1]);
+  expect(searchMessages(rows, "   ")).toEqual([]);
 });

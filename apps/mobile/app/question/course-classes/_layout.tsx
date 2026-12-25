@@ -10,7 +10,7 @@ export default function TeachingLayout() {
   const motion = useStackMotionOptions();
   return <LecturerOnly><Stack key={scope} screenOptions={{ ...motion, headerStyle: { backgroundColor: colors.surface },
     headerTintColor: colors.textPrimary, headerShadowVisible: false, contentStyle: { backgroundColor: colors.background } }}>
-    <Stack.Screen name="index" options={{ title: "Quản lý lớp học phần" }} />
+    <Stack.Screen name="index" options={{ title: "Lớp học phần" }} />
     <Stack.Screen name="create" options={{ title: "Tạo lớp học phần" }} />
     <Stack.Screen name="[classId]" options={{ title: "Chi tiết lớp học phần" }} />
   </Stack></LecturerOnly>;

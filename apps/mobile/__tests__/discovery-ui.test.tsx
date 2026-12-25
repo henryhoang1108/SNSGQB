@@ -25,7 +25,7 @@ import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { useNotifications, useReadNotifications, useSystemSearch } from "../src/features/discovery/queries";
 import NotificationsScreen, { NotificationEntry, NotificationDetailScreen } from "../src/features/discovery/NotificationsScreen";
-import SearchScreen, { SearchResultCard } from "../src/features/discovery/SearchScreen";
+import SearchScreen, { SearchResultCard, groupResults } from "../src/features/discovery/SearchScreen";
 import { SearchFilter } from "../src/features/discovery/SearchFilter";
 import { searchType, searchLabels } from "../src/features/discovery/model";
 function elements(node: any): any[] { if (node == null || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
@@ -172,4 +172,12 @@ test("search and notifications leave the list empty on an empty server response"
   for (const tree of [NotificationsScreen(), SearchScreen({}).props.children]) {
     expect(elements(expand(tree)).find(n => n.type === "FlatList").props.data).toEqual([]);
   }
+});
+test("Tất cả groups results like a social search: people first, short previews, then Xem tất cả", () => {
+  const user = (n: number) => ({ type: "USER" as const, user: { user_id: n, full_name: `U${n}` } });
+  const post = (n: number) => ({ type: "POST" as const, post: { post_id: n, content: `P${n}` } });
+  const entries = groupResults([post(1), user(1), post(2), post(3), post(4), user(2), { type: "SUBJECT", subject: { subject_id: 1, subject_name: "Web" } }]);
+  expect(entries.map(e => e.kind === "item" ? e.item.type : `${e.kind}:${e.type}`)).toEqual([
+    "header:USER", "USER", "USER", "more:USER", "header:POST", "POST", "POST", "POST", "more:POST", "header:SUBJECT", "SUBJECT", "more:SUBJECT"]);
+  expect(entries.filter(e => e.kind === "header").map(e => e.kind === "header" && e.first)).toEqual([true, false, false]);
 });
