@@ -8,6 +8,7 @@ import { AppButton, AppCard, EmptyState, Feedback, ScreenContainer } from "@/com
 import { useAppTheme } from "@/theme/useAppTheme";
 import { questionBankScope, useCourseClassSelection } from "./selection.store";
 import { useProposalDraft } from "./proposal.store";
+import { scheduleLocalUndo } from "@/store/undo.store";
 import { proposalQuestionSchema, proposalSchema, type Proposal } from "./proposal.model";
 import { validationMessage } from "@/utils/errors";
 import { useSubmitProposal } from "./proposal.hooks";
@@ -77,7 +78,12 @@ export default function ProposalScreen() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1 }}><ProposalSection title={item.class_code || "Lớp học phần"} detail={[item.subject_name || item.subject_code, item.semester_name].filter(Boolean).join(" · ")} icon="people" /></View><AppButton compact title="Đổi lớp" variant="ghost" disabled={mutation.isPending} onPress={() => router.push("/question/classes")} /></View>
       {item.can_propose !== true && <Feedback tone="info" message="Lớp này chưa được phép gửi đề xuất." />}
     </AppCard>
-    {differentClass ? <><Feedback tone="error" message="Bản nháp thuộc lớp khác. Chọn lại lớp cũ hoặc xóa bản nháp trước khi bắt đầu." /><AppButton title="Xóa bản nháp cũ" variant="danger" onPress={() => Alert.alert("Xóa bản nháp?", "Không thể khôi phục.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => { state.clear(); state.start(scope!, item.course_class_id!); } }])} /></> : <>
+    {differentClass ? <><Feedback tone="error" message="Bản nháp thuộc lớp khác. Chọn lại lớp cũ hoặc xóa bản nháp trước khi bắt đầu." /><AppButton title="Xóa bản nháp cũ" variant="danger" onPress={() => Alert.alert("Xóa bản nháp?", "Bản nháp cũ sẽ bị xóa. Bạn có thể hoàn tác trong vài giây.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
+      const old = { owner: state.owner, draft: state.draft }; const classId = item.course_class_id!;
+      const replace = () => { useProposalDraft.getState().clear(); useProposalDraft.getState().start(scope!, classId); };
+      replace();
+      scheduleLocalUndo({ label: "Đã xóa bản nháp cũ", undo: () => { if (old.owner && old.draft) useProposalDraft.getState().restore(old.owner, old.draft); }, redo: replace });
+    } }])} /></> : <>
     <Pressable accessibilityRole="button" accessibilityLabel="Nhập từ file (PDF, DOCX)" disabled={mutation.isPending} onPress={() => router.push("/question/import")}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, borderWidth: 1.5, borderStyle: "dashed", borderColor: c.primary, backgroundColor: c.primarySoft, opacity: pressed ? 0.8 : 1 })}>
       <View style={{ width: 46, height: 46, borderRadius: 15, backgroundColor: c.primaryDark, alignItems: "center", justifyContent: "center" }}><Icon name="plus" size={20} color={c.onHero} /></View>

@@ -10,6 +10,7 @@ import { ProposalSection } from "./ProposalHeading";
 import { QuestionImageControl } from "./QuestionImageControl";
 import { QuestionOptionsEditor } from "./QuestionOptionsEditor";
 import { QuestionTopicPicker } from "./QuestionTopicPicker";
+import { scheduleLocalUndo } from "@/store/undo.store";
 
 type Track = (index: number, item: StickyQuestion) => { onLayout: NonNullable<ViewProps["onLayout"]> };
 export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourceLabel, onMediaBusyChange, track, focusIndex }: {
@@ -29,9 +30,20 @@ export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourc
     <Feedback tone="error" message={errors.questions || null} />
     {draft.questions.map((q, i) => <ProposalQuestionCard key={i} track={track} defaultOpen={focusIndex != null ? i === focusIndex : undefined} question={q} subjectId={subjectId} index={i} disabled={locked} errors={errors} onMediaBusyChange={mediaBusy}
       update={fn => edit(d => ({ ...d, questions: d.questions.map((value, j) => j === i ? fn(value) : value) }))}
-      remove={() => Alert.alert("Xóa câu hỏi?", "Nội dung câu này sẽ bị xóa khỏi bản nháp.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => edit(d => ({ ...d, questions: d.questions.filter((_, j) => j !== i) })) }])} />)}
+      remove={() => Alert.alert("Xóa câu hỏi?", "Nội dung câu này sẽ bị xóa khỏi bản nháp.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => removeQuestion(edit, q, i) }])} />)}
     <AppButton icon="plus" title="Thêm câu hỏi" variant="secondary" disabled={locked} onPress={() => edit(d => ({ ...d, questions: [...d.questions, newQuestion()] }))} />
   </>;
+}
+
+/** Remove a question from the draft, with "Hoàn tác" to put it back where it was and "Làm lại" to remove it again. */
+function removeQuestion(edit: (fn: (d: Proposal) => Proposal) => void, removed: DraftQuestion, index: number) {
+  const drop = () => edit(d => ({ ...d, questions: d.questions.filter(value => value !== removed) }));
+  drop();
+  scheduleLocalUndo({
+    label: `Đã xóa câu ${index + 1}`,
+    undo: () => edit(d => d.questions.includes(removed) ? d : { ...d, questions: [...d.questions.slice(0, index), removed, ...d.questions.slice(index)] }),
+    redo: drop,
+  });
 }
 
 export function ProposalQuestionCard({ question: q, subjectId, index: i, disabled, errors, update, remove, onMediaBusyChange, track, defaultOpen, removeLabel }: {

@@ -392,6 +392,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comments/{commentId}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -1993,6 +2009,23 @@ export interface paths {
          * @description Trả về danh sách thông báo kèm số lượng thông báo chưa đọc, hỗ trợ phân trang con trỏ (cursor after).
          */
         get: operations["getNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đọc chi tiết tổng kết, thông báo trừ điểm hoặc kiểm duyệt của tôi */
+        get: operations["getDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6461,6 +6494,21 @@ export interface components {
             message?: string;
         };
         /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseListCommentResponseDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            /** @description Payload nghiệp vụ theo kiểu response của endpoint; có thể null với thao tác không trả dữ liệu */
+            data?: components["schemas"]["CommentResponseDto"][];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
         GlobalResponseListConversationMemberDto: {
             /**
              * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
@@ -6780,6 +6828,20 @@ export interface components {
              */
             code?: string;
             data?: components["schemas"]["NewFeedCountResponseDto"];
+            /**
+             * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
+             * @example Thành công
+             */
+            message?: string;
+        };
+        /** @description Vỏ phản hồi chuẩn: code/message và data nghiệp vụ; dùng HTTP status cùng code để xét kết quả */
+        GlobalResponseNotificationDto: {
+            /**
+             * @description Mã kết quả dạng chuỗi; 1000 là thành công, các mã lỗi xem ResponseCode và HTTP status
+             * @example 1000
+             */
+            code?: string;
+            data?: components["schemas"]["NotificationDto"];
             /**
              * @description Thông báo kết quả; không dùng so sánh chuỗi message để xác định thành công
              * @example Thành công
@@ -8288,7 +8350,7 @@ export interface components {
              * @description Loại đối tượng theo enum của schema
              * @enum {string}
              */
-            type?: "FRIEND_REQUEST" | "NEW_COMMENT" | "QUESTION_APPROVED" | "EARNED_BADGE" | "BADGE_REVOKED" | "QUESTION_ERROR_PENALTY" | "GAME5_SEMESTER_RECAP" | "LEADERBOARD_HONOR" | "REPORT_REVIEWED" | "MODERATION_NOTICE";
+            type?: "FRIEND_REQUEST" | "NEW_COMMENT" | "COMMENT_REPLY" | "FRIEND_ACCEPTED" | "QUESTION_APPROVED" | "EARNED_BADGE" | "BADGE_REVOKED" | "QUESTION_ERROR_PENALTY" | "GAME5_SEMESTER_RECAP" | "LEADERBOARD_HONOR" | "REPORT_REVIEWED" | "MODERATION_NOTICE";
         };
         /** @description Trang thông báo và tổng số thông báo chưa đọc */
         NotificationListResponseDto: {
@@ -8304,8 +8366,21 @@ export interface components {
         };
         /** @description Metadata thông báo; các trường được dùng tùy notification type */
         NotificationMetadata: {
+            /** Format: int32 */
+            actor_count?: number;
+            bucket?: string;
             /** @description Các câu hỏi được xác nhận kèm thông tin cộng điểm trong thông báo tương ứng */
             confirmed_questions?: components["schemas"]["ConfirmedQuestionDto"][];
+            /** Format: int32 */
+            event_count?: number;
+            /** Format: int64 */
+            parent_comment_id?: number;
+            pending?: boolean;
+            /** Format: int64 */
+            pushed?: number;
+            /** Format: int64 */
+            source?: number;
+            withdrawn?: boolean;
         };
         /** @description Đích điều hướng của thông báo, phân biệt bằng type */
         NotificationTargetDto: {
@@ -8961,16 +9036,21 @@ export interface components {
         };
         /** @description Thông tin cấu hình thông báo đẩy của người dùng */
         PushSettingsResponseDto: {
+            acceptances?: boolean;
             /** @description Cấu hình chi tiết theo từng danh mục thông báo (SOCIAL, ACADEMIC, GAMIFICATION, SYSTEM) */
             categories?: {
                 [key: string]: components["schemas"]["PushCategorySettingDto"];
             };
+            comments?: boolean;
+            invitations?: boolean;
             /**
              * @description Trạng thái bật/tắt toàn bộ thông báo đẩy
              * @example true
              */
             push_enabled?: boolean;
             quiet_hours?: components["schemas"]["QuietHoursDto"];
+            replies?: boolean;
+            social_trial?: boolean;
             /**
              * @description Bật/tắt âm thanh thông báo
              * @example true
@@ -10951,16 +11031,20 @@ export interface components {
         };
         /** @description Yêu cầu cập nhật cấu hình thông báo đẩy */
         UpdatePushSettingsRequestDto: {
+            acceptances?: boolean;
             /** @description Cấu hình chi tiết theo từng danh mục thông báo cố định (SOCIAL, ACADEMIC, GAMIFICATION, SYSTEM) */
             categories?: {
                 [key: string]: components["schemas"]["PushCategorySettingDto"];
             };
+            comments?: boolean;
+            invitations?: boolean;
             /**
              * @description Bật/tắt toàn bộ thông báo đẩy
              * @example true
              */
             push_enabled?: boolean;
             quiet_hours?: components["schemas"]["QuietHoursDto"];
+            replies?: boolean;
             /**
              * @description Bật/tắt âm thanh thông báo
              * @example true
@@ -12233,6 +12317,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseVoid"];
+                };
+            };
+        };
+    };
+    context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseListCommentResponseDto"];
                 };
             };
         };
@@ -16365,6 +16471,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GlobalResponseNotificationListResponseDto"];
+                };
+            };
+        };
+    };
+    getDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GlobalResponseNotificationDto"];
                 };
             };
         };

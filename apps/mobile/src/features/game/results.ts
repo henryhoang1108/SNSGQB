@@ -78,10 +78,10 @@ function useGamePages<T extends Page>(key: readonly unknown[], enabled: boolean,
   });
 }
 
-export function useLeaderboard(owner: string, period: LeaderboardPeriod, subjectId: number | null, anchorUserId: number | null = null) {
+export function useLeaderboard(owner: string, period: LeaderboardPeriod, subjectId: number | null, anchorUserId: number | null = null, enabled = true) {
   const selected = period === "SUBJECT" ? subjectId : null;
   return useGamePages(anchorUserId == null ? ["game-leaderboard", owner, period, selected] : ["game-leaderboard", owner, period, selected, "anchor", anchorUserId],
-    period === "SEMESTER" || selected != null,
+    enabled && (period === "SEMESTER" || selected != null),
     (cursor, signal) => getLeaderboard(owner, period === "SUBJECT" ? { period, subject_id: selected! } : { period }, cursor, signal, anchorUserId));
 }
 

@@ -1,7 +1,8 @@
 import { isVideoUrl, PostVideo } from "@/features/social/PostVideo";
 import { Image as PrivateImage } from "expo-image";
-import { useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Animated, Linking, PanResponder, Pressable, Text, View } from "react-native";
+import { haptics } from "@/utils/haptics";
 import { AppButton, Avatar, Feedback } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { SocialImage } from "@/features/social/components";
@@ -13,75 +14,123 @@ export function ConnectionStatus({ owner, compact = false, onReconnect, disabled
   const connection = useChatConnection();
   const { colors: c } = useAppTheme();
   const state = connection.owner === owner ? connection.state : "disconnected";
-  if (compact) return <View accessible accessibilityLabel={state === "connected" ? "Realtime đã kết nối" : state === "connecting" ? "Realtime đang kết nối" : "Realtime chưa kết nối"} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connected" ? c.success : c.warning }} />;
+  if (compact) return <View accessible accessibilityLabel={state === "connected" ? "Trò chuyện đã kết nối" : state === "connecting" ? "Trò chuyện đang kết nối" : "Trò chuyện chưa kết nối"} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connected" ? c.success : c.warning }} />;
   if (state === "connected") return null;
   return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12, paddingRight: 4, minHeight: 36, borderRadius: 12, backgroundColor: state === "connecting" ? c.surfaceMuted : c.accentSoft }}>
     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: state === "connecting" ? c.warning : c.accent }} />
-    <Text style={{ flex: 1, color: c.textSecondary, fontSize: 12.5 }}>{state === "connecting" ? "Đang kết nối…" : "Mất kết nối. Tin đang soạn vẫn được giữ."}</Text>
+    <Text style={{ flex: 1, color: c.textSecondary, fontSize: 12.5 }}>{state === "connecting" ? "Đang kết nối…" : "Mất kết nối. Tin bạn gửi lúc này sẽ tự gửi khi có mạng."}</Text>
     {onReconnect && <AppButton compact iconOnly icon="refresh" title="Kết nối lại tin nhắn" variant="ghost" disabled={disabled || state === "connecting"} onPress={onReconnect} />}
   </View>;
 }
 /** Small status dot for headers; separate from the banner so the banner stays the one reconnect control. */
 export function ConnectionDot({ owner }: { owner: string | null }) { return <ConnectionStatus owner={owner} compact />; }
-export function MessageBubble({ message, viewerId, showSender = false, onMenu, privateAccess, mediaActive = true, joinedAbove = false, joinedBelow = false, dayLabel }: {
-  message: Message; viewerId?: number; showSender?: boolean; onMenu?: () => void; privateAccess?: () => boolean; mediaActive?: boolean;
-  joinedAbove?: boolean; joinedBelow?: boolean; dayLabel?: string;
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s){1,12}$/u;
+/** A short message made only of emoji is shown large and without a bubble, as on Messenger. */
+export function isEmojiOnly(text?: string | null) { const t = text?.trim(); return !!t && EMOJI_ONLY.test(t) && !/^[\d#*\s]+$/.test(t); }
+
+export function MessageBubble({ message, viewerId, showSender = false, onMenu, onReply, privateAccess, mediaActive = true, joinedAbove = false, joinedBelow = false, dayLabel, status, highlighted = false }: {
+  message: Message; viewerId?: number; showSender?: boolean; onMenu?: (anchor?: MenuAnchor) => void; onReply?: () => void; privateAccess?: () => boolean; mediaActive?: boolean;
+  joinedAbove?: boolean; joinedBelow?: boolean; dayLabel?: string; status?: string; highlighted?: boolean;
 }) {
-  const { colors: c } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
+  const { colors: c, isDark } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
+  const ownText = c.onPrimaryDark; // readable on the brand bubble in both themes
+  const [showTime, setShowTime] = useState(false); const bubbleRef = useRef<ComponentRef<typeof View>>(null);
+  const swipe = useSwipeToReply(onReply);
   const date = formatDateTime(message.created_at);
   const time = date?.split(" · ")[1];
-  const divider = dayLabel && <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 5 }}>
-    <Text accessibilityRole="header" style={{ color: c.textMuted, backgroundColor: c.surfaceMuted, borderRadius: 12, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, fontWeight: "600" }}>{dayLabel}</Text>
+  const divider = dayLabel && <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 6 }}>
+    <Text accessibilityRole="header" style={{ color: c.textMuted, fontSize: 12, fontWeight: "600" }}>{dayLabel}</Text>
   </View>;
-  if (message.message_type === "SYSTEM") return <>
+  // Divider and bubble must be one view: in the inverted list the cell's children are laid out in reverse,
+  // so two siblings would put the date under the first message of that day.
+  if (message.message_type === "SYSTEM") return <View>
     {divider}
-    <View style={{ alignItems: "center", paddingVertical: 6, gap: 2 }}>
-      <Text selectable style={{ color: c.textMuted, fontSize: 13, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
-      {time && <Text accessibilityLabel={date ?? undefined} style={{ color: c.textMuted, fontSize: 11 }}>{time}</Text>}
+    <View style={{ alignItems: "center", paddingVertical: 6, paddingHorizontal: 24 }}>
+      <Text selectable accessibilityLabel={date ? `${message.content ?? ""}, ${date}` : undefined} style={{ color: c.textMuted, fontSize: 12.5, textAlign: "center" }}>{message.revoked ? "Tin nhắn đã được thu hồi" : message.content}</Text>
     </View>
-  </>;
-  return <>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 5, paddingBottom: joinedBelow ? 1 : 5 }}>
-    {showSender && !own && !joinedAbove && <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, marginLeft: 48, marginBottom: 3, fontWeight: "600" }}>{message.sender_name ?? "Thành viên"}</Text>}
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "80%" }}>
+  </View>;
+  const radius = 18, tight = 4;
+  const corners = own
+    ? { borderTopRightRadius: joinedAbove ? tight : radius, borderBottomRightRadius: joinedBelow ? tight : radius }
+    : { borderTopLeftRadius: joinedAbove ? tight : radius, borderBottomLeftRadius: joinedBelow ? tight : radius };
+  const media = message.media_urls ?? [];
+  const fileOnly = message.message_type === "FILE" || (message.message_type !== "IMAGE" && message.message_type !== "VIDEO" && message.message_type !== "GIF" && media.length > 0);
+  const bare = !message.revoked && !message.content && media.length > 0 && !fileOnly; // photos, videos and GIFs stand on their own
+  const bigEmoji = !message.revoked && !media.length && isEmojiOnly(message.content);
+  const reply = message.reply_to_message;
+  const replyLabel = reply && (own ? `Bạn đã trả lời ${reply.sender_id === viewerId ? "chính mình" : reply.sender_name ?? "tin nhắn"}` : `${message.sender_name ?? "Thành viên"} đã trả lời ${reply.sender_id === viewerId ? "bạn" : reply.sender_name ?? "tin nhắn"}`);
+  const menuHint = onMenu ? "Giữ để trả lời, sao chép hoặc gỡ. Vuốt sang phải để trả lời." : undefined;
+  return <View>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 6, paddingBottom: joinedBelow ? 1 : 2 }}>
+    {showSender && !own && !joinedAbove && !reply && <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, marginLeft: 48, marginBottom: 2 }}>{message.sender_name ?? "Thành viên"}</Text>}
+    {reply && <View style={{ alignItems: own ? "flex-end" : "flex-start", marginLeft: own ? 0 : 36, maxWidth: "75%" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 3, paddingHorizontal: 4 }}>
+        <Icon name="reply" size={11} color={c.textMuted} /><Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 11.5 }}>{replyLabel}</Text>
+      </View>
+      <View style={{ paddingHorizontal: 12, paddingTop: 7, paddingBottom: 15, marginBottom: -10, borderRadius: radius, backgroundColor: c.surfaceMuted, opacity: 0.75 }}>
+        <Text numberOfLines={2} style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 18 }}>{reply.unavailable ? "Tin gốc không còn khả dụng" : reply.content_preview || "Tệp đính kèm"}</Text>
+      </View>
+    </View>}
+    <Animated.View {...swipe.handlers} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "80%", transform: [{ translateX: swipe.offset }] }}>
     {!own && <View style={{ width: 28 }}>{!joinedBelow && <Avatar name={message.sender_name} uri={message.avatar_url} frameUri={message.frame_url} size={28} />}</View>}
-    <Pressable disabled={!onMenu} onLongPress={onMenu} delayLongPress={300} accessibilityRole={onMenu ? "button" : undefined}
-    accessibilityLabel={onMenu ? `Tùy chọn tin nhắn${own ? " của bạn" : ""}` : undefined} accessibilityHint={onMenu ? "Giữ để trả lời, sao chép hoặc thu hồi" : undefined}
-    accessibilityActions={onMenu ? [{ name: "longpress", label: "Mở tùy chọn tin nhắn" }] : undefined} onAccessibilityAction={() => onMenu?.()} style={{ flexShrink: 1 }}>
-    <View style={{ paddingVertical: 8, paddingHorizontal: 13, gap: 4, borderRadius: 20,
-      borderTopLeftRadius: !own && joinedAbove ? 6 : 20, borderTopRightRadius: own && joinedAbove ? 6 : 20,
-      borderBottomLeftRadius: own ? 20 : joinedBelow ? 6 : 20, borderBottomRightRadius: own ? joinedBelow ? 6 : 20 : 20,
-      backgroundColor: message.revoked ? "transparent" : own ? c.primaryDark : c.surface,
-      borderWidth: message.revoked || !own ? 1 : 0, borderColor: c.divider }}>
-    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic" }}>Tin nhắn đã được thu hồi</Text> : <>
-      {message.reply_to_message && <View style={{ borderLeftWidth: 2, borderLeftColor: own ? c.onHero : c.primary, paddingLeft: 9, opacity: 0.85 }}>
-        <Text numberOfLines={2} style={{ color: own ? c.onHero : c.textMuted, fontSize: 12 }}>{message.reply_to_message.unavailable ? "Tin gốc không còn khả dụng" : `Trả lời ${message.reply_to_message.sender_name ?? ""}: ${message.reply_to_message.content_preview || "Tệp đính kèm"}`}</Text>
-      </View>}
-      {message.content != null && <Text selectable={!onMenu} style={{ color: own ? c.onHero : c.textPrimary, fontSize: 15, lineHeight: 21 }}>{message.content}</Text>}
-      {message.media_urls?.map((uri, i) => {
+    <Pressable disabled={!onMenu && !time} onPress={() => setShowTime(value => !value)} onLongPress={onMenu ? () => {
+      haptics.pop();
+      // Lift the real bubble where it sits: measure it so the menu can draw its copy at the same spot.
+      const view = bubbleRef.current;
+      if (view?.measureInWindow) view.measureInWindow((x, y, width, height) => onMenu(width > 0 ? { x, y, width, height } : undefined)); else onMenu();
+    } : undefined} delayLongPress={300} accessibilityRole={onMenu ? "button" : undefined}
+    accessibilityLabel={onMenu ? `Tùy chọn tin nhắn${own ? " của bạn" : ""}` : undefined} accessibilityHint={menuHint}
+    accessibilityActions={onMenu ? [{ name: "longpress", label: "Mở tùy chọn tin nhắn" }, ...(onReply ? [{ name: "reply", label: "Trả lời" }] : [])] : undefined}
+    onAccessibilityAction={event => { if (event.nativeEvent.actionName === "reply") onReply?.(); else onMenu?.(); }} style={{ flexShrink: 1 }}>
+    <View ref={bubbleRef} collapsable={false} style={bigEmoji || bare ? { gap: 4, opacity: highlighted ? 0 : 1 } : { paddingVertical: 8, paddingHorizontal: 12, gap: 4, borderRadius: radius, ...corners,
+      backgroundColor: message.revoked ? "transparent" : own ? c.primaryDark : c.surfaceMuted, opacity: highlighted ? 0 : 1,
+      borderWidth: message.revoked ? 1 : 0, borderColor: c.border }}>
+    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{own ? "Bạn đã thu hồi một tin nhắn" : `${message.sender_name ?? "Thành viên"} đã thu hồi một tin nhắn`}</Text> : <>
+      {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{message.content}</Text>
+        : message.content != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{message.content}</Text>}
+      {media.map((uri, i) => {
         if (privateAccess && !privateAccess()) return null;
-        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ width: 220, maxWidth: "100%" }}>
+        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}>
           <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" />
         </View> : null;
         if (message.message_type === "GIF" || (message.message_type === "IMAGE" && privateAccess)) {
           return isVideoUrl(uri) ? <PrivateImage key={i} source={{ uri }} cachePolicy={privateAccess ? "none" : "memory"}
-            autoplay={message.message_type === "GIF" && mediaActive} contentFit="contain"
-            style={{ minHeight: 140, width: 180, borderRadius: 12 }} accessibilityLabel={message.message_type === "GIF" ? "GIF đính kèm" : "Ảnh đính kèm"} /> : null;
+            autoplay={message.message_type === "GIF" && mediaActive} contentFit="cover"
+            style={{ height: 180, width: 200, borderRadius: 16 }} accessibilityLabel={message.message_type === "GIF" ? "GIF đính kèm" : "Ảnh đính kèm"} /> : null;
         }
-        return message.message_type === "IMAGE" ? <SocialImage key={i} uri={uri} /> : <MessageFile key={i} uri={uri} canOpen={privateAccess} />;
+        return message.message_type === "IMAGE" ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}><SocialImage uri={uri} /></View>
+          : <MessageFile key={i} uri={uri} own={own} ownText={ownText} canOpen={privateAccess} />;
       })}
     </>}
-    {(!joinedBelow || message.edited) && <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4 }}>
-      {time && <Text accessibilityLabel={date ?? undefined} style={{ color: own && !message.revoked ? c.onHero : c.textMuted, opacity: own ? 0.75 : 1, fontSize: 10 }}>{time}{message.edited ? " · Đã sửa" : ""}</Text>}
-      {own && !message.revoked && <View accessible accessibilityLabel="Tin nhắn đã gửi" style={{ opacity: 0.75 }}><Icon name="check" size={11} color={c.onHero} /></View>}
-    </View>}
-  </View></Pressable></View></View></>;
+  </View></Pressable></Animated.View>
+    {(showTime || status) && <Text accessibilityLabel={showTime && date ? date : undefined} style={{ color: c.textMuted, fontSize: 11, marginTop: 3, marginHorizontal: own ? 4 : 40 }}>
+      {[showTime ? time : null, showTime && message.edited ? "Đã chỉnh sửa" : null, status].filter(Boolean).join(" · ")}
+    </Text>}
+    {!showTime && !status && message.edited && !message.revoked && <Text style={{ color: c.textMuted, fontSize: 11, marginTop: 2, marginHorizontal: own ? 4 : 40 }}>Đã chỉnh sửa</Text>}
+  </View></View>;
 }
-function MessageFile({ uri, canOpen }: { uri: string; canOpen?: () => boolean }) {
+
+/** Drag a message to the right to quote it, like Messenger: a light tug past ~56 px triggers reply once. */
+function useSwipeToReply(onReply?: () => void) {
+  const offset = useRef(new Animated.Value(0)).current; const fired = useRef(false); const callback = useRef(onReply); callback.current = onReply;
+  const responder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => !!callback.current && g.dx > 12 && Math.abs(g.dy) < 10,
+    onPanResponderMove: (_, g) => { const dx = Math.max(0, Math.min(80, g.dx)); offset.setValue(dx); if (dx > 56 && !fired.current) { fired.current = true; haptics.select(); } },
+    onPanResponderRelease: () => { if (fired.current) callback.current?.(); fired.current = false; Animated.spring(offset, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start(); },
+    onPanResponderTerminate: () => { fired.current = false; Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(); },
+  })).current;
+  return { offset, handlers: onReply ? responder.panHandlers : {} };
+}
+export type MenuAnchor = { x: number; y: number; width: number; height: number };
+function MessageFile({ uri, canOpen, own = false, ownText }: { uri: string; canOpen?: () => boolean; own?: boolean; ownText?: string }) {
+  const { colors: c } = useAppTheme();
   const [error, setError] = useState<string | null>(null);
   let name = "Tệp đính kèm"; let valid = false;
   try { const url = new URL(uri); valid = url.protocol === "https:" && !url.username && !url.password; name = decodeURIComponent(url.pathname.split("/").pop() || name); } catch { /* invalid media is never opened */ }
-  return <View><AppButton icon="download" title={name} variant="secondary" disabled={!valid} onPress={() => {
+  return <View style={{ gap: 4 }}><Pressable accessibilityRole="button" accessibilityLabel={`Mở tệp ${name}`} disabled={!valid} onPress={() => {
     if (!valid || (canOpen && !canOpen())) return;
     setError(null); void Linking.openURL(uri).catch(() => setError("Không mở được tệp. Vui lòng thử lại."));
-  }} /><Feedback tone="error" message={error} /></View>;
+  }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, opacity: pressed ? 0.7 : valid ? 1 : 0.5 })}>
+    <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: own ? "rgba(255,255,255,0.18)" : c.surface }}><Icon name="download" size={17} color={own ? ownText : c.primaryDark} /></View>
+    <Text numberOfLines={2} style={{ flexShrink: 1, color: own ? ownText : c.textPrimary, fontSize: 14, fontWeight: "600" }}>{name}</Text>
+  </Pressable><Feedback tone="error" message={error} /></View>;
 }

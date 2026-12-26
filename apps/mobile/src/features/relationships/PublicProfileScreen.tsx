@@ -127,9 +127,11 @@ export default function PublicProfileScreen() {
     {showingMenu && owner && id != null && <SocialSheet title="Tùy chọn hồ sơ" compact onClose={() => setMenu(null)}>
       <RelationshipButtons key={`menu:${owner}:${id}`} owner={owner} userId={id} actions={menuActions} appearance="menu" onSuccess={() => setMenu(current => current?.owner === owner && current.id === id ? null : current)} />
       <View style={{ height: 0.5, backgroundColor: c.divider, marginVertical: 6 }} />
-      <ProfileMenuLink icon="people" title="Lời mời đã nhận" onPress={() => { setMenu(null); openRelationships("received"); }} />
-      <ProfileMenuLink icon="send" title="Lời mời đã gửi" onPress={() => { setMenu(null); openRelationships("sent"); }} />
-      <ProfileMenuLink icon="lock" title="Danh sách đã chặn" onPress={() => { setMenu(null); openRelationships("blocked"); }} />
+      {/* Invitation lists belong to the viewer, so they only appear here while a request with this person is pending. */}
+      {relationships?.is_friend !== true && relationships?.friend_request_status === "PENDING" && <>
+        <ProfileMenuLink icon="people" title="Lời mời đã nhận" onPress={() => { setMenu(null); openRelationships("received"); }} />
+        <ProfileMenuLink icon="send" title="Lời mời đã gửi" onPress={() => { setMenu(null); openRelationships("sent"); }} />
+      </>}
       <ProfileMenuLink icon="refresh" title="Làm mới hồ sơ" onPress={() => { setMenu(null); refresh(); }} />
       {id !== user?.userId && <ProfileMenuLink icon="warning" title="Báo cáo tài khoản" onPress={() => { setMenu(null); router.push({ pathname: "/social/report", params: { targetType: "USER", targetId: String(id) } }); }} />}
     </SocialSheet>}

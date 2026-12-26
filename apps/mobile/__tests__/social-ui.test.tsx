@@ -9,7 +9,7 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionVi
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
-jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn() }));
+jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
@@ -26,6 +26,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useNetworkStore } from "@/store/network.store";
 import { ApiError } from "@/api/client";
 import { reportPost } from "../src/features/social/report";
+import { scheduleUndoable } from "@/store/undo.store";
 function elements(node: any): any[] {
   if (node == null || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -140,12 +141,16 @@ test("edit opens the existing composer with the real post ID from the menu", () 
   elements(renderPost()).find(n => n.type === "PostBody").props.onMenu(); elements(renderPost()).find(n => n.props?.accessibilityLabel === "Sửa bài viết").props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/social/compose", params: { postId: "11" } });
 });
 
-test("post delete requires confirmation and invokes parent only after server success", () => {
-  const mutate = jest.fn(), onDeleted = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate } as any);
+test("post delete requires confirmation, then waits out the undo window before the request", async () => {
+  const mutate = jest.fn(), mutateAsync = jest.fn(async () => ({})), onDeleted = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate, mutateAsync } as any);
   const props = { post: { author: { user_id: 7 } }, postId: 11, onDeleted };
-  elements(renderPost(props)).find(n => n.type === "PostBody").props.onMenu(); elements(renderPost(props)).find(n => n.props?.accessibilityLabel === "Xóa bài viết").props.onPress(); expect(mutate).not.toHaveBeenCalled();
+  elements(renderPost(props)).find(n => n.type === "PostBody").props.onMenu(); elements(renderPost(props)).find(n => n.props?.accessibilityLabel === "Xóa bài viết").props.onPress();
+  expect(scheduleUndoable).not.toHaveBeenCalled();
   const actions = jest.mocked(Alert.alert).mock.calls[0]![2]!; actions.find(a => a.text === "Xóa")!.onPress!(); expect(router.replace).not.toHaveBeenCalled();
-  expect(onDeleted).not.toHaveBeenCalled(); mutate.mock.calls[0]![1].onSuccess(); expect(onDeleted).toHaveBeenCalledTimes(1);
+  const undoable = jest.mocked(scheduleUndoable).mock.calls[0]![0];
+  expect(undoable).toMatchObject({ key: "post:11", label: "Đã xóa bài viết" }); expect(mutateAsync).not.toHaveBeenCalled(); expect(onDeleted).toHaveBeenCalledTimes(1);
+  await expect(undoable.commit()).resolves.toBe(true);
+  expect(mutateAsync).toHaveBeenCalledWith({ owner: "scope", action: { kind: "deletePost", postId: 11 } }); expect(mutate).not.toHaveBeenCalled();
 });
 
 test("post detail uses the same card and has no separate edit/delete/report buttons", () => {
@@ -165,12 +170,13 @@ test("a sheet does not cover a profile or another route once the feed loses focu
   expect(elements(renderPost()).some(n => n.type === "SocialSheet")).toBe(false);
 });
 
-test("a late delete result does not redirect after the user has left that route", () => {
-  const mutate = jest.fn(), onDeleted = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate } as any);
+test("a late delete result does not redirect after the user has left that route", async () => {
+  const mutateAsync = jest.fn(async () => ({})), onDeleted = jest.fn(); jest.mocked(useSocialWrite).mockReturnValue({ mutate: jest.fn(), mutateAsync } as any);
   const props = { post: { author: { user_id: 7 } }, postId: 11, onDeleted };
   elements(renderPost(props)).find(n => n.type === "PostBody").props.onMenu(); elements(renderPost(props)).find(n => n.props?.accessibilityLabel === "Xóa bài viết").props.onPress();
-  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Xóa")!.onPress!();
-  jest.mocked(useIsFocused).mockReturnValue(false); renderPost(props); mutate.mock.calls[0]![1].onSuccess(); expect(onDeleted).not.toHaveBeenCalled();
+  jest.mocked(Alert.alert).mock.calls[0]![2]!.find(a => a.text === "Xóa")!.onPress!(); expect(onDeleted).toHaveBeenCalledTimes(1);
+  jest.mocked(useIsFocused).mockReturnValue(false); renderPost(props); await jest.mocked(scheduleUndoable).mock.calls[0]![0].commit();
+  expect(onDeleted).toHaveBeenCalledTimes(1); expect(router.replace).not.toHaveBeenCalled();
 });
 
 jest.mock("../src/features/social/CommentsPanel", () => ({ CommentsPanel: "CommentsPanel" }));

@@ -10,25 +10,28 @@ import type { ExamDetail } from "./model";
 const levels = { easy: "Dễ", medium: "Trung bình", hard: "Khó", unclassified: "Chưa phân loại" } as const;
 type Level = keyof typeof levels;
 const order = Object.keys(levels) as Level[];
-function levelColor(c: ReturnType<typeof useAppTheme>["colors"], level: Level) {
-  return level === "easy" ? c.success : level === "medium" ? c.warning : level === "hard" ? c.danger : c.border;
-}
+// Traffic-light hues far apart in tone, so easy / medium / hard never blend into each other.
+const LEVEL_COLORS = {
+  light: { easy: "#2E9E5B", medium: "#E8A317", hard: "#D63B3B", unclassified: "#C3CAC6" },
+  dark: { easy: "#5CCB8A", medium: "#F5C04A", hard: "#F27777", unclassified: "#56605B" },
+} as const;
+export function levelColor(isDark: boolean, level: Level) { return LEVEL_COLORS[isDark ? "dark" : "light"][level]; }
 
 /** Stacked difficulty bar with a small legend (counts of easy / medium / hard / unclassified questions). */
 export function ExamStatistic({ statistic }: { statistic: ExamDetail["statistic"] }) {
-  const { colors: c } = useAppTheme();
+  const { colors: c, isDark } = useAppTheme();
   if (!statistic) return null;
   const parts = order.flatMap(level => { const count = statistic[`${level}_count`]; return count == null ? [] : [{ level, count }]; });
   if (!parts.length) return null;
   const total = parts.reduce((sum, p) => sum + p.count, 0);
   return <View style={{ gap: 8 }}>
-    {total > 0 && <View style={{ flexDirection: "row", height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
-      {parts.filter(p => p.count > 0).map(p => <View key={p.level} style={{ flex: p.count, backgroundColor: levelColor(c, p.level) }} />)}
+    {total > 0 && <View style={{ flexDirection: "row", gap: 2, height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+      {parts.filter(p => p.count > 0).map(p => <View key={p.level} style={{ flex: p.count, backgroundColor: levelColor(isDark, p.level) }} />)}
     </View>}
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 }}>
-      {parts.map(p => <View key={p.level} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: p.count ? 1 : 0.55 }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: levelColor(c, p.level) }} />
-        <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>{`${levels[p.level]}: ${p.count}`}</Text>
+      {parts.map(p => <View key={p.level} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: p.count ? 1 : 0.5 }}>
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: levelColor(isDark, p.level) }} />
+        <Text style={{ color: c.textSecondary, fontSize: 12.5, fontWeight: p.count ? "600" : "400" }}>{`${levels[p.level]}: ${p.count}`}</Text>
       </View>)}
     </View>
   </View>;
@@ -51,7 +54,7 @@ function SectionTitle({ icon, title, right }: { icon: "exam" | "filter" | "chevr
 }
 
 export function ExamMatrices({ exam }: { exam: ExamDetail }) {
-  const { colors: c } = useAppTheme();
+  const { colors: c, isDark } = useAppTheme();
   const matrix = exam.difficulty_matrix;
   const rows = exam.topic_matrix?.rows ?? [];
   if (!matrix?.requested && !rows.length) return null;
@@ -61,7 +64,7 @@ export function ExamMatrices({ exam }: { exam: ExamDetail }) {
       const actual = matrix.actual?.[`${level}_count`];
       return weight == null ? null : <View key={level} style={{ gap: 6 }}>
         <Text style={{ color: c.textPrimary, fontSize: 14 }}>{levels[level]} · {Number((weight * 100).toFixed(2))}%{actual == null ? "" : ` · ${actual} câu`}</Text>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surfaceMuted, overflow: "hidden" }}><View style={{ width: `${Math.min(100, weight * 100)}%`, height: 6, backgroundColor: levelColor(c, level) }} /></View>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surfaceMuted, overflow: "hidden" }}><View style={{ width: `${Math.min(100, weight * 100)}%`, height: 6, backgroundColor: levelColor(isDark, level) }} /></View>
       </View>;
     })}
     {rows.map((row, i) => <View key={row.topic_id ?? `untagged-${i}`} style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: c.surfaceMuted }}>
@@ -80,11 +83,11 @@ export function ExamInfo({ exam }: { exam: Omit<ExamDetail, "questions"> }) {
       <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primaryDark }}><Icon name="exam" size={22} color={c.onHero} /></View>
       <View style={{ flex: 1, gap: 3 }}>
         <Text numberOfLines={3} style={{ color: c.textPrimary, fontSize: 18, lineHeight: 24, fontWeight: "800" }}>{exam.title ?? "Đề chưa có tiêu đề"}</Text>
-        {exam.subject_name != null && <Text numberOfLines={1} style={{ color: c.textSecondary, fontSize: 13.5 }}>{exam.subject_name}</Text>}
+        {exam.subject_name != null && !(exam.title ?? "").includes(exam.subject_name) && <Text numberOfLines={1} style={{ color: c.textSecondary, fontSize: 13.5 }}>{exam.subject_name}</Text>}
       </View>
     </View>
     {(exam.question_count != null || created) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      {exam.question_count != null && <Meta icon="exam" text={`Số câu: ${exam.question_count}`} />}
+      {exam.question_count != null && <Meta icon="exam" text={`${exam.question_count} câu`} />}
       {created && <Meta icon="clock" text={created} />}
     </View>}
     <ExamStatistic statistic={exam.statistic ?? exam.difficulty_matrix?.actual} />

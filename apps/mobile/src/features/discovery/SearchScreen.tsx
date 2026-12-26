@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { FlatList, Image, Pressable, RefreshControl, Text, View } from "react-native";
+import { formatRelativeTime } from "@/utils/date-time";
 import { Icon, type IconName } from "@/components/design";
-import { softSurface } from "@/theme/surfaces";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ProtectedLayout } from "@/components/Access";
-import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
+import { AppButton, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useNetworkStore } from "@/store/network.store";
 import { useDebouncedSearch, useDeleteSavedSearch, useDiscoveryOwner, useRecordSearch, useSavedSearches, useSystemSearch } from "./queries";
@@ -26,24 +26,83 @@ export function Highlight({ text, term, style, numberOfLines }: { text: string; 
   return <Text numberOfLines={numberOfLines} style={style}>{parts.map((part, i) => part.toLowerCase() === needle.toLowerCase()
     ? <Text key={i} style={{ fontWeight: "800", color: c.primaryDark }}>{part}</Text> : part)}</Text>;
 }
+const sessionStatus = { PENDING: "Chờ duyệt", REVIEWING: "Đang duyệt", RESOLVED: "Đã duyệt" } as const;
+const difficulty = { EASY: "Dễ", MEDIUM: "Trung bình", HARD: "Khó", UNCLASSIFIED: null } as const;
+const isImage = (url?: string | null) => !!url && /^https:\/\//.test(url) && !/\.(mp4|mov|m4v|webm|m3u8)(\?|$)/i.test(url);
+const dot = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+
+/** One result row, laid out like a social-network search result: picture, bold name, one or two grey lines. */
 export function SearchResultCard({ item, term, onOpen }: { item: SearchResult; term?: string; onOpen?: () => void }) {
-  const { colors: c, isDark } = useAppTheme(); const summary = searchSummary(item); const destination = searchDestination(item);
+  const { colors: c } = useAppTheme(); const summary = searchSummary(item); const destination = searchDestination(item);
   const label = item.type ? searchLabels[item.type] : "Kết quả";
-  const icon = item.type ? filterIcons[item.type] : "grid";
-  return <Pressable accessibilityRole={destination ? "button" : undefined} accessibilityLabel={`${label}: ${summary.title}${destination ? "" : ". Chưa mở được mục này"}`}
-    disabled={!destination} onPress={() => { if (destination) { onOpen?.(); router.push(destination); } }}
-    style={({ pressed }) => ({ ...softSurface(c, isDark), backgroundColor: c.surface, borderRadius: 18, padding: 14, flexDirection: "row", gap: 12, alignItems: "center", opacity: pressed ? 0.85 : 1 })}>
-    {item.type === "USER" || summary.avatar ? <Avatar name={summary.title} uri={summary.avatar} frameUri={summary.frame} size={46} />
-      : <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}><Icon name={icon} size={20} color={c.primaryDark} /></View>}
+  const open = () => { if (destination) { onOpen?.(); router.push(destination); } };
+  const press = ({ pressed }: { pressed: boolean }) => ({ flexDirection: "row" as const, gap: 12, alignItems: "center" as const, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? c.surfaceMuted : "transparent" });
+  const a11y = { accessibilityRole: destination ? "button" as const : undefined, accessibilityLabel: `${label}: ${summary.title}${destination ? "" : ". Chưa mở được mục này"}`, disabled: !destination, onPress: open };
+  const title = (text: string, lines = 1) => <Highlight text={text} term={term} numberOfLines={lines} style={{ color: c.textPrimary, fontSize: 16, lineHeight: 21, fontWeight: "700" }} />;
+  const sub = (text: string, lines = 1) => <Highlight text={text} term={term} numberOfLines={lines} style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }} />;
+  const tile = (icon: IconName) => <View style={{ width: 52, height: 52, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: c.surfaceMuted }}><Icon name={icon} size={22} color={c.primaryDark} /></View>;
+  const missing = !destination && <Text style={{ color: c.textMuted, fontSize: 12, fontStyle: "italic" }}>Chưa mở được mục này</Text>;
+  if (item.type === "POST") {
+    const post = item.post; const thumb = post?.media_urls?.find(isImage);
+    return <Pressable {...a11y} style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 12, gap: 8, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Avatar name={post?.author_name ?? undefined} uri={post?.author_avatar_url} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 15, fontWeight: "700" }}>{post?.author_name ?? "Thành viên"}</Text>
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>{dot(formatRelativeTime(post?.created_at), post?.post_type === "LEARNING_VIDEO" && "Video bài giảng")}</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        {!!post?.content && <View style={{ flex: 1 }}><Highlight text={post.content} term={term} numberOfLines={3} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21 }} /></View>}
+        {thumb && <Image accessibilityLabel="Ảnh trong bài viết" source={{ uri: thumb }} style={{ width: 72, height: 72, borderRadius: 8, backgroundColor: c.surfaceMuted, marginLeft: post?.content ? 0 : undefined }} />}
+      </View>
+      {((post?.react_count ?? 0) > 0 || (post?.comment_count ?? 0) > 0) && <Text style={{ color: c.textMuted, fontSize: 12 }}>{dot((post?.react_count ?? 0) > 0 && `${post!.react_count} lượt thích`, (post?.comment_count ?? 0) > 0 && `${post!.comment_count} bình luận`)}</Text>}
+      {missing}
+    </Pressable>;
+  }
+  if (item.type === "USER") {
+    const user = item.user;
+    const role = user?.role === "LECTURER" ? "Giảng viên" : user?.role === "STUDENT" ? "Sinh viên" : null;
+    return <Pressable {...a11y} style={press}>
+      <Avatar name={summary.title} uri={summary.avatar} frameUri={summary.frame} size={52} />
+      <View style={{ flex: 1, gap: 2 }}>
+        {title(summary.title)}
+        {!!dot(role, user?.school_faculty ?? user?.major) && sub(dot(role, user?.school_faculty ?? user?.major))}
+        {(user?.followers_count ?? 0) > 0 && <Text style={{ color: c.textMuted, fontSize: 12 }}>{user!.followers_count} người theo dõi</Text>}
+        {missing}
+      </View>
+    </Pressable>;
+  }
+  const body = item.type === "SUBJECT" ? item.subject?.subject_code
+    : item.type === "QUESTION" ? dot(item.question?.subject_name, item.question?.topic_name, item.question?.difficulty ? difficulty[item.question.difficulty] : null)
+    : item.type === "SESSION" ? dot(item.session?.subject_name, (item.session?.question_count ?? 0) > 0 && `${item.session!.question_count} câu`, item.session?.status ? sessionStatus[item.session.status] : null)
+    : summary.body;
+  const head = item.type === "QUESTION" ? item.question?.content ?? summary.title : summary.title;
+  return <Pressable {...a11y} style={press}>
+    {tile(item.type ? filterIcons[item.type] : "grid")}
     <View style={{ flex: 1, gap: 2 }}>
-      <Text style={{ color: c.primaryDark, fontSize: 10, fontWeight: "800", letterSpacing: 0.8 }}>{label.toUpperCase()}</Text>
-      <Highlight text={summary.title} term={term} numberOfLines={2} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21, fontWeight: "700" }} />
-      {!!summary.body && <Highlight text={summary.body} term={term} numberOfLines={2} style={{ color: c.textMuted, fontSize: 13, lineHeight: 19 }} />}
-      {!destination && <Text style={{ color: c.textMuted, fontSize: 11, fontStyle: "italic" }}>Chưa mở được mục này</Text>}
+      {title(head, 2)}
+      {!!body && sub(body)}
+      {missing}
     </View>
-    {destination && <Icon name="chevron" size={15} color={c.textMuted} />}
   </Pressable>;
 }
+
+const SECTION_ORDER: SearchType[] = ["USER", "POST", "SUBJECT", "QUESTION", "SESSION"];
+const SECTION_SIZE: Partial<Record<SearchType, number>> = { USER: 5, POST: 3 };
+type Entry = { key: string; kind: "item"; item: SearchResult } | { key: string; kind: "header"; type: SearchType; first: boolean } | { key: string; kind: "more"; type: SearchType };
+/** "Tất cả" groups results by kind (people first, then posts…) with a short preview and "Xem tất cả" per group. */
+export function groupResults(rows: SearchResult[]): Entry[] {
+  const out: Entry[] = [];
+  for (const type of SECTION_ORDER) {
+    const items = rows.filter(row => row.type === type); if (!items.length) continue;
+    out.push({ key: `h:${type}`, kind: "header", type, first: !out.length });
+    items.slice(0, SECTION_SIZE[type] ?? 3).forEach((item, i) => out.push({ key: `${type}:${i}`, kind: "item", item }));
+    out.push({ key: `m:${type}`, kind: "more", type });
+  }
+  return out;
+}
+
 const suggestions: { title: string; hint: string; icon: IconName; type?: SearchType; route?: "/social/relationships" }[] = [
   { title: "Bạn bè và các mối quan hệ", hint: "Lời mời, người theo dõi, danh sách chặn", icon: "people", route: "/social/relationships" },
   { title: "Tìm người dùng", hint: "Sinh viên, giảng viên theo tên", icon: "person", type: "USER" },
@@ -56,20 +115,22 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
   const online = useNetworkStore(s => s.online);
   const rows = query.data?.pages.flatMap(p => p.items ?? []) ?? [];
   const waiting = input.trim() !== term;
+  const grouped = type === "ALL";
+  const entries: Entry[] = grouped ? groupResults(rows) : rows.map((item, i) => ({ key: `${item.type}:${i}`, kind: "item", item }));
   const owner = useDiscoveryOwner();
   const saved = useSavedSearches(); const record = useRecordSearch(); const remove = useDeleteSavedSearch();
   const confirm = (value = input) => { if (owner && value.trim().length >= 2) record.mutate({ owner, term: value }); };
   const pick = (value: string) => { setInput(value); confirm(value); };
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
-    <FlatList data={waiting ? [] : rows} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-    keyExtractor={(item, i) => `${item.type}:${i}`} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 10, flexGrow: 1 }}
+    <FlatList data={waiting ? [] : entries} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+    keyExtractor={entry => entry.key} contentContainerStyle={{ paddingTop: 12, paddingBottom: 32, flexGrow: 1 }}
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (term && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
-    onEndReached={() => { if (!waiting && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
-    ListHeaderComponent={<View style={{ gap: 12 }}><SearchFilter input={input} onInputChange={setInput} value={type} onChange={setType} onSubmit={() => confirm()} />
+    onEndReached={() => { if (!waiting && !grouped && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
+    ListHeaderComponent={<View style={{ gap: 12, paddingHorizontal: 16, paddingBottom: 4 }}><SearchFilter input={input} onInputChange={setInput} value={type} onChange={setType} onSubmit={() => confirm()} />
       {online === false && <Feedback tone="info" message="Không có mạng. Kết quả đã tải có thể đã cũ; tìm kiếm sẽ tiếp tục khi có mạng." />}
-      {!!input.trim() && !waiting && query.data?.pages[0]?.total_hits != null && <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", letterSpacing: 0.3 }}>{query.data.pages[0].total_hits} KẾT QUẢ CHO “{term}”</Text>}
+      {!grouped && !!input.trim() && !waiting && query.data?.pages[0]?.total_hits != null && <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: 13 }}>Khoảng {query.data.pages[0].total_hits} kết quả</Text>}
       {!waiting && query.error && <ErrorState message={discoveryError(query.error)} onRetry={() => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
-    ListEmptyComponent={!input.trim() ? <View style={{ gap: 8 }}>
+    ListEmptyComponent={!input.trim() ? <View style={{ gap: 8, paddingHorizontal: 16 }}>
       <RecentSearches items={saved.data?.saved_searches ?? []} onPick={pick} onDelete={savedId => { if (owner) remove.mutate({ owner, id: savedId }); }} />
       <TrendingSearches items={saved.data?.trending_searches ?? []} onPick={pick} />
       <Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", letterSpacing: 0.3, paddingTop: 4 }}>GỢI Ý</Text>
@@ -80,9 +141,16 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
         <View style={{ flex: 1, gap: 1 }}><Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{item.title}</Text><Text style={{ color: c.textMuted, fontSize: 12 }}>{item.hint}</Text></View>
         <Icon name="chevron" size={14} color={c.textMuted} />
       </Pressable>)}
-    </View> : online === false ? <EmptyState title="Cần kết nối mạng để tìm kiếm" /> : waiting || query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Không có kết quả phù hợp" description={type === "ALL" ? "Thử từ khóa ngắn hơn hoặc viết không dấu." : `Không thấy trong mục ${searchLabels[type]}. Thử tìm trong Tất cả.`} />}
-    renderItem={({ item }) => <SearchResultCard item={item} term={term} onOpen={() => confirm(term)} />}
-    ListFooterComponent={!waiting && query.hasNextPage ? <AppButton icon="plus" title="Tải thêm kết quả" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
+    </View> : online === false ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : waiting || query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Không có kết quả phù hợp" description={type === "ALL" ? "Thử từ khóa ngắn hơn hoặc viết không dấu." : `Không thấy trong mục ${searchLabels[type]}. Thử tìm trong Tất cả.`} />}
+    renderItem={({ item: entry }) => entry.kind === "item" ? <SearchResultCard item={entry.item} term={term} onOpen={() => confirm(term)} />
+      : entry.kind === "header" ? <View style={{ paddingHorizontal: 16, paddingTop: entry.first ? 4 : 14, paddingBottom: 4, ...(entry.first ? {} : { borderTopWidth: 8, borderTopColor: c.surfaceMuted, marginTop: 6 }) }}>
+        <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 18, fontWeight: "800" }}>{searchLabels[entry.type]}</Text>
+      </View>
+      : <Pressable accessibilityRole="button" accessibilityLabel={`Xem tất cả kết quả ${searchLabels[entry.type]}`} onPress={() => setType(entry.type)}
+        style={({ pressed }) => ({ marginHorizontal: 16, marginTop: 6, marginBottom: 4, height: 38, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.divider : c.surfaceMuted })}>
+        <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: "600" }}>Xem tất cả</Text>
+      </Pressable>}
+    ListFooterComponent={!waiting && !grouped && query.hasNextPage ? <View style={{ paddingHorizontal: 16, paddingTop: 8 }}><AppButton icon="plus" title="Tải thêm kết quả" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /></View> : undefined} />
   </SafeAreaView>;
 }
 

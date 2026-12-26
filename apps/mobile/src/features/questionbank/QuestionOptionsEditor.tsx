@@ -2,6 +2,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { AppButton, AppTextInput, Feedback } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { scheduleLocalUndo } from "@/store/undo.store";
 import { QuestionImageControl } from "./QuestionImageControl";
 import type { DraftQuestion } from "./proposal.model";
 
@@ -23,8 +24,16 @@ export function QuestionOptionsEditor({ options, questionIndex: i, disabled, err
           <Text style={{ flexShrink: 1, color: c.textPrimary, fontSize: 12 }}>Đáp án đúng</Text>
         </Pressable>
         <AppButton compact iconOnly icon="close" title={`Xóa phương án ${oi + 1}`} variant="ghost" disabled={disabled} onPress={() => {
-          const remove = () => onChange(opts => opts.filter((_, k) => k !== oi));
-          if (!o.text.trim() && !o.media_url && o.media_id == null && !o.is_correct) { remove(); return; }
+          const drop = () => onChange(opts => opts.filter(value => value !== o));
+          if (!o.text.trim() && !o.media_url && o.media_id == null && !o.is_correct) { drop(); return; }
+          const remove = () => {
+            drop();
+            scheduleLocalUndo({
+              label: `Đã xóa phương án ${o.key.trim() || oi + 1}`,
+              undo: () => onChange(opts => opts.includes(o) ? opts : [...opts.slice(0, oi), o, ...opts.slice(oi)]),
+              redo: drop,
+            });
+          };
           Alert.alert("Xóa phương án?", "Nội dung và ảnh của phương án này sẽ bị bỏ.", [
             { text: "Giữ lại", style: "cancel" },
             { text: "Xóa", style: "destructive", onPress: remove },

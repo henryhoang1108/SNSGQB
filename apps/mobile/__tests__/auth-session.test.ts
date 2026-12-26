@@ -127,7 +127,7 @@ test.each([401, 403])("invalid refresh (%i) clears the persisted session", async
 test("transient refresh failures keep the persisted session available for retry", async () => {
   await login(); fetchMock.mockReset(); jest.mocked(SecureStore.deleteItemAsync).mockClear();
   fetchMock.mockRejectedValue(new TypeError("network failed"));
-  await expect(refreshSession()).rejects.toThrow("Không thể kết nối máy chủ");
+  await expect(refreshSession()).rejects.toThrow("Không có kết nối mạng");
   expect(useAuthStore.getState().user).not.toBeNull();
   expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
 });
@@ -313,4 +313,11 @@ test("logout wipes everything saved on the device for offline use", async () => 
   await AsyncStorage.setItem("sqb.offline.user", "{}"); await AsyncStorage.setItem("sqb.offline.cache.12", "{}"); await AsyncStorage.setItem("other.key", "1");
   await invalidateSession(); await tick();
   expect(await AsyncStorage.getAllKeys()).toEqual(["other.key"]);
+});
+test("an empty cursor restored from the offline cache is left out of the URL", async () => {
+  useAuthStore.setState({ accessToken: tokens.access_token }); fetchMock.mockResolvedValue(reply({ contents: [] }));
+  // JSON turns the first page's `undefined` cursor into `null`; sending "after=null" makes the server reject the read.
+  await api.get("/sessions/practice-catalog", { after: null as unknown as undefined, limit: 10 });
+  const url = String(fetchMock.mock.calls[0]![0]);
+  expect(url).toContain("limit=10"); expect(url).not.toContain("after");
 });

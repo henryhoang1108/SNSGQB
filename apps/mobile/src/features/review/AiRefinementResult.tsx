@@ -8,6 +8,12 @@ import type { ReviewQuestion } from "./model";
 
 const metric = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 6 });
 const severityLabel: Record<string, string> = { LOW: "Thấp", MEDIUM: "Trung bình", HIGH: "Cao", CRITICAL: "Nghiêm trọng" };
+// Violation types are free-form codes from the audit; known ones get a Vietnamese name, unknown ones a generic one.
+const violationLabel: Record<string, string> = {
+  CONTRADICTION: "Mâu thuẫn", HALLUCINATION: "Thông tin bịa đặt", FACTUAL_ERROR: "Sai kiến thức", INCONSISTENCY: "Không nhất quán",
+  UNSUPPORTED_CLAIM: "Khẳng định thiếu căn cứ", AMBIGUITY: "Mơ hồ", LOGIC_ERROR: "Lỗi lập luận",
+};
+function violationName(type?: string | null) { const key = type?.trim().toUpperCase(); return key && violationLabel[key] ? violationLabel[key] : "Điểm cần xem lại"; }
 
 function AuditCard({ audit }: { audit: RefineResponse["hallucination_audit"] }) {
   const { colors, typography, spacing } = useAppTheme();
@@ -15,7 +21,7 @@ function AuditCard({ audit }: { audit: RefineResponse["hallucination_audit"] }) 
   const conclusion = audit?.is_hallucinated === true ? "Có dấu hiệu ảo giác."
     : audit?.is_hallucinated === false ? "Không phát hiện dấu hiệu ảo giác." : "Chưa có kết luận kiểm định.";
   return <AppCard style={{ gap: spacing.sm }}>
-    <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>Kiểm định BTProp</Text>
+    <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>Kiểm tra độ chính xác</Text>
     <Feedback tone={serious || audit?.is_hallucinated ? "warning" : "info"} message={conclusion} />
     {!!serious && <Text accessibilityRole="alert" style={{ ...typography.body, color: colors.danger, fontWeight: "700" }}>
       Có cảnh báo mức cao hoặc nghiêm trọng. Giảng viên cần tự rà soát nội dung trước khi sử dụng.
@@ -28,11 +34,11 @@ function AuditCard({ audit }: { audit: RefineResponse["hallucination_audit"] }) 
     {audit?.violations?.map((item, index) => {
       const severity = item.severity?.trim().toUpperCase();
       const localized = severity ? severityLabel[severity] : undefined;
-      const severityText = localized ? `${localized} (${severity})` : severity;
+      const severityText = localized ? `mức ${localized.toLowerCase()}` : undefined;
       return <View key={index} style={{ gap: spacing.xs, borderTopWidth: 1, borderColor: colors.divider, paddingTop: spacing.sm }}>
-        <Text style={{ ...typography.body, color: colors.textPrimary, fontWeight: "600" }}>{item.type || "Vi phạm"}{severityText ? ` · ${severityText}` : ""}</Text>
+        <Text style={{ ...typography.body, color: colors.textPrimary, fontWeight: "600" }}>{violationName(item.type)}{severityText ? ` · ${severityText}` : ""}</Text>
         {!!item.detail && <Text selectable style={{ ...typography.body, color: colors.textPrimary }}>{item.detail}</Text>}
-        {!!item.node_statement && <Text selectable style={{ ...typography.caption, color: colors.textMuted }}>Mệnh đề · {item.node_statement}</Text>}
+        {!!item.node_statement && <Text selectable style={{ ...typography.caption, color: colors.textMuted }}>Nhận định liên quan · {item.node_statement.replace(/^Node\s*\d+\s*:\s*/i, "")}</Text>}
       </View>;
     })}
   </AppCard>;
@@ -48,7 +54,7 @@ function OptionVersion({ label, option, fields }: {
       {fields.text && <Text selectable style={{ ...typography.body, color: colors.textPrimary }}>{option.text || "Không có văn bản"}</Text>}
       {fields.answer && <Text style={{ ...typography.caption, color: colors.textPrimary }}>{option.is_correct == null ? "Chưa có thông tin đáp án" : option.is_correct ? "Đáp án đúng" : "Đáp án nhiễu"}</Text>}
       {fields.image && (option.media_url ? <View style={{ width: "100%", maxWidth: 240 }}><SocialImage key={option.media_url} uri={option.media_url} /></View>
-        : <Text style={{ ...typography.caption, color: colors.textMuted }}>{option.media_id != null ? `Mã ảnh · ${option.media_id}` : "Không có ảnh ở bản này"}</Text>)}
+        : <Text style={{ ...typography.caption, color: colors.textMuted }}>{option.media_id != null ? "Có ảnh đính kèm" : "Không có ảnh ở bản này"}</Text>)}
     </>}
   </View>;
 }

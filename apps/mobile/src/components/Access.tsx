@@ -20,7 +20,7 @@ export function SessionRequired({ fullSafeArea = true, feature }: { fullSafeArea
     <Feedback tone="error" message={restoreError} />
     <View style={{ gap: 10 }}><AppButton icon="refresh" title="Khôi phục phiên đã được cấp" loading={restoring} disabled={restoring} onPress={() => { void hydrate().catch(() => {}); }} />
       <AppButton icon="home" title="Về Trang chủ" variant="secondary" onPress={() => router.replace("/(tabs)")} />
-      <AppButton icon="settings" title="Giao diện & cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
+      <AppButton icon="settings" title="Cài đặt" variant="ghost" onPress={() => router.push("/settings")} /></View>
   </View></ScreenContainer>;
 }
 

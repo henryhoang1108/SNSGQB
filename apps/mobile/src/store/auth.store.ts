@@ -12,6 +12,7 @@ import { isKnownExpiredToken } from "@/features/auth/access-policy";
 import { profileSchema } from "@/features/profile/model";
 import type { Profile } from "@/features/profile/model";
 import { clearOfflineData, loadOfflineUser, saveOfflineUser } from "@/offline/storage";
+import { discardUndo } from "./undo.store";
 
 const REFRESH_KEY = "sqb.native_refresh_token";
 const LEGACY_REFRESH_KEY = "sqb.refresh_token";
@@ -62,6 +63,7 @@ function storage<T>(work: () => Promise<T>): Promise<T> {
 }
 export function invalidateSession(): Promise<void> {
   sessionVersion++;
+  discardUndo(); // A delete still waiting for its undo window is dropped: it would go out under no account.
   useAuthStore.setState({ user: null, accessToken: null, onboarding: null, loginNotice: null, restoreError: null, hydrated: true, offline: false });
   queryClient.clear();
   void clearOfflineData();

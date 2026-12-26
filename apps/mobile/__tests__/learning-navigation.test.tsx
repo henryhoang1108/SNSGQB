@@ -46,7 +46,7 @@ test("both roles see the subject's topics and the lecturer enters management for
 });
 
 test("subject videos use the verified subject ID and keep the class entry", () => {
-  const buttons = nodes(SubjectScreen()).filter(node => node.type === "AppButton");
+  const buttons = nodes(SubjectScreen()).filter(node => node.props?.title);
   buttons.find(node => node.props.title === "Video bài giảng").props.onPress();
   expect(router.push).toHaveBeenLastCalledWith({ pathname: "/social/videos", params: { subjectId: "7" } });
   buttons.find(node => node.props.title === "Lớp học phần của tôi").props.onPress();
@@ -97,4 +97,14 @@ test("the teaching management entry is visible only to lecturers", () => {
   mockRole = "LECTURER";
   entry().props.onPress();
   expect(router.push).toHaveBeenCalledWith("/question/course-classes");
+});
+
+test("students get practice, proposals and their classes; lecturers get review, without student-only tiles", () => {
+  const labels = () => nodes(CatalogScreen().props.header).map(node => node.props?.accessibilityLabel).filter(Boolean);
+  mockRole = "STUDENT";
+  expect(labels()).toContain("Luyện tập"); expect(labels()).toContain("Đề xuất"); expect(labels()).not.toContain("Đề thi");
+  mockRole = "LECTURER";
+  expect(labels()).not.toContain("Luyện tập"); expect(labels()).not.toContain("Đề xuất"); expect(labels()).not.toContain("Đề thi");
+  expect(nodes(CatalogScreen().props.header).some(node => node.props?.title === "Danh mục: Lớp của tôi")).toBe(false);
+  expect(labels()).toContain("Xét duyệt câu hỏi");
 });

@@ -57,8 +57,10 @@ test("a push settings response for a previous login is discarded", async () => {
   jest.mocked(api.get).mockImplementationOnce(async () => { useAuthStore.setState({ user: null }); return { push_enabled: true }; });
   await expect(getPushSettings(owner)).rejects.toMatchObject({ code: "SESSION_CHANGED" });
 });
-test("unknown notification enums and malformed responses are errors, never fake data", async () => {
-  jest.mocked(api.get).mockResolvedValue({ items: [{ type: "FAKE" }] }); await expect(getNotifications(questionBankScope()!)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+test("a notification kind added later on the server still lists (without a type); malformed responses stay errors", async () => {
+  jest.mocked(api.get).mockResolvedValue({ items: [{ notification_id: 1, type: "FAKE", title: "Mới" }] });
+  await expect(getNotifications(questionBankScope()!)).resolves.toMatchObject({ items: [{ notification_id: 1, type: null, title: "Mới" }] });
+  jest.mocked(api.get).mockResolvedValue({ items: "not a list" }); await expect(getNotifications(questionBankScope()!)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
 test.each([401, 403, 404])("notification HTTP %s is preserved", async status => {
   jest.mocked(api.get).mockRejectedValue(new ApiError("HTTP", "Error", status)); await expect(getNotifications(questionBankScope()!)).rejects.toMatchObject({ status });

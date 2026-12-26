@@ -7,7 +7,7 @@ export function AiWaiting() {
   const { colors: c } = useAppTheme();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => { const t = setInterval(() => setSeconds(v => v + 1), 1000); return () => clearInterval(t); }, []);
-  const step = seconds < 15 ? "AI đang đọc câu hỏi và yêu cầu của bạn…" : seconds < 45 ? "AI đang viết lại đề, phương án và giải thích…" : "Đang kiểm định độ chính xác (BTProp)…";
+  const step = seconds < 15 ? "AI đang đọc câu hỏi và yêu cầu của bạn…" : seconds < 45 ? "AI đang viết lại đề, phương án và giải thích…" : "Đang kiểm tra lại độ chính xác…";
   return <View style={{ gap: 10, padding: 16, borderRadius: 16, backgroundColor: c.primarySoft }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <ActivityIndicator color={c.primaryDark} />

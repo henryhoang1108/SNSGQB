@@ -71,7 +71,7 @@ export function ReportForm({ owner, postId: id, embedded = false, targetType = "
   }
 
   return <AppCard>{!embedded && <Text style={{ color: c.textPrimary, fontSize: 22, fontWeight: "700" }}>{targetTitles[targetType]}</Text>}
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{ value: "SPAM", title: "Spam" }, { value: "HARASSMENT", title: "Quấy rối" }, { value: "HATE_STATEMENT", title: "Ngôn từ thù ghét" }, { value: "OTHER", title: "Khác" }] as const).map(item => <AppButton key={item.value} compact selected={type === item.value} title={item.title} variant={type === item.value ? "primary" : "secondary"} disabled={locked} onPress={() => setType(item.value)} />)}</View>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{([{ value: "SPAM", title: "Tin rác" }, { value: "HARASSMENT", title: "Quấy rối" }, { value: "HATE_STATEMENT", title: "Ngôn từ thù ghét" }, { value: "OTHER", title: "Khác" }] as const).map(item => <AppButton key={item.value} compact selected={type === item.value} title={item.title} variant={type === item.value ? "primary" : "secondary"} disabled={locked} onPress={() => setType(item.value)} />)}</View>
     <AppTextInput label="Mô tả (tối đa 500 ký tự)" multiline value={description} maxLength={500} editable={!locked} onChangeText={setDescription} />
     <View style={{ gap: 8 }}>
       <Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "600" }}>Ảnh bằng chứng (tùy chọn, tối đa 1 ảnh · 5 MB)</Text>
@@ -83,7 +83,7 @@ export function ReportForm({ owner, postId: id, embedded = false, targetType = "
       <Feedback tone="error" message={evidenceError} />
       <Text style={{ color: c.textMuted, fontSize: 11.5 }}>Ảnh chỉ quản trị viên xem được, không hiển thị công khai.</Text>
     </View>
-    {offline && !locked && <Feedback tone="info" message="Kết nối mạng để gửi báo cáo. Bạn vẫn có thể điền nội dung." />}
+    {offline && !locked && <Feedback tone="info" message="Không có kết nối mạng. Bạn vẫn có thể điền nội dung, có mạng thì gửi." />}
     <AppButton icon="send" title={result?.status === "retryable" ? "Thử gửi lại" : "Gửi báo cáo"} loading={busy} disabled={offline || locked} onPress={() => void submit()} />
     <Feedback tone={result?.status === "sent" ? "success" : "error"} message={result?.text ?? null} />
   </AppCard>;

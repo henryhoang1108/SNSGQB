@@ -9,6 +9,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useCatalogScope, useSubjects } from "@/features/questionbank/queries";
 import { useNetworkStore } from "@/store/network.store";
+import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { GameResultsList } from "./GameResultsList";
 import { gameResultsError, uniqueRows, useLeaderboard, useLeaderboardSearch, type LeaderboardEntry, type LeaderboardPeriod, type MyRank } from "./results";
@@ -25,6 +26,8 @@ export default function LeaderboardScreen() {
 type Anchor = { userId: number; name: string; rank?: number | null };
 
 function Leaderboard({ owner }: { owner: string }) {
+  // The board honours students; a lecturer has no place of their own on it.
+  const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const { colors: c } = useAppTheme();
   const [period, setPeriod] = useState<LeaderboardPeriod>("SEMESTER");
   const [subjectId, setSubjectId] = useState<number | null>(null);
@@ -67,7 +70,7 @@ function Leaderboard({ owner }: { owner: string }) {
         <AppButton title={subject?.name ?? subject?.code ?? (subjectId != null ? `Môn học ${subjectId}` : "Chọn môn học")}
           icon="book" variant="secondary" onPress={() => setPicking(value => !value)} />
         {picking && <AppCard>
-          {subjects.isPending && (offline ? <Feedback tone="info" message="Kết nối mạng để tải danh mục môn học." /> : <LoadingState />)}
+          {subjects.isPending && (offline ? <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : <LoadingState />)}
           {subjects.error && <ErrorState message={gameResultsError(subjects.error)}
             onRetry={offline || subjects.isFetching ? undefined : () => void subjects.refetch()} />}
           {!subjects.isPending && !subjects.error && !choices.length && <EmptyState title="Chưa có môn học" />}
@@ -79,7 +82,7 @@ function Leaderboard({ owner }: { owner: string }) {
       {enabled && <SearchField label="Tìm người trên bảng xếp hạng" value={input} onChangeText={setInput} placeholder="Tìm theo tên hoặc mã sinh viên" maxLength={100} />}
       {searching ? <Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", letterSpacing: 0.3 }}>KẾT QUẢ · CHẠM ◎ ĐỂ XEM VỊ TRÍ TRÊN BẢNG</Text>
         : <>
-          {rank && !anchor && <YourRank rank={rank} />}
+          {rank && !anchor && !lecturer && <YourRank rank={rank} />}
           {anchor && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, backgroundColor: c.primarySoft }}>
             <Icon name="target" size={18} color={c.primaryDark} />
             <Text style={{ flex: 1, color: c.textPrimary, fontSize: 13 }}>{anchor.rank ? `Đang xem quanh hạng #${showNumber(anchor.rank)} · ${anchor.name}` : `Đang xem quanh vị trí của ${anchor.name}`}</Text>

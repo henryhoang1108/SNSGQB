@@ -20,19 +20,21 @@ export function ProfileHighlights({ owner, lecturer, points, proposed, badges }:
   const focused = useIsFocused();
   const offline = useNetworkStore(state => state.online) === false;
   // Same cache key as the home card and check-in screen.
-  const status = useQuery({ queryKey: ["daily-check-in", owner] as const, queryFn: ({ signal }) => getCheckInStatus(owner, signal), enabled: focused && !offline, retry: false });
-  const board = useLeaderboard(owner, "SEMESTER", null);
+  const status = useQuery({ queryKey: ["daily-check-in", owner] as const, queryFn: ({ signal }) => getCheckInStatus(owner, signal), enabled: focused && !offline && !lecturer, retry: false });
+  const board = useLeaderboard(owner, "SEMESTER", null, null, !lecturer);
   const streak = canDisplayCachedRead(status.error) ? status.data?.current_streak : undefined;
   const rank = canDisplayCachedRead(board.error) ? board.data?.pages.find(page => page.my_rank != null)?.my_rank : undefined;
 
-  const tiles: Tile[] = [
+  // Lecturers have no check-in streak, rank or coins: they see their badges and the students' leaderboard.
+  const tiles: Tile[] = lecturer ? [
+    { key: "badges", icon: "medal", value: badges != null ? String(badges) : "–", label: "Huy hiệu", hint: "Bộ sưu tập", tone: "info", route: "/badges" },
+    { key: "leaderboard", icon: "trophy", value: "Xem", label: "Bảng xếp hạng", hint: "Vinh danh sinh viên", tone: "gold", route: "/game/leaderboard" },
+  ] : [
     { key: "streak", icon: "flame", value: streak != null ? String(streak) : "–", label: "Chuỗi ngày", hint: status.data?.has_checked_in_today ? "Đã điểm danh hôm nay" : "Điểm danh để giữ chuỗi", tone: "flame", route: "/game" },
     { key: "rank", icon: "trophy", value: rank?.rank != null ? "#" + rank.rank : "–", label: "Hạng học kỳ",
       hint: rank?.top_percent != null ? `Top ${Number(rank.top_percent.toFixed(1))}%` : "Xem bảng xếp hạng", tone: "gold", route: "/game/leaderboard" },
     { key: "points", icon: "sparkle", value: points != null ? compact(points) : "–", label: "Điểm tích lũy", hint: "Dùng ở Cửa hàng", tone: "primary", route: "/cosmetics/shop" },
-    lecturer
-      ? { key: "badges", icon: "medal", value: badges != null ? String(badges) : "–", label: "Huy hiệu", hint: "Bộ sưu tập", tone: "info", route: "/badges" }
-      : { key: "proposed", icon: "edit", value: proposed != null ? String(proposed) : "–", label: "Câu đã đề xuất", hint: "Xem phiên đề xuất", tone: "info", route: "/question/submissions" },
+    { key: "proposed", icon: "edit", value: proposed != null ? String(proposed) : "–", label: "Câu đã đề xuất", hint: "Xem phiên đề xuất", tone: "info", route: "/question/submissions" },
   ];
   const tones = {
     flame: { bg: c.accentSoft, fg: c.warning }, gold: { bg: c.accentSoft, fg: c.accent },

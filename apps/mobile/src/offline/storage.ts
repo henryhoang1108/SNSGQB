@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dehydrate, hydrate, type DehydratedState, type Query } from "@tanstack/react-query";
 import { create } from "zustand";
@@ -37,7 +38,8 @@ export function swapScope(json: string, from: string, to: string) { return json.
 /** Which loaded queries are worth keeping: successful reads, never PIN-protected hidden chats. */
 export function keepQuery(key: readonly unknown[], visibleConversations: Set<number>) {
   const parts = key.map(String);
-  if (parts.some(p => p === "hidden" || p === "vault-room" || p === "room-access")) return false;
+  // Never PIN-protected chats; never short-lived live data (online status) that is wrong once saved.
+  if (parts.some(p => p === "hidden" || p === "vault-room" || p === "room-access" || p === "presence")) return false;
   if (parts[0] === "chat" && parts[2] === "messages") return visibleConversations.has(Number(key[3]));
   return true;
 }
@@ -70,19 +72,32 @@ export async function restoreCache(userId: number, scope: string) {
   } catch { /* a broken copy is ignored */ }
 }
 
-/** Saves the cache (debounced) while signed in; returns a stop function. */
+const whenIdle = (run: () => void) => { const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback; if (idle) idle(run, { timeout: 2000 }); else setTimeout(run, 0); };
+/**
+ * Saves the cache while signed in; returns a stop function.
+ * Serialising the cache costs time on the JS thread, so it runs at most every 30 seconds, after
+ * animations and touches have finished, and once more when the app goes to the background.
+ */
 export function persistCache(getUser: () => { userId: number; scope: string } | null) {
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null; let dirty = false; let lastSaved = 0;
   const flush = () => {
-    timer = null;
+    timer = null; if (!dirty) return;
     const user = getUser(); if (!user) return;
-    const json = snapshotCache(user.scope); if (!json) return;
-    const savedAt = Date.now();
-    void AsyncStorage.setItem(cacheKey(user.userId), `{"savedAt":${savedAt},"state":${json}}`).catch(() => {});
+    dirty = false; lastSaved = Date.now();
+    whenIdle(() => {
+      if (getUser()?.scope !== user.scope) return;
+      const json = snapshotCache(user.scope); if (!json) return;
+      const savedAt = Date.now();
+      void AsyncStorage.setItem(cacheKey(user.userId), `{"savedAt":${savedAt},"state":${json}}`).catch(() => {});
+    });
   };
   const unsubscribe = queryClient.getQueryCache().subscribe(event => {
-    if (event.type !== "updated" || event.action.type !== "success" || timer) return;
-    timer = setTimeout(flush, 3000);
+    if (event.type !== "updated" || event.action.type !== "success") return;
+    dirty = true; if (timer) return;
+    timer = setTimeout(flush, Math.max(3000, 30_000 - (Date.now() - lastSaved)));
   });
-  return () => { unsubscribe(); if (timer) clearTimeout(timer); };
+  const app = AppState.addEventListener("change", state => {
+    if (state !== "active" && dirty) { if (timer) clearTimeout(timer); flush(); }
+  });
+  return () => { unsubscribe(); app.remove(); if (timer) clearTimeout(timer); };
 }

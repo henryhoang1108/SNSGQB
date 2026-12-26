@@ -22,7 +22,7 @@ const targetLabels = new Map([
 const dataLabels = new Map([
   ["predicted_count", "Số lượng dự đoán"], ["actual_count", "Số lượng thực tế"],
   ["predicted_llm_count", "Số câu do AI tạo dự đoán"], ["predicted_human_count", "Số câu do người tạo dự đoán"],
-  ["predicted_bank_size", "Quy mô dự đoán"], ["selected_llm_question_ids", "Mã câu nghi do AI tạo"],
+  ["predicted_bank_size", "Quy mô dự đoán"], ["selected_llm_question_ids", "Số câu nghi do AI tạo"],
   ["matchedQuestions", "Số câu khớp"], ["nonMatchingQuestions", "Số câu không khớp"], ["questionEvaluations", "Đánh giá từng câu"],
 ]);
 
@@ -71,13 +71,14 @@ function PredictionCard({ item }: { item: Prediction }) {
 
 function PredictionData({ label, data }: { label: string; data: Prediction["prediction_data"] }) {
   const { colors } = useAppTheme();
-  const fields = Object.entries(data ?? {});
+  // Only fields with a human label are shown; nested objects become a short count, never raw JSON.
+  const fields = Object.entries(data ?? {}).filter(([key]) => dataLabels.has(key));
   return <View style={{ gap: 6 }}>
     <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>{label}</Text>
     {fields.length === 0 && <Text style={{ color: colors.textMuted }}>Chưa có dữ liệu</Text>}
     {fields.map(([key, value]) => <Text key={key} selectable style={{ color: colors.textMuted }}>
-      {dataLabels.get(key) ?? key} · {value == null ? "—" : typeof value === "boolean" ? value ? "Có" : "Không"
-        : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}
+      {dataLabels.get(key)} · {value == null ? "—" : typeof value === "boolean" ? value ? "Có" : "Không"
+        : Array.isArray(value) ? `${value.length} mục` : typeof value === "object" ? `${Object.keys(value).length} mục` : String(value)}
     </Text>)}
   </View>;
 }

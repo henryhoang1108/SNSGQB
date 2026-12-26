@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { errorMessage } from "@/utils/errors";
 import { RefreshControl, Switch, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { ApiError } from "@/api/client";
@@ -65,7 +66,7 @@ function TopicManager({ subjectId }: { subjectId: number }) {
 
   if (catalog.isPending) return <ScreenContainer><LoadingState /></ScreenContainer>;
   if (catalog.error && (!draft || !canDisplayCachedRead(catalog.error))) {
-    return <ScreenContainer><ErrorState message={catalog.error.message} onRetry={() => void catalog.refetch()} /></ScreenContainer>;
+    return <ScreenContainer><ErrorState message={errorMessage(catalog.error)} onRetry={() => void catalog.refetch()} /></ScreenContainer>;
   }
   if (draft) return <ScreenContainer><AppCard>
     <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>{original ? "Chỉnh sửa chủ đề" : "Tạo chủ đề"}</Text>
@@ -76,7 +77,7 @@ function TopicManager({ subjectId }: { subjectId: number }) {
       <Switch accessibilityLabel="Đang sử dụng" value={draft.active} disabled={mutation.isPending}
         onValueChange={active => setDraft({ ...draft, active })} />
     </View>
-    {catalog.error ? <ErrorState message={catalog.error.message} onRetry={() => void catalog.refetch()} /> : stale ? <>
+    {catalog.error ? <ErrorState message={errorMessage(catalog.error)} onRetry={() => void catalog.refetch()} /> : stale ? <>
       <Feedback tone="error" message="Chủ đề đã thay đổi từ khi bạn mở. Dùng phiên bản mới nhất để chỉnh sửa tiếp." />
       {newer
         ? <AppButton icon="refresh" title="Dùng phiên bản mới nhất" variant="secondary" disabled={mutation.isPending} onPress={() => confirmDiscardChanges(dirty, () => open(newer))} />

@@ -22,7 +22,7 @@ export async function uploadMedia(files: UploadFile[], options?: UploadOptions):
 export async function uploadMediaItems(files: UploadFile[], options: UploadOptions = {}) {
   const body = presignSchema.parse({ files: files.map(({ data, ...metadata }) => ({ ...metadata, file_size: data.size })) });
   const existing = z.number().int().min(0).max(4).parse(options.existingPostImages ?? 0);
-  if (existing + body.files.filter(f => f.purpose === "POST").length > 4) throw new Error("Mỗi bài viết chỉ được đính kèm tối đa 4 ảnh.");
+  if (existing + body.files.filter(f => f.purpose === "POST" && !f.content_type.toLowerCase().startsWith("video/")).length > 4) throw new Error("Mỗi bài viết chỉ được đính kèm tối đa 4 ảnh.");
   files.forEach(file => {
     if (file.data.type && file.data.type.toLowerCase() !== file.content_type.toLowerCase()) throw new Error("Loại tệp không khớp với nội dung tải lên.");
   });
@@ -40,7 +40,8 @@ export async function uploadMediaItems(files: UploadFile[], options: UploadOptio
     const abort = () => controller.abort();
     options.signal?.addEventListener("abort", abort);
     if (options.signal?.aborted) controller.abort();
-    const timeout = setTimeout(abort, 120_000);
+    // Allow large videos roughly 100 KB/s before giving up, never less than two minutes.
+    const timeout = setTimeout(abort, Math.max(120_000, Math.ceil(file.data.size / 100)));
     try {
       // R2 expects binary bytes, with no API bearer token or envelope.
       const result = await fetch(signed.upload_url, { method: "PUT", body: file.data,

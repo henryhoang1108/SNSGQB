@@ -8,6 +8,8 @@ import { canDisplayCachedRead } from "@/api/cache-access";
 import { useSubjects } from "@/features/questionbank/queries";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useAuthStore } from "@/store/auth.store";
+import { Chip } from "@/components/Chip";
+import { ListHero, PressableCard } from "@/components/PressableCard";
 import { useExamBank, useExamClasses, useExamOwner, useMyExams } from "./queries";
 import { examError } from "./service";
 import type { ExamFilters } from "./model";
@@ -36,29 +38,33 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
   const query = useMyExams(filters);
   const data = canDisplayCachedRead(query.error) ? query.data : undefined;
   const page = data?.pagination;
+  const items = data?.items ?? [];
+  const totalQuestions = items.reduce((sum, exam) => sum + (exam.question_count ?? 0), 0);
   function choose(subject?: number) { setFilters({ subject_id: subject }); setPicking(false); setShowBank(false); }
   return <SafeAreaView edges={tab.edges(!!fullSafeArea)} style={{ flex: 1, backgroundColor: colors.background }}>
     <FlatList data={data?.items ?? []} keyExtractor={(row,i) => String(row.exam_id ?? `missing-${i}`)}
       contentContainerStyle={{ padding: 20, paddingBottom: 20 + tab.space, gap: 16, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
-      ListHeaderComponent={<View style={{ gap: 12 }}>
-        <View style={{ gap: 2, paddingHorizontal: 2 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 28, fontWeight: "800", letterSpacing: -0.5 }}>Đề thi</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>Tạo đề từ ngân hàng câu hỏi, xem lại và xuất PDF/Excel</Text>
+      ListHeaderComponent={<View style={{ gap: 14 }}>
+        <ListHero title="Đề thi" description="Tạo đề từ ngân hàng câu hỏi, xem lại và xuất PDF/Excel"
+          stats={data ? [{ label: page?.has_next || page?.has_prev ? "Đề trên trang này" : "Đề thi", value: String(items.length) },
+            { label: "Tổng số câu", value: String(totalQuestions) }] : undefined}
+          action={{ title: "Tạo đề thi", icon: "plus", onPress: () => router.push("/question/exam-generate") }} />
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <Chip title={selected?.name ?? "Tất cả môn học"} icon="book" selected={picking || filters.subject_id != null} onPress={() => setPicking(!picking)} />
+          {filters.subject_id != null && <Chip title={showBank ? "Ẩn thống kê ngân hàng" : "Xem thống kê ngân hàng"} icon="target" selected={showBank} onPress={() => setShowBank(!showBank)} />}
         </View>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><AppButton title="Tạo đề thi" icon="plus" onPress={() => router.push("/question/exam-generate")} /></View>
-          <View style={{ flex: 1 }}><AppButton title={selected?.name ?? "Tất cả môn học"} icon="book" variant="secondary" onPress={() => setPicking(!picking)} /></View>
-        </View>
-        {picking && <>
-          <AppButton title="Hiển thị mọi môn" variant="ghost" onPress={() => choose()} />
+        {picking && <AppCard style={{ padding: 14, gap: 10 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 12.5, fontWeight: "700" }}>Lọc theo môn học</Text>
           {subjects.isPending && <LoadingState />}
           {subjects.error && <ErrorState message={examError(subjects.error)} onRetry={() => void subjects.refetch()} />}
-          {choices.map((s,i) => <AppButton key={s.subject_id ?? i} title={[s.code,s.name].filter(Boolean).join(" · ") || "Môn học"}
-            disabled={s.subject_id == null} variant="ghost" onPress={() => choose(s.subject_id!)} />)}
-        </>}
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <Chip title="Hiển thị mọi môn" selected={filters.subject_id == null} onPress={() => choose()} />
+            {choices.map((s,i) => <Chip key={s.subject_id ?? i} title={[s.code,s.name].filter(Boolean).join(" · ") || "Môn học"}
+              selected={s.subject_id === filters.subject_id} disabled={s.subject_id == null} onPress={() => choose(s.subject_id!)} />)}
+          </View>
+        </AppCard>}
         {filters.subject_id != null && <>
-          <AppButton title={showBank ? "Ẩn thống kê ngân hàng" : "Xem thống kê ngân hàng"} variant="secondary" onPress={() => setShowBank(!showBank)} />
           {showBank && <AppCard>
             {bank.isPending && <LoadingState />}
             {bank.error && <ErrorState message={examError(bank.error)} onRetry={() => void bank.refetch()} />}
@@ -79,12 +85,10 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
         {query.error && <ErrorState message={examError(query.error)} onRetry={() => void query.refetch()} />}
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title="Chưa có đề thi" />}
-      renderItem={({ item }) => <AppCard><ExamInfo exam={item} />
-        <View style={{ height: 1, backgroundColor: colors.divider }} />
-        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-          <AppButton compact icon="chevron" title="Xem đề thi" variant="secondary"
-            disabled={item.exam_id == null} onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })} />
-        </View></AppCard>}
+      renderItem={({ item }) => <PressableCard accessibilityLabel={`Xem đề thi ${item.title ?? ""}`.trim()} disabled={item.exam_id == null}
+        onPress={() => router.push({ pathname: "/question/exam-detail", params: { examId: String(item.exam_id) } })}>
+        <ExamInfo exam={item} />
+      </PressableCard>}
       ListFooterComponent={(page?.has_prev || page?.has_next) ? <View style={{ flexDirection: "row", gap: 10 }}>
         <AppButton title="Trang trước" variant="secondary" disabled={query.isFetching || !page.has_prev || page.before == null}
           onPress={() => { if (page.before != null) setFilters({ subject_id: filters.subject_id, before: page.before }); }} />

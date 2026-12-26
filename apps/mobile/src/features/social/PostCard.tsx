@@ -15,6 +15,8 @@ import { CommentsPanel } from "./CommentsPanel";
 import { ReportForm } from "./ReportScreen";
 import { SocialSheet } from "./SocialSheet";
 import { useReactionControls } from "./TargetReactions";
+import { scheduleUndoable, useUndoHidden } from "@/store/undo.store";
+import { showToast } from "@/components/Toast";
 
 type MenuAction = "edit" | "delete" | "report" | "note";
 export function postMenuActions(post: Post, userId?: number, role?: string): MenuAction[] {
@@ -27,6 +29,7 @@ export function PostCard({ post, postId, detail = false, mediaActive = true, onD
   const role = useAuthStore(state => state.user?.role);
   const [sheet, setSheet] = useState<{ owner: string; kind: "menu" | "comments" | "report" | "note" } | null>(null);
   const [deleted, setDeleted] = useState(false); const lock = useRef(false);
+  const undoHidden = useUndoHidden(`post:${postId}`);
   const focused = useIsFocused();
   const active = useRef(focused); active.current = focused;
   useEffect(() => { active.current = focused; return () => { active.current = false; }; }, [focused]);
@@ -47,11 +50,15 @@ export function PostCard({ post, postId, detail = false, mediaActive = true, onD
     if (action === "edit") { router.push({ pathname: "/social/compose", params: { postId: String(postId) } }); return; }
     Alert.alert("Xóa bài viết?", "Bài viết sẽ bị xóa vĩnh viễn.", [{ text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => {
       if (!current() || lock.current || mutation.isPending || reaction.pending) return;
-      lock.current = true;
-      mutation.mutate({ owner: owner!, action: { kind: "deletePost", postId } }, { onSuccess: () => { if (current()) { setDeleted(true); onDeleted?.(); } }, onSettled: () => { lock.current = false; } });
+      // Hidden at once with "Hoàn tác" for a few seconds; the delete request goes out only when that time is up.
+      const scope = owner!;
+      onDeleted?.();
+      scheduleUndoable({ key: `post:${postId}`, label: "Đã xóa bài viết",
+        commit: () => mutation.mutateAsync({ owner: scope, action: { kind: "deletePost", postId } }).then(() => { setDeleted(true); return true; }, () => false),
+        onFail: () => showToast("Chưa xóa được bài viết. Vui lòng thử lại.", "error") });
     } }]);
   };
-  if (deleted) return null;
+  if (deleted || undoHidden) return null;
   return <View style={{ gap: 8 }}>
     <PostBody post={{ ...post, my_reaction: reaction.selected, react_count: reaction.total, reaction_counts: reaction.counts }}
       collapse={!detail} mediaActive={mediaActive} onMenu={live ? () => open("menu") : undefined}

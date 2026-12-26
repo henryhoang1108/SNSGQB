@@ -33,6 +33,7 @@ jest.mock("@/features/questionbank/submissions.queries", () => ({
   useMySubmissions: () => ({ data: { pages: [{ contents: [{ session_id: 41, title: "Phiên do tôi đề xuất" }] }] } }),
 }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
+jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: (state: { user: { role: string } }) => unknown) => selector({ user: { role: "STUDENT" } }) }));
 jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: (state: { online: boolean }) => unknown) => selector({ online: true }) }));
 jest.mock("@/features/questionbank/queries", () => ({
   useCatalogScope: () => mockOwner,
@@ -276,7 +277,7 @@ test("Game 6 renders server questions and both image types without caching answe
   await render(<GameSixScreen />);
   await until(() => expect(checkboxes()).toHaveLength(7));
   expect(api.get).toHaveBeenCalledWith("/games/prediction/active-session", undefined, expect.anything());
-  expect(labels()).toEqual(expect.arrayContaining(["Phiên #51 · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
+  expect(labels()).toEqual(expect.arrayContaining(["Phiên chơi · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
   expect(root.container.queryAll(n => n.type === "Image").map(n => n.props.source.uri)).toEqual([questionImage, optionImage]);
   expect(JSON.stringify(client.getQueryData(["game-six-session", mockOwner]))).not.toMatch(/explanation|is_correct|"source"/);
   expect(labels("Feedback").some(value => value.startsWith("Thời gian còn lại"))).toBe(true);

@@ -129,7 +129,7 @@ function HiddenBody({ owner }: { owner: string }) {
   </>;
 
   if (!unlocked) return <ScreenContainer>
-    {configured == null ? (offline ? <Feedback tone="info" message="Kết nối mạng để kiểm tra mã PIN của bạn." />
+    {configured == null ? (offline ? <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />
       : profile.isFetching ? <LoadingState message="Đang kiểm tra mã PIN…" />
       : <ErrorState message="Chưa kiểm tra được mã PIN. Thử lại nhé." onRetry={() => void profile.refetch()} />)
     : <View style={{ alignItems: "center", gap: 22, paddingTop: 8 }}>
@@ -142,7 +142,7 @@ function HiddenBody({ owner }: { owner: string }) {
       </View>
       <PinDots label={fieldLabel} length={entered.length} busy={working} failed={!!error} />
       {notices}
-      {offline && <Feedback tone="info" message="Cần kết nối mạng để xác minh mã PIN." />}
+      {offline && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
       <Keypad disabled={working} onDigit={press} onErase={erase} />
       <View style={{ alignSelf: "stretch", gap: 4 }}>
         <AppButton title={title} loading={working} disabled={blocked} onPress={() => void submit()} />

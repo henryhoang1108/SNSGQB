@@ -28,3 +28,19 @@ test("chat day labels read like a messenger", () => {
   expect(chatDayLabel("2026-12-08T03:00:00Z", now)).toMatch(/^Thứ .+, 08\/12$/);
   expect(chatDayLabel("2025-12-08T03:00:00Z", now)).toBe("08/12/2025");
 });
+
+test("notification types added to the live API are accepted", () => {
+  const { notificationPageSchema } = require("../src/features/discovery/model");
+  const page = notificationPageSchema.parse({ items: [
+    { notification_id: 1, type: "COMMENT_REPLY", title: "A trả lời bạn" },
+    { notification_id: 2, type: "FRIEND_ACCEPTED", title: "B đã chấp nhận" },
+  ] });
+  expect(page.items.map((n: { type: unknown }) => n.type)).toEqual(["COMMENT_REPLY", "FRIEND_ACCEPTED"]);
+});
+
+test("server wording about request parameters never reaches the screen", () => {
+  for (const text of ["Tham số 'after' không đúng kiểu dữ liệu", "Giá trị 'limit' vượt quá giới hạn", "Sai định dạng tham số truy vấn"]) {
+    expect(isFriendlyText(text)).toBe(false);
+  }
+  expect(isFriendlyText("Bạn đã trả lời câu hỏi này rồi.")).toBe(true);
+});

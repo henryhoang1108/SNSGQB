@@ -58,7 +58,7 @@ function SessionPrediction({ owner }: { owner: string }) {
   const query = useMySubmissions();
   const rows = canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(page => page.contents ?? []) ?? [] : [];
   const choices = uniqueRows(rows, item => item.session_id).flatMap(item => item.session_id == null || item.session_id <= 0 ? [] : [{
-    id: item.session_id, title: item.title || item.session_code || `Phiên ${item.session_id}`,
+    id: item.session_id, title: item.title || item.session_code || "Phiên đề xuất",
     detail: [item.subject_name, item.class_code].filter(Boolean).join(" · "),
   }]);
   return <PredictionForm owner={owner} game="game-2" choices={choices} pending={query.isPending} fetching={query.isFetching}
@@ -163,7 +163,7 @@ function PredictionForm({ owner, game, choices, pending, fetching, error, refres
   const firstLabel = game === "game-1" ? "Số sinh viên dự đoán" : game === "game-2" ? "Số câu do AI tạo" : "Số câu trong ngân hàng đề";
   return <ScreenContainer>
     <Feedback tone="info" message={rules[game]} />
-    {!online && <Feedback tone="info" message="Kết nối mạng để tải dữ liệu và gửi dự đoán." />}
+    {!online && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {pending && online && <LoadingState />}
     {error && <ErrorState message={gameResultsError(error)} onRetry={online && !fetching ? refresh : undefined} />}
     {!pending && !error && !choices.length && <EmptyState title={game === "game-1" ? "Không có lớp để tham gia" : game === "game-2" ? "Bạn chưa có phiên đề xuất" : "Chưa có môn học"} />}

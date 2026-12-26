@@ -3,7 +3,9 @@ import { Text, View } from "react-native";
 import { router } from "expo-router";
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { AppButton, AppCard, AppTextInput } from "@/components/ui";
+import { Chip, SearchField } from "@/components/Chip";
+import { ListHero } from "@/components/PressableCard";
+import { AppCard } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { CatalogList } from "./components";
 import { searchText } from "./model";
@@ -12,8 +14,13 @@ import { useActiveLecturers, useTeachingClasses } from "./teaching-classes.queri
 
 type Tab = "mine" | "all" | "lecturers";
 
+const HERO: Record<Tab, { title: string; description: string }> = {
+  mine: { title: "Lớp bạn phụ trách", description: "Chạm vào một lớp để xem và quản lý sinh viên" },
+  all: { title: "Lớp trong học kỳ", description: "Mọi lớp học phần đang mở trong kỳ hiện tại" },
+  lecturers: { title: "Giảng viên", description: "Danh bạ giảng viên đang giảng dạy" },
+};
+
 export default function TeachingClassesScreen() {
-  const { colors: c } = useAppTheme();
   const [tab, setTab] = useState<Tab>("mine");
   const [history, setHistory] = useState(false);
   const [semesterId, setSemesterId] = useState<number>();
@@ -29,27 +36,27 @@ export default function TeachingClassesScreen() {
       if (item.semester_id != null) semesters.set(item.semester_id, item.semester_name || String(item.semester_id));
     });
   }
-  const header = <View style={{ gap: 12 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 24, lineHeight: 30, fontWeight: "700", letterSpacing: -0.4 }}>Lớp học phần</Text>
-        <Text style={{ color: c.textMuted, fontSize: 13 }}>Quản lý lớp và sinh viên bạn phụ trách</Text>
-      </View>
-      <AppButton compact title="Tạo lớp học phần" icon="plus" onPress={() => router.push("/question/course-classes/create")} />
-    </View>
+  const loaded = tab !== "lecturers" && canDisplayCachedRead(query.error) ? query.data : undefined;
+  const students = loaded?.reduce((sum, item) => sum + (item.total_students ?? 0), 0);
+  const semester = loaded?.find(item => item.active_semester && item.semester_name)?.semester_name;
+  const header = <View style={{ gap: 14 }}>
+    <ListHero title={HERO[tab].title} description={HERO[tab].description}
+      stats={loaded ? [{ label: "Lớp học phần", value: String(loaded.length) }, { label: "Sinh viên", value: String(students ?? 0) },
+        ...(semester && !showHistory ? [{ label: "Học kỳ", value: semester }] : [])] : undefined}
+      action={{ title: "Tạo lớp học phần", icon: "plus", onPress: () => router.push("/question/course-classes/create") }} />
     <SegmentedControl<Tab> label="Danh mục giảng dạy" value={tab} onChange={value => { setTab(value); setSearch(""); }}
       options={[{ value: "mine", label: "Lớp phụ trách" }, { value: "all", label: "Lớp trong kỳ" }, { value: "lecturers", label: "Giảng viên" }]} />
     {tab === "mine" && <>
-      <SegmentedControl label="Phạm vi học kỳ" value={history ? "history" : "current"}
-        onChange={value => { setHistory(value === "history"); setSemesterId(undefined); }}
-        options={[{ value: "current", label: "Kỳ hiện tại" }, { value: "history", label: "Mọi học kỳ" }]} />
+      <View accessibilityLabel="Phạm vi học kỳ" style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Chip title="Kỳ hiện tại" icon="calendar" selected={!history} onPress={() => { setHistory(false); setSemesterId(undefined); }} />
+        <Chip title="Mọi học kỳ" icon="clock" selected={history} onPress={() => { setHistory(true); setSemesterId(undefined); }} />
+      </View>
       {showHistory && semesters.size > 0 && <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-        <AppButton compact title="Tất cả" variant="secondary" selected={semesterId == null} onPress={() => setSemesterId(undefined)} />
-        {Array.from(semesters, ([id, name]) => <AppButton key={id} compact title={name} variant="secondary"
-          selected={semesterId === id} onPress={() => setSemesterId(id)} />)}
+        <Chip title="Tất cả học kỳ" selected={semesterId == null} onPress={() => setSemesterId(undefined)} />
+        {Array.from(semesters, ([id, name]) => <Chip key={id} title={name} selected={semesterId === id} onPress={() => setSemesterId(id)} />)}
       </View>}
     </>}
-    <AppTextInput label={tab === "lecturers" ? "Tìm giảng viên" : "Tìm lớp theo mã hoặc môn học"} value={search} onChangeText={setSearch} />
+    <SearchField label={tab === "lecturers" ? "Tìm giảng viên" : "Tìm lớp theo mã hoặc môn học"} value={search} onChangeText={setSearch} />
   </View>;
   if (tab === "lecturers") return <LecturerDirectory header={header} search={search} />;
   const items = canDisplayCachedRead(query.error) ? (query.data ?? []).filter(item =>

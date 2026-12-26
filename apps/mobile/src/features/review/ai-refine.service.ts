@@ -33,7 +33,7 @@ export async function refineQuestion(owner: string, questionId: number, input: R
 }
 
 export function refineError(error: unknown) {
-  if (error instanceof OfflineError) return "Thiết bị đang ngoại tuyến. Kết nối mạng rồi thử lại.";
+  if (error instanceof OfflineError) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (!(error instanceof ApiError)) return "Chưa gửi được yêu cầu tinh chỉnh. Kiểm tra nội dung rồi thử lại.";
   if (error.status === 409 || error.code === "SESSION_REVIEW_FINALIZED") return "Phiên đã chốt kết quả duyệt. Không thể tinh chỉnh thêm.";
   if (error.status === 404 || ["2001", "QUESTION_NOT_FOUND"].includes(error.code)) return "Không tìm thấy câu hỏi.";
@@ -46,7 +46,7 @@ export function refineError(error: unknown) {
   if (error.code === "INVALID_RESPONSE") return "Không đọc được kết quả từ AI. Vui lòng thử lại.";
   if (error.status === 400) return "Yêu cầu tinh chỉnh không hợp lệ. Kiểm tra nội dung rồi thử lại.";
   if (error.code === "TIMEOUT") return "AI phản hồi quá lâu (hơn 3 phút). Bấm thử lại sẽ gửi một yêu cầu mới; nên viết yêu cầu ngắn gọn hơn.";
-  if (error.code === "NETWORK") return "Mất kết nối khi đang chờ AI. Kiểm tra mạng rồi thử lại.";
+  if (error.code === "NETWORK") return "Mất kết nối mạng khi đang chờ AI. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (error.status >= 500) return isFriendlyText(error.message) ? error.message : "Dịch vụ AI đang bận hoặc tạm lỗi. Vui lòng thử lại sau ít phút.";
   if (error.status === 0) return "Chưa nhận được kết quả từ AI. Thử lại sẽ gửi một yêu cầu mới.";
   return "Không thể tinh chỉnh lúc này. Vui lòng thử lại.";
@@ -73,7 +73,7 @@ export async function applyRefinement(owner: string, questionId: number, decisio
 }
 
 export function applyError(error: unknown) {
-  if (error instanceof OfflineError) return "Thiết bị đang ngoại tuyến. Kết nối mạng rồi thử lại.";
+  if (error instanceof OfflineError) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (!(error instanceof ApiError)) return "Chưa xử lý được bản AI. Vui lòng thử lại.";
   if (error.status === 422) return "Bản AI có cảnh báo kiểm định. Hãy xác nhận đã tự rà soát rồi áp dụng lại.";
   if (error.status === 412) return "Câu hỏi đã thay đổi sau khi gửi yêu cầu. Hãy tinh chỉnh lại để có bản mới.";

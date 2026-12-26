@@ -4,10 +4,12 @@ jest.mock("react", () => {
   return { ...jest.requireActual("react"), begin: () => { cursor = 0; }, reset: () => { cursor = 0; cells.length = 0; }, useEffect: jest.fn(),
     useRef: (initial: any) => cells[cell({ current: initial })], useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; } };
 });
-jest.mock("react-native", () => ({ View: "View", Text: "Text", Image: "Image", FlatList: "FlatList", RefreshControl: "RefreshControl", AppState: { currentState: "active", addEventListener: jest.fn(() => ({ remove: jest.fn() })) } }));
+jest.mock("react-native", () => ({ View: "View", Text: "Text", Image: "Image", FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", ScrollView: "ScrollView", AppState: { currentState: "active", addEventListener: jest.fn(() => ({ remove: jest.fn() })) } }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), useLocalSearchParams: jest.fn(() => ({})), router: { push: jest.fn() } }));
-jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppTextInput: "AppTextInput", Feedback: "Feedback", LoadingState: "LoadingState", EmptyState: "EmptyState", ErrorState: "ErrorState", ScreenContainer: "ScreenContainer" }));
+jest.mock("expo-router", () => ({ useIsFocused: jest.fn(() => true), useLocalSearchParams: jest.fn(() => ({})), router: { push: jest.fn() }, Stack: { Screen: "StackScreen" } }));
+jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/Chip", () => ({ Chip: "Chip", SearchField: "SearchField" }));
+jest.mock("@/components/ui", () => ({ Avatar: "Avatar", AppButton: "AppButton", AppTextInput: "AppTextInput", Feedback: "Feedback", LoadingState: "LoadingState", EmptyState: "EmptyState", ErrorState: "ErrorState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector({ user: { userId: 7, role: "LECTURER" } }) }));
@@ -18,15 +20,16 @@ jest.mock("../src/features/social/queries", () => ({ useSocialOwner: () => "scop
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/PostCard", () => ({ PostCard: "PostCard" }));
 jest.mock("../src/features/social/PostVideoPlayer", () => ({ PostVideoPlayer: "NativeVideoPlayer" }));
+jest.mock("../src/features/social/video-thumbnail", () => ({ useVideoThumbnail: () => null }));
 import { AppState } from "react-native";
 import { useEffect } from "react";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { questionBankScope } from "../src/features/questionbank/selection.store";
 import { useSubjects } from "../src/features/questionbank/queries";
 import { usePostCollection, usePost, useSocialWrite } from "../src/features/social/queries";
-import { MyPostsScreen, UserPostsScreen, VideoPostsScreen, PostList } from "../src/features/social/PostCollectionsScreen";
+import { MyPostsScreen, UserPostsScreen, VideoPostsScreen, PostList, videoTitle } from "../src/features/social/PostCollectionsScreen";
 import { LecturerNoteForm } from "../src/features/social/LecturerNoteForm";
-import { PostVideo, isVideoUrl } from "../src/features/social/PostVideo";
+import { PostVideo, formatDuration, isVideoUrl } from "../src/features/social/PostVideo";
 const hooks = jest.requireMock<{ begin: () => void; reset: () => void }>("react");
 function nodes(node: any): any[] { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(nodes); return [node, ...nodes(node.props?.children)]; }
 const approved = { post_id: 11, post_type: "QUESTION_APPROVED_NOTIFICATION" as const, can_edit_lecturer_note: true, lecturer_note: "Old note" };
@@ -81,13 +84,18 @@ test("self/user routes choose the correct collection and invalid IDs disable loa
 test("video subject dropdown selects only backend IDs and can clear the filter", () => {
   function renderLibrary() { hooks.begin(); const outer = VideoPostsScreen(); return (outer.type as any)(outer.props); }
   let library = renderLibrary(); expect(library.props.collection).toEqual({ kind: "videos" });
-  nodes(library.props.header).find(node => node.props?.icon === "filter").props.onPress(); library = renderLibrary();
-  const dropdown = nodes(library.props.header).find(node => node.type === "FlatList"); dropdown.props.renderItem({ item: dropdown.props.data[0] }).props.onPress();
+  expect(nodes(library.props.header).filter(node => node.type === "Chip").map(node => node.props.label ?? node.props.title)).toEqual(["Tất cả", "IT4788"]);
+  nodes(library.props.header).find(node => node.type === "SearchField").props.onChangeText("4788"); library = renderLibrary();
+  const dropdown = nodes(library.props.header).find(node => node.type === "FlatList"); const choice = dropdown.props.renderItem({ item: dropdown.props.data[0] }); expect(choice.props.code).toBe("IT4788"); choice.props.onPress();
   library = renderLibrary(); expect(library.props.collection).toEqual({ kind: "videos", subjectId: 3 });
-  nodes(library.props.header).find(node => node.props?.title === "Đăng video bài giảng").props.onPress();
+  expect(nodes(library.props.header).find(node => node.type === "Chip" && node.props.title === "IT4788 · Ứng dụng đa nền tảng").props.selected).toBe(true);
+  nodes(library.props.header).find(node => node.type === "StackScreen").props.options.headerRight().props.onPress();
   expect(router.push).toHaveBeenCalledWith({ pathname: "/social/compose", params: { subjectId: "3" } });
-  nodes(library.props.header).find(node => node.props?.icon === "filter").props.onPress(); library = renderLibrary();
-  nodes(library.props.header).find(node => node.props?.title === "Tất cả môn học" && !node.props.icon).props.onPress(); expect(renderLibrary().props.collection).toEqual({ kind: "videos" });
+  nodes(library.props.header).find(node => node.type === "Chip" && node.props.title === "Tất cả").props.onPress(); expect(renderLibrary().props.collection).toEqual({ kind: "videos" });
+  jest.mocked(router.push).mockClear();
+  nodes(renderLibrary().props.header).find(node => node.type === "StackScreen").props.options.headerRight().props.onPress();
+  expect(router.push).not.toHaveBeenCalled();
+  expect(nodes(renderLibrary().props.header).some(node => node.type === "Feedback" && /Chọn môn/.test(node.props.message))).toBe(true);
 });
 test("empty own-post results stay empty and the write entry opens the composer", () => {
   const props = list().props;
@@ -138,4 +146,18 @@ test("video rows resolve details before enabling reactions or note permissions",
   expect(usePost).toHaveBeenLastCalledWith(12, false);
   jest.mocked(usePost).mockReturnValue({ error: { status: 403 } } as any);
   expect(nodes(currentRow.type(currentRow.props)).some(node => node.type === "PostCard")).toBe(false);
+});
+test("lecture videos use a video-site card: thumbnail first, then title and one line of details", () => {
+  hooks.begin(); jest.mocked(usePost).mockReturnValue({} as any);
+  const post = { post_id: 21, my_reaction: null, content: "Bài 3: REST API\nChi tiết", react_count: 4, comment_count: 2, author: { full_name: "TS. Hải" }, subject_code: "IT4409",
+    media_urls: [{ type: "VIDEO", url: "https://example.invalid/a.mp4", name: "v14044g50000cu2decvog65tiivkf80g.mp4", duration: 125 }] };
+  const rendered = nodes(PostList({ collection: { kind: "videos" }, title: "Videos" })).find(node => node.type === "FlatList");
+  const row = rendered.props.renderItem({ item: post }); const card = row.type(row.props); const tree = nodes(card.type(card.props));
+  expect(tree.find(node => node.props?.cover === true).props.media.duration).toBe(125);
+  const info = tree.find(node => node.type === "Pressable");
+  expect(info.props.accessibilityLabel).toContain("Bài 3: REST API"); expect(info.props.accessibilityLabel).toContain("TS. Hải · IT4409");
+  expect(info.props.accessibilityLabel).toContain("4 lượt thích · 2 bình luận");
+  info.props.onPress(); expect(router.push).toHaveBeenCalledWith({ pathname: "/social/post", params: { postId: "21" } });
+  expect(videoTitle({ content: "" } as any, post.media_urls[0] as any)).toBe("Video bài giảng");
+  expect(formatDuration(125)).toBe("2:05"); expect(formatDuration(3725)).toBe("1:02:05"); expect(formatDuration(0)).toBeNull();
 });

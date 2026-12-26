@@ -39,3 +39,15 @@ export function relationRows(pages: Awaited<ReturnType<typeof getRelationList>>[
   const seen = new Set<number>();
   return rows.filter(row => row.person.user_id == null || (!seen.has(row.person.user_id) && !!seen.add(row.person.user_id)));
 }
+
+export type PeopleOrder = "recent" | "name";
+/** "Mới nhất" keeps the server order (newest first); "Tên A–Z" sorts by full name the Vietnamese way. */
+export function sortPeople<T>(rows: T[], order: PeopleOrder, name: (row: T) => string | null | undefined): T[] {
+  if (order === "recent") return rows;
+  const collator = new Intl.Collator("vi", { sensitivity: "base", numeric: true });
+  return [...rows].sort((a, b) => {
+    const x = name(a)?.trim(), y = name(b)?.trim();
+    if (!x || !y) return x ? -1 : y ? 1 : 0;
+    return collator.compare(x, y);
+  });
+}

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { showToast } from "@/components/Toast";
 import { clearPostDraft, loadPostDraft, savePostDraft } from "@/offline/drafts";
+import { enqueue } from "@/offline/sync-queue";
+import { useNetworkStore } from "@/store/network.store";
 import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { Icon } from "@/components/design";
 import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from "expo-router";
@@ -12,7 +14,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { usePost, useSocialOwner, useSocialWrite } from "./queries";
 import { createPostSchema, isMine, postWriteSchema, type Media, type Post, type PostWrite } from "./model";
 import { socialError } from "./service";
-import { MAX_POST_IMAGES, pickAndUploadPostImages, type ImageSource } from "./media";
+import { MAX_POST_IMAGES, MAX_POST_VIDEO_MB, pickAndUploadPostImages, pickAndUploadPostVideo, type ImageSource } from "./media";
 import { PostBody } from "./components";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { PostAudience, postAudiences } from "./PostAudience";
@@ -36,6 +38,7 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   const viewer = useAuthStore(s => s.user); const focused = useIsFocused(); const active = useRef(focused); active.current = focused;
   const [content, setContent] = useState(post?.content ?? ""); const [visibility, setVisibility] = useState<PostWrite["visibility"]>(post?.visibility ?? "PUBLIC");
   const [media, setMedia] = useState<Media[]>(post?.media_urls ?? []); const [uploading, setUploading] = useState(false); const busy = useRef(false);
+  const [videoStep, setVideoStep] = useState<"reading" | "uploading" | "checking" | null>(null);
   const submitting = useRef(false); const choosingSource = useRef(false);
   const [preview, setPreview] = useState<PostWrite | null>(null);
   const reviewed = useRef<PostWrite | null>(null);
@@ -80,6 +83,20 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   const wordColor = words > SOCIAL_WORD_LIMIT ? c.danger : words === SOCIAL_WORD_LIMIT ? c.success :
     words >= SOCIAL_WORD_LIMIT * 0.9 ? c.warning : hasContent ? c.success : c.textMuted;
   const canAddImage = !disabled && imageCount < MAX_POST_IMAGES;
+  const hasVideo = media.some(item => item.type === "VIDEO");
+  const canAddVideo = !disabled && !hasVideo;
+  const addVideo = () => {
+    if (!current() || busy.current || !canAddVideo) return;
+    Keyboard.dismiss();
+    busy.current = true; setUploading(true); setVideoStep("reading"); closePreview(); setError(null);
+    const abort = new AbortController(); controller.current = abort;
+    void pickAndUploadPostVideo(owner, abort.signal, step => { if (current() && !abort.signal.aborted) setVideoStep(step); }).then(video => {
+      if (video && current() && !abort.signal.aborted) { setMedia(values => values.some(item => item.type === "VIDEO") ? values : [...values, video]); changed(); }
+    }).catch(e => { if (current() && !abort.signal.aborted) setError(socialError(e)); }).finally(() => {
+      busy.current = false; if (controller.current === abort) controller.current = null;
+      if (current()) { setUploading(false); setVideoStep(null); }
+    });
+  };
   const addImage = (source: ImageSource) => {
     if (!current() || busy.current || !canAddImage) return;
     busy.current = true; setUploading(true); closePreview(); setError(null);
@@ -101,10 +118,21 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
       { text: "Hủy", style: "cancel", onPress: () => { choosingSource.current = false; } },
     ], { cancelable: true, onDismiss: () => { choosingSource.current = false; } });
   };
+  // A new ordinary post can wait for the network; edits and lecture videos still need to be online.
+  const offline = useNetworkStore(state => state.online) === false;
+  const canQueue = offline && keepsDraft;
   const submit = () => {
     if (!current() || disabled || busy.current || submitting.current || !preview || reviewed.current !== preview) return;
     const parsed = postWriteSchema.safeParse(preview);
     if (!parsed.success) { setError(socialError(parsed.error)); return; }
+    if (canQueue) {
+      enqueue({ kind: "post", body: createBody(parsed.data) });
+      clearPostDraft(); setDirty(false); setLeaving(true); closePreview();
+      showToast("Đã lưu bài viết · sẽ tự đăng khi có mạng", "info");
+      // Leave after the "not dirty" state has rendered, so the unsaved-changes guard does not ask.
+      setTimeout(() => { if (router.canGoBack()) router.back(); else router.replace("/"); }, 50);
+      return;
+    }
     submitting.current = true;
     mutation.mutate({ owner, action: id == null ? { kind: "createPost", body: createBody(parsed.data) } : { kind: "updatePost", postId: id, body: parsed.data } }, {
       onSuccess: result => {
@@ -150,11 +178,24 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
         onPress={chooseSource} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 6, borderRadius: 12,
           backgroundColor: pressed ? c.surfaceMuted : "transparent", opacity: canAddImage || uploading ? 1 : 0.5 })}>
         <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center" }}>
-          {uploading ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={21} color={c.primaryDark} />}
+          {uploading && !videoStep ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="image" size={21} color={c.primaryDark} />}
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Ảnh"}</Text>
+          <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{uploading && !videoStep ? "Đang thêm ảnh…" : imageCount === MAX_POST_IMAGES ? "Đã đủ 4 ảnh" : "Ảnh"}</Text>
           <Text style={{ color: c.textMuted, fontSize: 12 }}>Thư viện hoặc máy ảnh · {imageCount}/{MAX_POST_IMAGES} ảnh</Text>
+        </View>
+        <Icon name="plus" size={18} color={c.textMuted} />
+      </Pressable>
+      <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4, marginLeft: 56 }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Thêm video (1 video, tối đa ${MAX_POST_VIDEO_MB} MB)`} accessibilityState={{ disabled: !canAddVideo, busy: !!videoStep }} disabled={!canAddVideo}
+        onPress={addVideo} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 6, borderRadius: 12,
+          backgroundColor: pressed ? c.surfaceMuted : "transparent", opacity: canAddVideo || videoStep ? 1 : 0.5 })}>
+        <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
+          {videoStep ? <ActivityIndicator color={c.primaryDark} /> : <Icon name="video" size={21} color={c.primaryDark} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: "600" }}>{videoStep === "reading" ? "Đang đọc video…" : videoStep === "uploading" ? "Đang tải video lên…" : videoStep === "checking" ? "Đang kiểm tra video…" : hasVideo ? "Đã thêm video" : "Video"}</Text>
+          <Text style={{ color: c.textMuted, fontSize: 12 }}>{videoStep ? "Video lớn có thể mất vài phút · đừng tắt app" : `1 video mỗi bài · tối đa ${MAX_POST_VIDEO_MB} MB`}</Text>
         </View>
         <Icon name="plus" size={18} color={c.textMuted} />
       </Pressable>
@@ -185,7 +226,7 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
         <View style={{ padding: 16, gap: 8, borderTopWidth: 0.5, borderTopColor: c.divider }}>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <AppButton icon="edit" title="Tiếp tục chỉnh sửa" variant="secondary" style={{ flex: 1 }} disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
-            <AppButton requiresNetwork icon="send" title={id == null ? "Đăng bài" : "Lưu bài viết"} style={{ flex: 1 }} loading={mutation.isPending} disabled={disabled} onPress={submit} />
+            <AppButton requiresNetwork={!canQueue} icon="send" title={canQueue ? "Đăng khi có mạng" : id == null ? "Đăng bài" : "Lưu bài viết"} style={{ flex: 1 }} loading={mutation.isPending} disabled={disabled} onPress={submit} />
           </View>
         </View>
       </View>

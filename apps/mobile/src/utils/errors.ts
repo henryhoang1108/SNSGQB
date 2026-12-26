@@ -5,10 +5,13 @@ const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹ
 /** Words and shapes that only make sense to developers: codes, ids, protocol and backend terms. */
 const TECHNICAL = /\b(ID|API|HTTPS?|JWT|[Tt]oken|[Bb]ackend|[Ss]erver|WebSocket|[Ss]ocket|[Cc]ache|FID|DTO|JSON|[Ss]chema|endpoint|payload|null|undefined|NaN|[Ee]xception|SQL|stack|PENDING|REVIEWING|APPROVED|REJECTED|RESOLVED|prefill|snapshot|cursor|Zod|UUID|metadata)\b|[A-Z]{2,}_[A-Z_]{2,}|[a-z]+_[a-z_]+|#\d|[{}<>]|=>|\bat [\w.]+ \(/;
 
+/** Request-level wording ("Tham số 'after' không đúng kiểu dữ liệu"): about how the app called the server, never something the user can act on. */
+const REQUEST_DETAIL = /tham số|kiểu dữ liệu|định dạng tham|\bparam(eter)?s?\b|['"`][a-z][a-z0-9_]*['"`]/iu;
+
 /** Server and library text is shown only when it reads as plain Vietnamese for end users. */
 export function isFriendlyText(message: string) {
   const text = message.trim().normalize("NFC");
-  return !!text && VIETNAMESE.test(text) && !TECHNICAL.test(text);
+  return !!text && VIETNAMESE.test(text) && !TECHNICAL.test(text) && !REQUEST_DETAIL.test(text);
 }
 export function userFacingErrorText(message: string, replacement = fallback): string {
   const text = message.trim().normalize("NFC");
@@ -20,6 +23,9 @@ export function validationMessage(issue: z.ZodIssue): string {
   return userFacingErrorText(issue.message, "Giá trị chưa hợp lệ. Vui lòng kiểm tra lại.");
 }
 
+/** The one sentence every screen shows when there is no network (same situation, same words). */
+export const OFFLINE_MESSAGE = "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
+
 /** A plain-language message for any status the screen did not map itself. */
 type ApiLike = { code: string; status: number; message: string };
 /** Duck-typed so this file stays free of the network client (and its native imports). */
@@ -27,7 +33,7 @@ function isApiError(error: unknown): error is ApiLike {
   return error instanceof Error && error.name === "ApiError" && typeof (error as { status?: unknown }).status === "number";
 }
 export function statusMessage(error: ApiLike): string | null {
-  if (["NETWORK", "TIMEOUT"].includes(error.code)) return "Không kết nối được. Kiểm tra mạng rồi thử lại.";
+  if (["NETWORK", "TIMEOUT"].includes(error.code)) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
   if (error.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
   if (error.status === 404) return "Nội dung không còn tồn tại hoặc đã bị gỡ.";

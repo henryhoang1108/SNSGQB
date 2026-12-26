@@ -22,4 +22,8 @@ test("shortcuts lead with each role's main task", () => {
   expect(shortcuts(false)[0]).toMatchObject({ title: "Đề xuất", route: "/question/classes" });
   expect(shortcuts(true).slice(0, 2).map(s => s.route)).toEqual(["/question/review", "/question/exams"]);
   expect(shortcuts(false).some(s => s.route === "/question/review")).toBe(false);
+  expect(shortcuts(false).some(s => s.route === "/question/practice")).toBe(true);
+  expect(shortcuts(true).some(s => s.route === "/question/practice")).toBe(false);
+  expect(shortcuts(false).some(s => s.route === "/question/exams")).toBe(false);
+  for (const route of ["/game", "/cosmetics/shop"]) { expect(shortcuts(true).some(s => s.route === route)).toBe(false); expect(shortcuts(false).some(s => s.route === route)).toBe(true); }
 });

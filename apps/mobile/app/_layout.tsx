@@ -10,12 +10,20 @@ import { observeNetwork, useNetworkStore } from "@/store/network.store";
 import { queryClient } from "@/api/query-client";
 import { useHiddenVaultLifecycle } from "@/features/chat/hidden-vault.lifecycle";
 import { useChatLifecycle } from "@/features/chat/lifecycle";
+import { useOutboxSender } from "@/features/chat/outbox";
+import { useSyncQueueRunner } from "@/offline/sync-queue";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useThemeStore } from "@/theme/theme.store";
+import { useDataSaverStore } from "@/store/data-saver.store";
 import { LoadingState } from "@/components/ui";
 import { useNativePush } from "@/features/push/lifecycle";
 import { useStackMotionOptions } from "@/navigation/motion";
 import { ToastHost } from "@/components/Toast";
+import { UndoBar } from "@/components/UndoBar";
+import { usePrefsStore } from "@/store/prefs.store";
+import { useShakeGesture } from "@/features/help/shake";
+import { QuickTour } from "@/features/help/QuickTour";
+import { hasSession } from "@/features/auth/access-policy";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { persistCache, restoreCache } from "@/offline/storage";
 import { questionBankScope } from "@/features/questionbank/selection.store";
@@ -26,16 +34,20 @@ export default function RootLayout() {
   const motion = useStackMotionOptions();
   const themeHydrated = useThemeStore(s => s.hydrated);
   const hydrateTheme = useThemeStore(s => s.hydrate);
-  useEffect(() => { void hydrateTheme(); }, [hydrateTheme]);
+  useEffect(() => { void hydrateTheme(); void useDataSaverStore.getState().hydrate(); void usePrefsStore.getState().hydrate(); }, [hydrateTheme]);
   const hydrate = useAuthStore(s => s.hydrate);
   const userId = useAuthStore(s => s.user?.userId);
   const online = useNetworkStore(s => s.online);
   useChatLifecycle();
+  useOutboxSender();
+  useSyncQueueRunner();
   useHiddenVaultLifecycle();
   useNativePush();
   useEffect(() => observeNetwork(), []);
   useEffect(() => { void hydrate(); }, [hydrate]);
   const offlineSession = useAuthStore(s => s.offline);
+  const signedIn = useAuthStore(hasSession);
+  useShakeGesture(signedIn);
   // Reopened offline: as soon as the network is back, swap the saved profile for a live session.
   useEffect(() => { if (offlineSession && online === true) void hydrate(); }, [offlineSession, online, hydrate]);
   // Bring back last session's data and drafts for this account, then keep the on-device copy fresh.
@@ -75,9 +87,12 @@ export default function RootLayout() {
         <Stack.Screen name="game" options={{ headerShown: false }} />
         <Stack.Screen name="badges" options={{ headerShown: false }} />
         <Stack.Screen name="cosmetics" options={{ headerShown: false }} />
-        <Stack.Screen name="settings" options={{ title: "Giao diện & cài đặt" }} />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
+        <Stack.Screen name="help" options={{ title: "Trợ giúp" }} />
         <Stack.Screen name="profile" options={{ title: "Chỉnh sửa hồ sơ" }} />
       </Stack>}
+      {signedIn && <QuickTour />}
+      <UndoBar />
       <ToastHost />
     </View>
   </ThemeProvider></QueryClientProvider></SafeAreaProvider>;

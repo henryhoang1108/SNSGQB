@@ -20,6 +20,8 @@ jest.mock("react-native", () => {
 });
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/Chip", () => ({ Chip: "Chip", SearchField: "SearchField" }));
+jest.mock("@/components/PressableCard", () => ({ PressableCard: "PressableCard", ListHero: "ListHero" }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: () => ({ examId: "8501" }), usePreventRemove: jest.fn() }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", EmptyState: "EmptyState",
   ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
@@ -66,7 +68,11 @@ afterEach(async () => {
   queryClient.clear();
 });
 function render(screen: ReactElement) { return act(async () => root.render(<QueryClientProvider client={queryClient}>{screen}</QueryClientProvider>)); }
-function button(title: string) { return root.container.queryAll(n => n.type === "AppButton" && n.props.title === title)[0]; }
+function button(title: string) {
+  return root.container.queryAll(n => (n.type === "AppButton" || n.type === "Chip") && n.props.title === title)[0]
+    ?? root.container.queryAll(n => n.type === "PressableCard" && String(n.props.accessibilityLabel).startsWith(title))[0]
+    ?? root.container.queryAll(n => n.type === "ListHero" && n.props.action?.title === title).map(n => ({ props: { onPress: n.props.action.onPress, disabled: false } as Record<string, any> }))[0];
+}
 function toggle(label: string) { return root.container.queryAll(n => n.type === "Switch" && n.props.accessibilityLabel === label)[0]!; }
 function textNodes(content: string) { return root.container.queryAll(n => n.type === "Text" && n.children.join("").includes(content)); }
 async function press(title: string) {
@@ -164,7 +170,7 @@ test("generation uses current classes, bank topic IDs and untagged, validates we
   expect(root.container.queryAll(n => n.type === "Feedback" && n.props.message === "Tổng trọng số chủ đề phải bằng 1")).toHaveLength(1);
   await press("Chưa gắn chủ đề · 1 câu");
   await enter("Trọng số · Chưa gắn chủ đề", "0,5");
-  await enter("Số câu (tùy chọn)", "2");
+  await enter("Số câu", "2");
   await act(async () => toggle("Đảo phương án trả lời").props.onValueChange(true));
   await press("Tạo đề thi");
   await until(() => expect(router.replace).toHaveBeenCalledWith({ pathname: "/question/exam-detail", params: { examId: "8501" } }));

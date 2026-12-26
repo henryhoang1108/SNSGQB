@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { AppButton, AppCard } from "@/components/ui";
+import { PressableCard } from "@/components/PressableCard";
 import { Icon, type IconName } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { formatDate } from "@/utils/date-time";
@@ -10,26 +10,27 @@ export function TeachingClassCard({ item, onOpen }: { item: TeachingClass; onOpe
   const title = item.class_code || (item.course_class_id != null ? "Lớp học phần" : "Lớp học phần");
   const subject = item.subject_name || item.subject_code;
   if (!onOpen) return <ClassHero item={item} title={title} />;
-  return <AppCard style={{ padding: 14, gap: 12, borderRadius: 18 }}>
+  return <PressableCard accessibilityLabel={`Xem lớp ${title}${subject ? `, ${subject}` : ""}`} disabled={item.course_class_id == null} onPress={onOpen}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}>
         <Icon name="people" size={21} color={c.primaryDark} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{title}</Text>
-        {!!subject && <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 13 }}>{subject}</Text>}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: -0.2 }}>{title}</Text>
+          {item.active_semester && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 20, borderRadius: 10, backgroundColor: c.primarySoft }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.success }} />
+            <Text style={{ color: c.primaryDark, fontSize: 10.5, fontWeight: "700" }}>Đang mở</Text></View>}
+        </View>
+        {!!subject && <Text numberOfLines={2} style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 18 }}>{subject}</Text>}
       </View>
-      {item.active_semester && <View style={{ paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: "center", backgroundColor: c.primarySoft }}>
-        <Text style={{ color: c.primaryDark, fontSize: 10, fontWeight: "700" }}>Đang mở</Text></View>}
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
       {item.total_students != null && <Meta icon="people" text={`${item.total_students} sinh viên`} />}
       {!!item.semester_name && <Meta icon="calendar" text={item.semester_name} />}
       {!!item.lecturer_name && <Meta icon="school" text={item.lecturer_name} />}
-      <View style={{ flex: 1 }} />
-      <AppButton compact title="Xem lớp" accessibilityLabel={`Xem lớp ${title}`} variant="secondary" disabled={item.course_class_id == null} onPress={onOpen} />
     </View>
-  </AppCard>;
+  </PressableCard>;
 }
 
 /** Header of the class detail screen: what class this is and its key numbers at a glance. */

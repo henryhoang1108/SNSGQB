@@ -8,7 +8,7 @@ export function assertDiscoveryOwner(owner: string) {
   if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
   if (useNetworkStore.getState().online === false) throw new OfflineError();
 }
-export function parseResponse<T>(schema: z.ZodType<T>, raw: unknown): T {
+export function parseResponse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {
   const parsed = schema.safeParse(raw);
   if (!parsed.success) throw new ApiError("INVALID_RESPONSE", "Không đọc được dữ liệu. Vui lòng thử lại.", 200);
   return parsed.data;

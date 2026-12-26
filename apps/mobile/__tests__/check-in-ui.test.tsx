@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiError } from "@/api/client";
 import { router } from "expo-router";
 import CheckInScreen from "../src/features/game/CheckInScreen";
+import { useAuthStore } from "@/store/auth.store";
 
 jest.mock("react-native", () => ({ Text: "Text", View: "View", Modal: "Modal", Pressable: "Pressable",
   useWindowDimensions: () => ({ width: 390, fontScale: 1 }) }));
@@ -141,6 +142,17 @@ test("the shortcut grid uses eight distinct icons and opens existing routes", as
   expect(jest.mocked(router.push).mock.calls.map(([route]) => route)).toEqual([
     "/badges", "/game/leaderboard", "/cosmetics/shop", "/game/history", "/game/game-1", "/game/game-2", "/game/game-4", "/game/game-6",
   ]);
+});
+
+test("lecturers only get badges and the leaderboard: no games, check-in, shop or prediction history", async () => {
+  jest.mocked(useAuthStore).mockImplementation(((selector: (s: unknown) => unknown) => selector({ user: { role: "LECTURER" } })) as never);
+  jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
+  await render();
+  const routes = root.container.queryAll(n => n.type === "Pressable").map(n => n.props.accessibilityLabel);
+  expect(routes).not.toContain("Sinh viên nộp câu hỏi"); expect(routes).not.toContain("Câu hỏi được duyệt");
+  expect(routes).toEqual(["Huy hiệu của tôi", "Bảng xếp hạng"]);
+  expect(jest.mocked(api.post)).not.toHaveBeenCalled(); // no automatic check-in
+  jest.mocked(useAuthStore).mockReset();
 });
 
 test("the check-in screen opens the personal badge collection directly", async () => {

@@ -36,7 +36,7 @@ function ActiveGame({ owner }: { owner: string }) {
   const refresh = () => { if (!offline && !query.isFetching) void query.refetch(); };
   return <ScreenContainer refreshControl={<RefreshControl enabled={!offline} refreshing={query.isRefetching} onRefresh={refresh} />}>
     <Feedback tone="info" message="Game 6 mở vào thứ Bảy. Đọc các câu hỏi rồi chọn những câu bạn nghi do AI tạo. Bạn có thể nộp mà không chọn câu nào." />
-    {offline && <Feedback tone="info" message="Kết nối mạng để tải phiên mới hoặc nộp dự đoán." />}
+    {offline && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {unavailable ? <>
       <EmptyState title="Chưa có phiên Game 6 đang mở" />
       <AppButton title="Tải lại phiên" variant="secondary" disabled={offline || query.isFetching} onPress={refresh} />
@@ -120,7 +120,7 @@ function Round({ owner, session, available }: { owner: string; session: GameSixS
   return <>
     <AppCard>
       <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>
-        Phiên #{session.session_id}{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
+        Phiên chơi{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
       </Text>
       <Text style={{ color: colors.textMuted }}>Bắt đầu · {formatDateTime(session.start_time)}</Text>
       <Text style={{ color: colors.textMuted }}>Kết thúc · {formatDateTime(session.end_time)}</Text>

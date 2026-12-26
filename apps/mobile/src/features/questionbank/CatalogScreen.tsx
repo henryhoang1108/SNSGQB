@@ -20,7 +20,7 @@ export default function CatalogScreen() {
   const [tab, setTab] = useState<"subjects" | "classes">("subjects");
   const [searches, setSearches] = useState({ subjects: "", classes: "" });
   const subjects = useSubjects(tab === "subjects");
-  const classes = useEnrolledCourseClasses(tab === "classes");
+  const classes = useEnrolledCourseClasses(tab === "classes" && role !== "LECTURER");
   const search = searches[tab];
   const clearSearch = () => setSearches(values => ({ ...values, [tab]: "" }));
   const clearAction = search.trim() ? { title: "Xóa tìm kiếm", onPress: clearSearch } : undefined;
@@ -30,13 +30,17 @@ export default function CatalogScreen() {
       { icon: "check", title: "Xét duyệt", label: "Xét duyệt câu hỏi", hint: "Câu hỏi chờ duyệt", route: "/question/review", tone: "primary" },
       { icon: "people", title: "Lớp học phần", label: "Quản lý lớp học phần", hint: "Lớp bạn phụ trách", route: "/question/course-classes", tone: "info" },
     ] as Tool[] : []),
-    { icon: "edit", title: "Đề xuất", label: "Đề xuất", hint: "Gửi câu hỏi mới", route: "/question/submissions", tone: "primary" },
-    { icon: "target", title: "Luyện tập", label: "Luyện tập", hint: "Làm theo bộ câu hỏi", route: "/question/practice", tone: "accent" },
-    { icon: "exam", title: "Đề thi", label: "Đề thi", hint: "Tạo và xem đề", route: "/question/exams", tone: "info" },
+    // Proposals need a class the user studies in; lecturers have the Đề thi tab and home shortcut for exams.
+    ...(lecturer ? [] : [{ icon: "edit", title: "Đề xuất", label: "Đề xuất", hint: "Gửi câu hỏi mới", route: "/question/submissions", tone: "primary" }] as Tool[]),
+    // Practice is for students (answers count toward question stats and points); exams are lecturer-only in the API.
+    ...(lecturer ? [] : [{ icon: "target", title: "Luyện tập", label: "Luyện tập", hint: "Làm theo bộ câu hỏi", route: "/question/practice", tone: "accent" }] as Tool[]),
     { icon: "play", title: "Video", label: "Video", hint: "Bài giảng môn học", route: "/social/videos", tone: "warning" },
   ];
   const tones = { primary: [c.primarySoft, c.primaryDark], accent: [c.accentSoft, c.accent], info: [c.surfaceMuted, c.info], warning: [c.accentSoft, c.warning] } as const;
-  const featured = tools.find(item => item.route === "/question/practice")!;
+  const featured = tools.find(item => item.route === (lecturer ? "/question/review" : "/question/practice"))!;
+  const feature = lecturer
+    ? { icon: "check" as IconName, title: "Xét duyệt", detail: "Duyệt câu hỏi sinh viên gửi", action: "Mở" }
+    : { icon: "target" as IconName, title: "Luyện tập", detail: "Làm bộ câu hỏi, xem đáp án ngay", action: "Bắt đầu" };
   const rest = tools.filter(item => item !== featured);
   const count = tab === "subjects" ? filterSubjects(subjects.data ?? [], search).length : filterCourseClasses(classes.data ?? [], search).length;
   const loaded = tab === "subjects" ? subjects.data != null : classes.data != null;
@@ -47,7 +51,7 @@ export default function CatalogScreen() {
         <Text style={{ color: c.textMuted, fontSize: 13 }}>Học · đóng góp · luyện tập mỗi ngày</Text>
       </View>
       <AppButton compact iconOnly icon="search" title="Tìm câu hỏi" variant="ghost" onPress={() => router.push("/search")} />
-      <AppButton compact iconOnly icon="settings" title="Cài đặt giao diện" variant="ghost" onPress={() => router.push("/settings")} />
+      <AppButton compact iconOnly icon="settings" title="Cài đặt" variant="ghost" onPress={() => router.push("/settings")} />
     </View>
     <CatalogHero lecturer={lecturer} />
     <SelectedSummary />
@@ -55,16 +59,16 @@ export default function CatalogScreen() {
       <Pressable accessibilityRole="button" accessibilityLabel={featured.label} accessibilityHint={featured.hint} onPress={() => router.push(featured.route)}
         style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 22, backgroundColor: c.accentSoft, overflow: "hidden",
           opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
-        <View accessible={false} pointerEvents="none" style={{ position: "absolute", right: -18, bottom: -26, opacity: 0.12 }}><Icon name="target" size={120} color={c.accent} /></View>
+        <View accessible={false} pointerEvents="none" style={{ position: "absolute", right: -18, bottom: -26, opacity: 0.12 }}><Icon name={feature.icon} size={120} color={c.accent} /></View>
         <View style={{ width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
-          <Icon name="target" size={26} color={c.accent} />
+          <Icon name={feature.icon} size={26} color={c.accent} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: "800" }}>Luyện tập</Text>
-          <Text style={{ color: c.textSecondary, fontSize: 13 }}>Làm bộ câu hỏi, xem đáp án ngay</Text>
+          <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: "800" }}>{feature.title}</Text>
+          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{feature.detail}</Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: c.accent }}>
-          <Text style={{ color: c.onHero, fontSize: 13, fontWeight: "800" }}>Bắt đầu</Text><Icon name="chevron" size={12} color={c.onHero} />
+          <Text style={{ color: c.onHero, fontSize: 13, fontWeight: "800" }}>{feature.action}</Text><Icon name="chevron" size={12} color={c.onHero} />
         </View>
       </Pressable>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -89,7 +93,7 @@ export default function CatalogScreen() {
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Danh mục câu hỏi" style={{ flexDirection: "row", gap: 8 }}>
         <Chip title="Danh mục: Môn học" label="Môn học" icon="book" selected={tab === "subjects"} onPress={() => setTab("subjects")} />
-        <Chip title="Danh mục: Lớp của tôi" label="Lớp của tôi" icon="people" selected={tab === "classes"} onPress={() => setTab("classes")} />
+        {!lecturer && <Chip title="Danh mục: Lớp của tôi" label="Lớp của tôi" icon="people" selected={tab === "classes"} onPress={() => setTab("classes")} />}
       </View>
       <SearchField label={tab === "subjects" ? "Tìm môn học" : "Tìm lớp học phần"} value={search} maxLength={100}
         placeholder={tab === "subjects" ? "Tên hoặc mã môn học…" : "Mã lớp, môn học, học kỳ…"}

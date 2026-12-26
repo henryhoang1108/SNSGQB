@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { errorMessage } from "@/utils/errors";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { canDisplayCachedRead } from "@/api/cache-access";
@@ -27,7 +28,7 @@ function ClassDetail({ id }: { id: number }) {
   const roster = useClassRoster(id, !!detail.data && !detail.error);
   const [search, setSearch] = useState("");
   if (detail.isPending) return <ScreenContainer><LoadingState /></ScreenContainer>;
-  if (detail.error) return <ScreenContainer><ErrorState message={detail.error.message} onRetry={() => void detail.refetch()} /></ScreenContainer>;
+  if (detail.error) return <ScreenContainer><ErrorState message={errorMessage(detail.error)} onRetry={() => void detail.refetch()} /></ScreenContainer>;
   const canEnroll = viewer != null && detail.data.lecturer_id === viewer && canDisplayCachedRead(roster.error);
   const students = canDisplayCachedRead(roster.error) ? (roster.data ?? []).filter(item =>
     searchText([item.student_code, item.full_name, item.email].join(" ")).includes(searchText(search))) : [];

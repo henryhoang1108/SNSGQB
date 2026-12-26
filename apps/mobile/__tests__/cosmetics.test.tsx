@@ -24,6 +24,7 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useIsFocused: () 
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", EmptyState: "EmptyState", ErrorState: "ErrorState",
   Feedback: "Feedback", LoadingState: "LoadingState" }));
 jest.mock("@/components/design", () => ({ Icon: "Icon" }));
+jest.mock("@/components/Chip", () => ({ Chip: "Chip" }));
 jest.mock("@/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {}, spacing: {} }) }));
 jest.mock("@/features/questionbank/queries", () => ({ retryCatalog: () => false }));
@@ -93,7 +94,7 @@ async function until(check: () => void) {
   }
 }
 const nodes = (type: string) => root.container.queryAll(node => node.type === type);
-const button = (title: string) => nodes("AppButton").find(node => node.props.title === title);
+const button = (title: string) => [...nodes("AppButton"), ...nodes("Chip")].find(node => node.props.title === title);
 const action = (name: "buy" | "equip" | "unequip" | "reconcile", slotId?: number) =>
   performCosmeticAction({ owner: mockOwner, item, action: name, slotId });
 
@@ -237,8 +238,8 @@ test("sheet confirms the price before buying and offers immediate equip with the
 test("inventory empty state links to the shop, and read errors have retry", async () => {
   await render(<CosmeticsScreen shopping={false} />);
   const list = () => nodes("FlatList")[0];
-  await until(() => expect(list()?.props.ListEmptyComponent.props.children[0].props.title).toBe("Không có vật phẩm phù hợp"));
-  await act(async () => list()!.props.ListEmptyComponent.props.children[1].props.onPress());
+  await until(() => expect(list()?.props.ListEmptyComponent.props.children[0].props.title).toBe("Túi đồ còn trống"));
+  await act(async () => list()!.props.ListEmptyComponent.props.children[1].props.children.props.onPress());
   expect(router.push).toHaveBeenCalledWith("/cosmetics/shop");
   get.mockRejectedValue(new ApiError("NETWORK", "Network", 0));
   await act(async () => list()!.props.onRefresh());
@@ -254,7 +255,6 @@ test("shop filters, sorting and load more use the server cursor through the scre
   });
   await render(<CosmeticsScreen shopping />);
   await until(() => expect(button("Tải thêm")).toBeDefined());
-  await act(async () => button("Bộ lọc")!.props.onPress());
   await act(async () => button("Khung avatar")!.props.onPress());
   await act(async () => button("Giá thấp đến cao")!.props.onPress());
   await until(() => expect(button("Tải thêm")?.props.disabled).toBe(false));

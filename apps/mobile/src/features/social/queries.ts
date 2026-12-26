@@ -81,7 +81,7 @@ export async function invalidateSocial(owner: string, postId?: number, deleted =
 export function useReactionState(owner: string | null, target: ReactionTarget) {
   return useQuery<ReactionResponse>({ queryKey: socialKeys.reactions(owner, target), queryFn: skipToken }).data;
 }
-function recordReaction(owner: string, target: ReactionTarget, data: ReactionResponse) {
+export function recordReaction(owner: string, target: ReactionTarget, data: ReactionResponse) {
   queryClient.setQueryData<ReactionResponse>(socialKeys.reactions(owner, target), previous => ({
     ...previous,
     ...(data.my_reaction !== undefined ? { my_reaction: data.my_reaction } : {}),

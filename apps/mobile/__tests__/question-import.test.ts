@@ -10,6 +10,14 @@ const summary = (result: ReturnType<typeof parseQuestions>) => result.questions.
   options: q.options.map(o => o.text), difficulty: q.difficulty, explanation: q.explanation, warnings,
 }));
 
+test("a Word-exported PDF keeps answers marked only in bold", () => {
+  const { questions } = parseQuestions(extractPdfLines(new Uint8Array(readFileSync(join(__dirname, "fixtures/questions-word-bold.pdf")))), { wrapped: true });
+  expect(questions).toHaveLength(5);
+  // Q2 and Q5 mark the answer only by bold text; Q1/Q4 use "*" and Q3 an "Đáp án: B" line.
+  expect(questions.map(q => q.question.options.findIndex(o => o.is_correct))).toEqual([1, 2, 1, 0, 2]);
+  expect(questions.every(q => q.warnings.length === 0)).toBe(true);
+});
+
 test("a browser-exported PDF with Vietnamese text becomes four questions", () => {
   const lines = extractPdfLines(new Uint8Array(readFileSync(join(__dirname, "fixtures/questions-edge.pdf"))));
   const result = parseQuestions(lines, { wrapped: true });
