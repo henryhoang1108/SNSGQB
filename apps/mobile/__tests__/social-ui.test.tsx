@@ -251,3 +251,17 @@ test("a failed feed refresh retains posts already loaded from the backend", () =
   expect(list.props.data).toEqual([backendRow]);
   expect(elements(list.props.ListHeaderComponent).some(n => n.type === "ErrorState")).toBe(true);
 });
+test("compact reactions are a single icon with its count, no boxed button or second reaction icon", () => {
+  const target = { type: "QUESTION" as const, id: 11 };
+  const mutate = jest.fn();
+  jest.mocked(useSocialWrite).mockReturnValue({ mutate, isPending: false } as any);
+  jest.mocked(useReactionState).mockReturnValue({ my_reaction: null, total_count: 3 });
+  reactState.begin();
+  const nodes = elements(TargetReactions({ target, initial: { total_count: 3 }, compact: true }));
+  expect(nodes.some(node => node.type === ReactionTotals)).toBe(false);
+  expect(nodes.some(node => node.type === "AppButton")).toBe(false);
+  const like = nodes.find(node => typeof node.props?.accessibilityLabel === "string" && node.props.accessibilityLabel.startsWith("Cảm xúc"));
+  expect(like.props.accessibilityLabel).toContain("3 lượt");
+  like.props.onPress();
+  expect(mutate.mock.calls[0]![0].action.reaction).toBe("LIKE");
+});

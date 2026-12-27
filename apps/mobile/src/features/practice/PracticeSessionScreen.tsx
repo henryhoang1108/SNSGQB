@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { showToast } from "@/components/Toast";
 import { haptics } from "@/utils/haptics";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { AppButton, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon } from "@/components/design";
 import { routeId } from "@/features/questionbank/model";
@@ -213,6 +213,5 @@ export default function PracticeSessionScreen() {
           <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: query.data.my_reaction, total_count: query.data.react_count, reaction_counts: query.data.reaction_counts }} />
         </View>}
       </View>}
-    <AppButton title="Chọn bộ khác" variant="ghost" onPress={() => router.replace("/question/practice")} />
   </ScreenContainer>;
 }

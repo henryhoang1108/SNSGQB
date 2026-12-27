@@ -133,8 +133,11 @@ export function SubmissionQuestions({ item, startIndex = 0, showInteractions = t
         {!!q.rejection_reason && <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{q.rejection_reason}</Text>}
       </View>}
       {showInteractions && <View style={{ gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: c.divider }}>
-        {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} />}
-        <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" />
+        {/* Like and comment as two small icons side by side, like a post footer. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -8 }}>
+          {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} compact />}
+          <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" iconOnly count={q.comment_count} />
+        </View>
         {q.question_id != null && q.status !== "PENDING" && q.status !== "REJECTED" && <QuestionStatistics questionId={q.question_id} />}
       </View>}
     </AppCard>)}

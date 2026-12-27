@@ -161,6 +161,6 @@ function NotificationDetail({ owner }: { owner: string }) {
     <Feedback message={mutation.error ? discoveryError(mutation.error) : null} tone="error" />
   </AppCard> : offline ? <EmptyState title="Thông báo chưa được tải" description="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />
     : query.isPending ? <LoadingState /> : query.error ? <ErrorState message={discoveryError(query.error)} onRetry={() => void query.refetch()} /> : <EmptyState title="Thông báo chưa có trong danh sách đã tải" description="Mở danh sách thông báo và kéo xuống để tìm." />}
-    <AppButton icon="bell" title="Danh sách thông báo" variant="ghost" onPress={() => router.replace("/notifications")} />
+    {!item && <AppButton icon="bell" title="Danh sách thông báo" variant="ghost" onPress={() => router.replace("/notifications")} />}
   </ScreenContainer>;
 }

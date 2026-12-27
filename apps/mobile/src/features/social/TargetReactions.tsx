@@ -1,6 +1,6 @@
 import { haptics } from "@/utils/haptics";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, View } from "react-native";
+import { BackHandler, Pressable, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { AppButton, Feedback } from "@/components/ui";
 import { ApiError } from "@/api/client";
@@ -14,7 +14,7 @@ import type { ReactionResponse, ReactionTarget, ReactionType } from "./model";
 
 import { ReactionPicker, ReactionTotals, reactionOptions, reactionTone } from "./ReactionPicker";
 import { useAppTheme } from "@/theme/useAppTheme";
-import type { IconName } from "@/components/design";
+import { Icon, type IconName } from "@/components/design";
 
 export function useReactionControls(owner: string | null, target: ReactionTarget, initial: ReactionResponse, enabled: boolean, reactedByMe = false) {
   const response = useReactionState(owner, target);
@@ -68,11 +68,27 @@ export function useReactionControls(owner: string | null, target: ReactionTarget
   };
 }
 
-export function TargetReactions({ target, initial }: { target: ReactionTarget; initial?: ReactionResponse }) {
+/** `compact`: one icon with its count, like a social post footer (no boxed button, no second reaction icon). */
+export function TargetReactions({ target, initial, compact = false }: { target: ReactionTarget; initial?: ReactionResponse; compact?: boolean }) {
   const owner = useSocialOwner();
   const focused = useIsFocused();
+  const { colors: c } = useAppTheme();
   const enabled = focused && !!owner && Number.isSafeInteger(target.id) && target.id > 0;
   const reaction = useReactionControls(owner, target, initial ?? {}, enabled);
+  if (compact) {
+    const color = reaction.selected ? reaction.tint ?? c.primaryDark : c.textSecondary;
+    return <View style={{ alignItems: "flex-end", gap: 4 }}>
+      {reaction.picker}
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: !!reaction.selected, disabled: !enabled || reaction.pending }}
+        accessibilityLabel={"Cảm xúc: " + reaction.label + (reaction.total ? `, ${reaction.total} lượt` : "") + ". Chạm để thả hoặc gỡ; giữ để chọn loại"}
+        disabled={!enabled || reaction.pending} hitSlop={6} onPress={reaction.toggle} onLongPress={reaction.togglePicker}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 40, paddingHorizontal: 8, borderRadius: 20, backgroundColor: pressed ? c.surfaceMuted : "transparent", opacity: reaction.pending ? 0.5 : 1 })}>
+        <Icon name={reaction.icon} size={20} color={color} />
+        {!!reaction.total && <Text style={{ color, fontSize: 14, fontWeight: "600" }}>{reaction.total}</Text>}
+      </Pressable>
+      <Feedback tone="error" message={reaction.error} />
+    </View>;
+  }
   return <View style={{ gap: 4 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
       <AppButton compact iconOnly icon={reaction.icon} tint={reaction.tint} title={reaction.label}

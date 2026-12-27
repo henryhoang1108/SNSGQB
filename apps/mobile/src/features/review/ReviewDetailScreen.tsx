@@ -110,8 +110,10 @@ function ReviewSession({ owner, id }: { owner: string; id: number }) {
       <SubmissionStatus status={data.session_status} />
       {data.quality_warning && <Feedback tone="info" message={data.quality_warning} />}
       {closed && <Feedback tone="info" message="Phiên đã chốt kết quả xét duyệt." />}
-      <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" />
-      <TargetReactions target={{ type: "SESSION", id }} initial={{ my_reaction: data.my_reaction, total_count: data.react_count, reaction_counts: data.reaction_counts }} />
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, marginVertical: -6 }}>
+        <TargetReactions target={{ type: "SESSION", id }} initial={{ my_reaction: data.my_reaction, total_count: data.react_count, reaction_counts: data.reaction_counts }} compact />
+        <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" iconOnly />
+      </View>
       {!closed && data.items.length > 1 && <AppButton title={selection ? "Hủy chọn nhiều câu" : "Chọn nhiều câu"} compact
         variant="secondary" disabled={locked || editing != null} onPress={() => setSelection(selection ? null : [])} />}
       {!closed && data.items.some(q => q.duplicate_check_status && q.duplicate_check_status !== "COMPLETE") &&

@@ -67,7 +67,6 @@ export default function ProposalScreen() {
     <Feedback tone="info" message="Phát hiện sai sót? Bạn vẫn sửa được phiên khi giảng viên chưa bắt đầu duyệt." />
     {result.session_id != null && <AppButton icon="edit" title="Xem lại & chỉnh sửa" onPress={() => router.replace({ pathname: "/question/submission", params: { sessionId: String(result.session_id) } })} />}
     <AppButton icon="exam" title="Xem đề xuất của tôi" variant={result.session_id != null ? "secondary" : "primary"} onPress={() => router.replace("/question/submissions")} />
-    <AppButton icon="book" title="Về ngân hàng câu hỏi" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
   </ScreenContainer>;
   if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo phiên đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
   const differentClass = draft.course_class_id !== item.course_class_id;

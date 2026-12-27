@@ -111,10 +111,9 @@ export default function PracticeQuestionCard({ owner, sessionId, question, locke
       {history?.question_updated_since_answer === true && history.selected_options && <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: c.surfaceMuted }}><Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", letterSpacing: 0.3 }}>PHƯƠNG ÁN ĐÃ NỘP</Text>{history.selected_options.map((o, i) => <Text key={i} style={{ color: c.textPrimary, fontSize: 14, lineHeight: 20 }}><Text style={{ fontWeight: "700" }}>{o.key}</Text>{o.text ? ` · ${o.text}` : ""}</Text>)}</View>}
       {history?.question_updated_since_answer === true && <Text style={{ color: c.textMuted, fontSize: 12 }}>Câu hỏi đã được sửa sau khi bạn nộp, kết quả tính theo phiên bản lúc nộp.</Text>}
       <View style={{ height: 1, backgroundColor: c.divider }} />
-      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        {question.question_id != null && <TargetReactions target={{ type: "QUESTION", id: question.question_id }} initial={{ my_reaction: question.my_reaction !== undefined ? question.my_reaction : question.my_interaction?.my_reaction, total_count: question.react_count, reaction_counts: question.reaction_counts }} />}
-        <View style={{ flex: 1 }} />
-        <CommentsButton type="QUESTION" id={question.question_id} title="Bình luận" />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -8 }}>
+        {question.question_id != null && <TargetReactions target={{ type: "QUESTION", id: question.question_id }} initial={{ my_reaction: question.my_reaction !== undefined ? question.my_reaction : question.my_interaction?.my_reaction, total_count: question.react_count, reaction_counts: question.reaction_counts }} compact />}
+        <CommentsButton type="QUESTION" id={question.question_id} title="Bình luận câu hỏi" iconOnly count={question.comment_count} />
       </View>
       <QuestionExtras owner={owner} sessionId={sessionId} question={question} />
     </AppCard>;

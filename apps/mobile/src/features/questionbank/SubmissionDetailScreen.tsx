@@ -43,10 +43,14 @@ export default function SubmissionDetailScreen() {
     {query.error && query.data && canDisplayCachedRead(query.error) && <Feedback tone="error" message={catalogErrorMessage(query.error)} />}
     <ProposalHeading title="Chi tiết đề xuất" description="Nội dung câu hỏi, đáp án và kết quả xét duyệt." icon="exam" />
     {id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : query.error && (!query.data || !canDisplayCachedRead(query.error)) ? <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} /> : item ? <>
-      <AppCard><SubmissionInfo item={item} /></AppCard>
+      <AppCard><SubmissionInfo item={item} />
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: -6, marginRight: -8, marginBottom: -8 }}>
+          <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: item.my_reaction, total_count: item.react_count, reaction_counts: item.reaction_counts }} compact />
+          <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" iconOnly count={item.comment_count} />
+        </View>
+      </AppCard>
       <EditNotice editable={mayManageSubmission(item)} status={item.status} onEdit={() => openEdit()} disabled={mutation.isPending || query.isFetching} />
-      <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" />
-      <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: item.my_reaction, total_count: item.react_count, reaction_counts: item.reaction_counts }} /><FilterableSubmissionQuestions item={item} track={sticky.track} onEdit={mayManageSubmission(item) && !mutation.isPending ? index => openEdit(index) : undefined} />
+      <FilterableSubmissionQuestions item={item} track={sticky.track} onEdit={mayManageSubmission(item) && !mutation.isPending ? index => openEdit(index) : undefined} />
       <AppButton title="Mở câu hỏi luyện tập" variant="secondary" onPress={() => router.push({ pathname: "/question/practice-session", params: { sessionId: String(id) } })} />
       {mayManageSubmission(item) && <>
         <AppButton icon="edit" title="Chỉnh sửa phiên" variant="secondary" disabled={mutation.isPending || query.isFetching} onPress={() => router.push({ pathname: "/question/submission-edit", params: { sessionId: String(id) } })} />
@@ -54,7 +58,6 @@ export default function SubmissionDetailScreen() {
       </>}
     </> : <EmptyState title="Không có chi tiết phiên" />}
     <Feedback tone="error" message={mutation.error && mutation.variables?.owner === owner ? submissionMutationError(mutation.error) : null} />
-    <AppButton title="Về danh sách đề xuất" variant="ghost" onPress={() => router.replace("/question/submissions")} />
   </ScreenContainer>;
 }
 
