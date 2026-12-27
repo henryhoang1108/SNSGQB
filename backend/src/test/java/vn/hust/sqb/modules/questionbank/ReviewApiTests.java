@@ -12,20 +12,28 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.hust.sqb.common.security.JwtService;
+import vn.hust.sqb.modules.notification.PushMessage;
+import vn.hust.sqb.modules.notification.PushTransport;
+import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:review;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
         "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=none",
-        "spring.sql.init.schema-locations=classpath:pre-notifications-h2.sql,classpath:db/migration/V3__notifications_and_activity_feed.sql,classpath:pre-submission-questions-h2.sql,classpath:db/migration/V4__subject_topics.sql,classpath:db/migration/V5__course_classes.sql,classpath:db/migration/V6__submission_sessions.sql,classpath:db/migration/V7__question_review.sql,classpath:db/migration/V8__question_interactions.sql"
+        "spring.sql.init.schema-locations=classpath:pre-notifications-h2.sql,classpath:pre-device-tokens-h2.sql,classpath:db/migration/V3__notifications_and_activity_feed.sql,classpath:pre-submission-questions-h2.sql,classpath:db/migration/V4__subject_topics.sql,classpath:db/migration/V5__course_classes.sql,classpath:db/migration/V6__submission_sessions.sql,classpath:db/migration/V7__question_review.sql,classpath:db/migration/V8__question_interactions.sql"
 })
 @AutoConfigureMockMvc
 class ReviewApiTests {
@@ -38,10 +46,11 @@ class ReviewApiTests {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper json;
     @Autowired ReviewDuplicateChecks checks;
+    @MockBean PushTransport transport;
 
     @BeforeEach
     void setup() {
-        for (String table : List.of("notifications","submission_sessions","course_class_students","course_classes",
+        for (String table : List.of("device_tokens","notifications","submission_sessions","course_class_students","course_classes",
                 "active_semester","semesters","subject_topics","subjects","users")) db.update("DELETE FROM " + table);
         db.update("""
                 INSERT INTO users(id,role,full_name,email) VALUES (1,'LECTURER','Tutor','t@s'),(2,'STUDENT','Student Lan','s@s'),
@@ -248,6 +257,9 @@ class ReviewApiTests {
         long session = submit("Reward",30), first = question(session,0), second = question(session,1);
         String path = SESSIONS+"/"+session, complete = path+"/complete-review";
         ok(1,approve(first,second));
+        db.update("INSERT INTO device_tokens(user_id,device_id,fcm_token,platform) VALUES (2,'student-device','student-fcm','IOS')");
+        when(transport.available()).thenReturn(true);
+        when(transport.send(anyString(), any(PushMessage.class))).thenReturn(PushTransport.Delivery.SENT);
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM approved_question_bank",Integer.class));
         assertTrue(ok(2,get("/sessions/practice-catalog")).required("contents").isEmpty());
         assertTrue(ok(2,get("/notifications")).required("items").isEmpty());
@@ -271,6 +283,12 @@ class ReviewApiTests {
         var notifications = ok(2,get("/notifications")).required("items");
         assertEquals(1,notifications.size());
         assertEquals("QUESTION_APPROVED",notifications.at("/0/type").asText());
+        ArgumentCaptor<PushMessage> pushed = ArgumentCaptor.forClass(PushMessage.class);
+        verify(transport,times(1)).send(eq("student-fcm"),pushed.capture());
+        assertEquals("QUESTION_APPROVED",pushed.getValue().data().get("type"));
+        assertEquals("SESSION",pushed.getValue().data().get("target_type"));
+        assertEquals(String.valueOf(session),pushed.getValue().data().get("target_id"));
+        assertTrue(pushed.getValue().body().contains("2 câu hỏi"));
         assertEquals(first,notifications.at("/0/metadata/confirmed_questions/0/question_id").asLong());
         assertEquals(2,notifications.at("/0/metadata/confirmed_questions").size());
         assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM approved_question_bank",Integer.class));

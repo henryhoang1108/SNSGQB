@@ -1,12 +1,17 @@
-name: Build iOS Unsigned IPA
+name: Build iOS Ad Hoc IPA (Push-enabled)
 
 on:
   workflow_dispatch:
 
 jobs:
   build-ipa:
-    name: Build Unsigned IPA (macOS)
+    name: Build Signed Ad Hoc IPA (macOS)
     runs-on: macos-latest
+    env:
+      ENABLE_FIREBASE: "true"
+      APNS_ENVIRONMENT: "production"
+      EXPO_PUBLIC_PUSH_DEBUG: "true"
+      EXPO_NO_GIT_STATUS: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,13 +25,90 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Inject Firebase iOS config
+        working-directory: apps/mobile
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_SERVICE_INFO_PLIST_BASE64:-}" ]; then
+            echo "::error::Missing secret GOOGLE_SERVICE_INFO_PLIST_BASE64"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | openssl base64 -d > GoogleService-Info.plist
+          plutil -lint GoogleService-Info.plist
+
       - name: Prebuild iOS native project
         working-directory: apps/mobile
-        run: npx expo prebuild --platform ios --non-interactive
+        run: npx expo prebuild --platform ios --clean --non-interactive
 
-      - name: Build Release .app (unsigned)
+      - name: Verify push configuration
         working-directory: apps/mobile
         run: |
+          set -euo pipefail
+          ENTITLEMENTS=$(find ios -name "*.entitlements" -not -path "*Pods*" | head -n 1)
+          echo "Entitlements: $ENTITLEMENTS"
+          cat "$ENTITLEMENTS"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ENTITLEMENTS")" = "production"
+          INFO_PLIST=$(find ios -name "Info.plist" -not -path "*Pods*" | head -n 1)
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$INFO_PLIST"
+          PROJECT=$(find ios -maxdepth 1 -name "*.xcodeproj" | head -n 1)
+          grep -q "GoogleService-Info.plist" "$PROJECT/project.pbxproj"
+
+      - name: Install signing certificate and provisioning profile
+        env:
+          IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          test -n "${IOS_CERT_P12_BASE64:-}" || { echo "::error::Missing secret IOS_CERT_P12_BASE64"; exit 1; }
+          test -n "${IOS_CERT_PASSWORD:-}" || { echo "::error::Missing secret IOS_CERT_PASSWORD"; exit 1; }
+          test -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" || { echo "::error::Missing secret IOS_PROVISIONING_PROFILE_BASE64"; exit 1; }
+          test -n "${APPLE_TEAM_ID:-}" || { echo "::error::Missing secret APPLE_TEAM_ID"; exit 1; }
+
+          PROFILE_PATH=$RUNNER_TEMP/profile.mobileprovision
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | openssl base64 -d > "$PROFILE_PATH"
+          PROFILE_PLIST=$(security cms -D -i "$PROFILE_PATH")
+          PROFILE_UUID=$(printf '%s' "$PROFILE_PLIST" | plutil -extract UUID raw -)
+          PROFILE_NAME=$(printf '%s' "$PROFILE_PLIST" | plutil -extract Name raw -)
+          PROFILE_APP_ID=$(printf '%s' "$PROFILE_PLIST" | plutil -extract Entitlements.application-identifier raw -)
+          PROFILE_APNS=$(printf '%s' "$PROFILE_PLIST" | plutil -extract Entitlements.aps-environment raw - || true)
+          echo "Provisioning profile: $PROFILE_NAME ($PROFILE_UUID), app id: $PROFILE_APP_ID, aps-environment: $PROFILE_APNS"
+          if [ "$PROFILE_APP_ID" != "$APPLE_TEAM_ID.vn.hust.sqb" ]; then
+            echo "::error::Provisioning profile app id is '$PROFILE_APP_ID', expected '$APPLE_TEAM_ID.vn.hust.sqb'"
+            exit 1
+          fi
+          if [ "$PROFILE_APNS" != "production" ]; then
+            echo "::error::Provisioning profile aps-environment is '$PROFILE_APNS', expected 'production' (Ad Hoc profile)"
+            exit 1
+          fi
+          if ! printf '%s' "$PROFILE_PLIST" | grep -q "ProvisionedDevices"; then
+            echo "::error::Provisioning profile has no ProvisionedDevices; add the test iPhone UDID to an Ad Hoc profile"
+            exit 1
+          fi
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
+          printf '%s' "$IOS_CERT_P12_BASE64" | openssl base64 -d > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -P "$IOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+      - name: Build and export Ad Hoc IPA
+        working-directory: apps/mobile
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
           WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -n 1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           xcodebuild \
@@ -34,24 +116,48 @@ jobs:
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath ios/build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+            -destination "generic/platform=iOS" \
+            -archivePath ios/build/SQB.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
 
-      - name: Package SQB-unsigned.ipa
-        working-directory: apps/mobile
-        run: |
-          mkdir -p Payload
-          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          cp -R "$APP_PATH" Payload/
-          zip -r -y SQB-unsigned.ipa Payload
-          rm -rf Payload
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>ad-hoc</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>compileBitcode</key>
+            <false/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>vn.hust.sqb</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath ios/build/SQB.xcarchive \
+            -exportPath ios/build/export \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SQB-unsigned-ipa
-          path: apps/mobile/SQB-unsigned.ipa
+          name: SQB-adhoc-ipa
+          path: apps/mobile/ios/build/export/*.ipa
+          if-no-files-found: error
           retention-days: 7

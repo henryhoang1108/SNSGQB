@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -11,12 +12,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.hust.sqb.common.exception.BusinessException;
 import vn.hust.sqb.common.response.ApiCode;
 import vn.hust.sqb.modules.notification.NotificationItem;
+import vn.hust.sqb.modules.notification.NotificationPushEvent;
+import vn.hust.sqb.modules.notification.PushSettings;
 import vn.hust.sqb.modules.questionbank.ReviewModels.*;
 import vn.hust.sqb.modules.questionbank.SubmissionModels.Status;
 
@@ -30,6 +34,7 @@ class QuestionReviewService {
     private final SubmissionImages images;
     private final EntityManager entities;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
     @Value("${app.review.points-per-approved-question}") private BigDecimal reward;
 
     void decide(long viewer, List<Long> requested, boolean approve, Rejection code, String reason) {
@@ -115,9 +120,12 @@ class QuestionReviewService {
         if (!approved.isEmpty()) {
             db.sql("UPDATE users SET gamification_points=gamification_points+? WHERE id=?")
                     .param(reward.multiply(BigDecimal.valueOf(approved.size()))).param(session.authorId()).update();
+            String body = "%d câu hỏi môn %s đã được duyệt.".formatted(approved.size(),session.subjectName());
             entities.persist(new ApprovalNotification(session.authorId(),viewer,id,
-                    "%d câu hỏi môn %s đã được duyệt.".formatted(approved.size(),session.subjectName()),
-                    json.valueToTree(new NotificationItem.Metadata(approved))));
+                    body, json.valueToTree(new NotificationItem.Metadata(approved))));
+            events.publishEvent(new NotificationPushEvent(session.authorId(), PushSettings.Category.ACADEMIC,
+                    "Câu hỏi đã được duyệt", body,
+                    Map.of("type", "QUESTION_APPROVED", "target_type", "SESSION", "target_id", String.valueOf(id))));
         }
     }
 }

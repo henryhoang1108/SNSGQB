@@ -57,6 +57,10 @@ springdoc:
 app:
   review:
     points-per-approved-question: ${REVIEW_POINTS_PER_APPROVED_QUESTION:1}
+  push:
+    enabled: ${PUSH_ENABLED:false}
+    project-id: ${FIREBASE_PROJECT_ID:}
+    service-account-path: ${FIREBASE_SERVICE_ACCOUNT_PATH:${GOOGLE_APPLICATION_CREDENTIALS:}}
   jwt:
     secret: ${JWT_SECRET:change-me-in-production-this-key-must-be-at-least-256-bits-long}
     access-token-ttl: 15m
