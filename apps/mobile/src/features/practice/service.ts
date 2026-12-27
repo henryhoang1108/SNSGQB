@@ -8,7 +8,7 @@ import { usePracticeState } from "./practice.store";
 import { useAuthStore } from "@/store/auth.store";
 
 export function assertPracticeOwner(owner: string | null) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 function idPath(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); return id; }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -62,7 +62,7 @@ const errorReviewRequest = z.object({ is_comfirmed: z.boolean(), notes: z.string
 export type ErrorReviewDecision = z.input<typeof errorReviewRequest>;
 const errorReviewMessages: Readonly<Record<number, string>> = {
   400: "Đánh giá này không phải là báo lỗi hợp lệ.",
-  401: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  401: "Bạn đã bị đăng xuất. Hãy đăng nhập lại.",
   403: "Bạn không có quyền thẩm định báo lỗi này.",
   404: "Không tìm thấy câu hỏi hoặc đánh giá.",
 };
@@ -129,9 +129,9 @@ export function answerFailureBlock(error: unknown) {
 export function practiceError(error: unknown) {
   if (error instanceof ApiError) {
     if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả chưa xác định do kết nối gián đoạn. Hãy tải lại để kiểm tra trạng thái.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-    if (error.status === 403) return "Tài khoản chưa có quyền thực hiện thao tác này hoặc phiên câu hỏi chưa được chốt.";
-    if (error.status === 404) return "Không tìm thấy phiên hoặc câu hỏi.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
+    if (error.status === 403) return "Tài khoản chưa có quyền thực hiện thao tác này hoặc bộ câu hỏi chưa được chốt.";
+    if (error.status === 404) return "Không tìm thấy bộ câu hỏi hoặc câu hỏi.";
     if (error.status === 409) return "Bạn đã trả lời câu này. Hãy tải lại để xem kết quả.";
     if (error.status === 412) return "Câu hỏi đã thay đổi. Hãy tải lại câu hỏi, đọc lại và chọn đáp án mới.";
   }

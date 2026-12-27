@@ -21,7 +21,7 @@ type Choices = {
 
 const rules = {
   "game-1": "Dự đoán số sinh viên trong lớp sẽ nộp câu hỏi ngày mai. Hạn gửi trước 22:00. Máy chủ xác nhận hạn gửi.",
-  "game-2": "Chọn phiên đề xuất của bạn và dự đoán số câu do AI hoặc con người tạo sẽ được duyệt. Bỏ trống loại bạn không dự đoán.",
+  "game-2": "Chọn đề xuất của bạn và dự đoán số câu do AI hoặc con người tạo sẽ được duyệt. Bỏ trống loại bạn không dự đoán.",
   "game-4": "Chọn môn học và dự đoán tổng số câu hỏi trong ngân hàng đề khi học kỳ kết thúc.",
 };
 const maxCount = 2_147_483_647;
@@ -58,7 +58,7 @@ function SessionPrediction({ owner }: { owner: string }) {
   const query = useMySubmissions();
   const rows = canDisplayCachedRead(query.error) ? query.data?.pages.flatMap(page => page.contents ?? []) ?? [] : [];
   const choices = uniqueRows(rows, item => item.session_id).flatMap(item => item.session_id == null || item.session_id <= 0 ? [] : [{
-    id: item.session_id, title: item.title || item.session_code || "Phiên đề xuất",
+    id: item.session_id, title: item.title || item.session_code || "Đề xuất",
     detail: [item.subject_name, item.class_code].filter(Boolean).join(" · "),
   }]);
   return <PredictionForm owner={owner} game="game-2" choices={choices} pending={query.isPending} fetching={query.isFetching}
@@ -166,14 +166,14 @@ function PredictionForm({ owner, game, choices, pending, fetching, error, refres
     {!online && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {pending && online && <LoadingState />}
     {error && <ErrorState message={gameResultsError(error)} onRetry={online && !fetching ? refresh : undefined} />}
-    {!pending && !error && !choices.length && <EmptyState title={game === "game-1" ? "Không có lớp để tham gia" : game === "game-2" ? "Bạn chưa có phiên đề xuất" : "Chưa có môn học"} />}
+    {!pending && !error && !choices.length && <EmptyState title={game === "game-1" ? "Không có lớp để tham gia" : game === "game-2" ? "Bạn chưa có đề xuất" : "Chưa có môn học"} />}
     {!!choices.length && <AppCard>
       <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>
-        {game === "game-1" ? "Chọn lớp học phần" : game === "game-2" ? "Chọn phiên của bạn" : "Chọn môn học"}
+        {game === "game-1" ? "Chọn lớp học phần" : game === "game-2" ? "Chọn đề xuất của bạn" : "Chọn môn học"}
       </Text>
       {choices.map(item => <AppButton key={item.id} title={item.title} description={item.detail}
         variant="secondary" selected={selectedId === item.id} disabled={locked || item.unavailable} onPress={() => select(item)} />)}
-      {more && <AppButton title="Tải thêm phiên" variant="ghost" disabled={!online || fetching || locked} onPress={more} />}
+      {more && <AppButton title="Tải thêm đề xuất" variant="ghost" disabled={!online || fetching || locked} onPress={more} />}
     </AppCard>}
     {choice && <AppCard>
       <Text style={{ ...typography.subheading, color: colors.textPrimary }}>{choice.title}</Text>

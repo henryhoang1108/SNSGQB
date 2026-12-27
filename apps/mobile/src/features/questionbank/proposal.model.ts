@@ -20,7 +20,7 @@ export const proposalQuestionSchema = z.object({
 export const proposalSchema = z.object({
   title: text, content: z.string().optional(), source_url: z.string().optional(),
   course_class_id: z.number().int().positive().safe(),
-  questions: z.array(proposalQuestionSchema).min(3, "Mỗi phiên cần ít nhất 3 câu hỏi").max(2147483647),
+  questions: z.array(proposalQuestionSchema).min(3, "Mỗi đề xuất cần ít nhất 3 câu hỏi").max(2147483647),
 });
 export type DraftQuestion = z.infer<typeof proposalQuestionSchema> & { originalTopic?: { id: number; name?: string } };
 export type Proposal = Omit<z.infer<typeof proposalSchema>, "questions"> & { questions: DraftQuestion[] };

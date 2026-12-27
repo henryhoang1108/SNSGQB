@@ -21,7 +21,7 @@ export default function QuestionBankLayout() {
     <Stack.Screen name="submission" options={{ title: "Chi tiết đề xuất" }} />
     <Stack.Screen name="submission-edit" options={{ title: "Chỉnh sửa đề xuất", gestureEnabled: false, ...helpHeader("proposal") }} />
     <Stack.Screen name="review" options={{ title: "Giảng viên xét duyệt", ...helpHeader("review") }} />
-    <Stack.Screen name="review-detail" options={{ title: "Duyệt phiên đề xuất", ...helpHeader("review") }} />
+    <Stack.Screen name="review-detail" options={{ title: "Duyệt đề xuất", ...helpHeader("review") }} />
     <Stack.Screen name="practice" options={{ title: "Luyện tập câu hỏi", ...helpHeader("practice") }} />
     <Stack.Screen name="practice-session" options={{ title: "Câu hỏi luyện tập", ...helpHeader("practice") }} />
     <Stack.Screen name="exams" options={{ title: "Đề thi của tôi", ...helpHeader("exams") }} />

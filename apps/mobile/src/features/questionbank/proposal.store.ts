@@ -14,7 +14,7 @@ interface DraftState {
 export const useProposalDraft = create<DraftState>((set, get) => ({
   owner: null, draft: null, revision: 0,
   start: (owner, classId) => {
-    if (owner !== questionBankScope()) throw new Error("Phiên đã thay đổi");
+    if (owner !== questionBankScope()) throw new Error("Đề xuất đã thay đổi");
     if (get().draft && get().owner === owner) return;
     set(s => ({ owner, draft: { title: "", content: "", source_url: "", course_class_id: classId, questions: [newQuestion()] }, revision: s.revision + 1 }));
   },

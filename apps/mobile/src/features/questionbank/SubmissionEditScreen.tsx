@@ -45,7 +45,7 @@ export default function SubmissionEditScreen() {
   }, [query.data, owner, id]);
   usePreventRemove(!!draft && state.dirty && !allowLeave, ({ repeat }) => {
     if (owner !== questionBankScope() || !useSubmissionEdit.getState().dirty) { setAllowLeave(true); repeat(); return; }
-    Alert.alert("Chỉnh sửa chưa lưu", "Nội dung được giữ trong bộ nhớ phiên này. Rời màn hình?", [
+    Alert.alert("Chỉnh sửa chưa lưu", "Nội dung được giữ trong máy cho tới khi bạn đóng app. Rời màn hình?", [
       { text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setAllowLeave(true); repeat(); } },
     ]);
   });
@@ -69,10 +69,10 @@ export default function SubmissionEditScreen() {
     } });
   };
   return <ScreenContainer onScroll={sticky.onScroll} overlay={sticky.overlay}>
-    <ProposalHeading title="Chỉnh sửa phiên" description="Cập nhật thông tin và câu hỏi trước khi được xét duyệt." />
-    {id == null ? <EmptyState title="Mã phiên không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
+    <ProposalHeading title="Chỉnh sửa đề xuất" description="Cập nhật thông tin và câu hỏi trước khi được xét duyệt." />
+    {id == null ? <EmptyState title="Mã đề xuất không hợp lệ" /> : query.isPending ? <LoadingState /> : <>
       {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
-      {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Phiên đã được đưa vào duyệt nên không sửa được nữa. Nội dung bạn vừa sửa vẫn được giữ để đối chiếu." />}
+      {query.data && !mayManageSubmission(query.data) && <Feedback tone="error" message="Đề xuất đã được đưa vào duyệt nên không sửa được nữa. Nội dung bạn vừa sửa vẫn được giữ để đối chiếu." />}
       {prefillError && <Feedback tone="error" message={prefillError} />}
       {draft && query.data && canDisplayCachedRead(query.error) && <>
         <AppButton title={`Đổi lớp học phần · ${classCode ?? draft.course_class_id}`}

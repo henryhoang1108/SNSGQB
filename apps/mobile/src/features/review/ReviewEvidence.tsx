@@ -12,7 +12,7 @@ import { useDuplicateMatches } from "./queries";
 import type { DuplicateWarning, ReviewQuestion } from "./model";
 
 const kinds = { EXACT: "Trùng hoàn toàn", ANSWER_CONFLICT: "Trùng nội dung, khác đáp án", SIMILAR: "Tương tự" };
-const scopes = { SAME_SESSION: "Trong phiên", QUESTION_BANK: "Ngân hàng câu hỏi" };
+const scopes = { SAME_SESSION: "Trong đề xuất", QUESTION_BANK: "Ngân hàng câu hỏi" };
 export function ReviewWarnings({ warnings, sessionId, questionId }: {
   warnings: DuplicateWarning[]; sessionId: number; questionId: number;
 }) {

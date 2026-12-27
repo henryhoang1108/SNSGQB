@@ -33,7 +33,7 @@ test("rejects missing IDs and stale navigation callbacks", () => {
   const scope = questionBankScope()!;
   expect(() => useCourseClassSelection.getState().select({}, scope)).toThrow("thiếu mã định danh");
   jest.mocked(getAuthSessionVersion).mockReturnValue(2);
-  expect(() => useCourseClassSelection.getState().select(courseClass, scope)).toThrow("Phiên đăng nhập");
+  expect(() => useCourseClassSelection.getState().select(courseClass, scope)).toThrow("Tài khoản đăng nhập");
 });
 test("logout synchronously purges the previous account's class selection", () => {
   useCourseClassSelection.getState().select(courseClass, questionBankScope()!);

@@ -123,7 +123,7 @@ function HiddenBody({ owner }: { owner: string }) {
     {pendingLock && <Feedback tone={lockFailed ? "error" : "info"} message={lockFailed ? "Kho đã khóa trên thiết bị nhưng chưa đồng bộ được với máy chủ." : "Đang khóa kho…"} />}
     {lockFailed && <Pressable accessibilityRole="button" onPress={() => { void lockHiddenVault(owner).catch(() => {}); }} style={{ alignSelf: "center", padding: 8 }}>
       <Text style={{ color: c.primaryDark, fontWeight: "700" }}>Thử khóa lại</Text></Pressable>}
-    {vault.owner === owner && vault.serverLocked && !unlocked && <Feedback tone="info" message="Phiên mở kho đã hết hạn. Nhập PIN để mở lại." />}
+    {vault.owner === owner && vault.serverLocked && !unlocked && <Feedback tone="info" message="Kho đã tự khóa lại. Nhập PIN để mở lại." />}
     <Feedback tone="error" message={error} />
     <Feedback tone="success" message={pinSaved ? "Đã cập nhật mã PIN." : null} />
   </>;

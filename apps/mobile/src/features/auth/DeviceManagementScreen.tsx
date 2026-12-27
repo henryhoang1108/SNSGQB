@@ -44,7 +44,7 @@ export default function DeviceManagementScreen() {
       if (!current()) return;
       setFeedback(refreshed.isError
         ? { message: "Đã thực hiện thao tác. Chưa tải lại được danh sách thiết bị.", tone: "error" }
-        : { message: pending.action === "delete" ? "Đã xóa thiết bị." : "Đã thu hồi phiên thiết bị.", tone: "success" });
+        : { message: pending.action === "delete" ? "Đã xóa thiết bị." : "Đã đăng xuất khỏi thiết bị.", tone: "success" });
     } catch (error) {
       if (!current()) return;
       const status = error instanceof ApiError ? error.status : 0;
@@ -71,14 +71,14 @@ export default function DeviceManagementScreen() {
       <Text style={{ color: colors.textMuted }}>{device.is_current_device ? "Thiết bị hiện tại" : device.is_active ? "Đang hoạt động" : "Đã ngừng hoạt động"}</Text>
       {lastActive && <Text style={{ color: colors.textMuted }}>Hoạt động lần cuối lúc {lastActive}</Text>}
       {!device.is_current_device && <View style={{ gap: 8 }}>
-        {device.is_active && <AppButton title="Thu hồi phiên" variant="secondary" disabled={busy} onPress={() => setPending({ device, action: "logout" })} />}
+        {device.is_active && <AppButton title="Đăng xuất thiết bị" variant="secondary" disabled={busy} onPress={() => setPending({ device, action: "logout" })} />}
         <AppButton title="Xóa thiết bị" variant="danger" disabled={busy} onPress={() => setPending({ device, action: "delete" })} />
       </View>}
     </AppCard>; })}
     <ConfirmationDialog visible={pending != null} loading={busy}
-      title={pending?.action === "delete" ? "Xóa thiết bị?" : "Thu hồi phiên thiết bị?"}
+      title={pending?.action === "delete" ? "Xóa thiết bị?" : "Đăng xuất khỏi thiết bị này?"}
       message={pending?.action === "delete" ? "Bản ghi thiết bị sẽ bị xóa vĩnh viễn." : "Thiết bị này sẽ cần đăng nhập lại."}
-      confirmLabel={pending?.action === "delete" ? "Xóa thiết bị" : "Thu hồi phiên"}
+      confirmLabel={pending?.action === "delete" ? "Xóa thiết bị" : "Đăng xuất thiết bị"}
       onCancel={() => { if (!lock.current) setPending(undefined); }} onConfirm={() => void confirm()} />
   </ScreenContainer>;
 }

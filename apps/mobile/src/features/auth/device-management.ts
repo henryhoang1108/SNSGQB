@@ -29,7 +29,7 @@ export async function changeDevice(device: AccountDevice, action: "delete" | "lo
   const version = getAuthSessionVersion();
   const currentDeviceId = await getDeviceId();
   if (version !== getAuthSessionVersion() || !useAuthStore.getState().user) {
-    throw new ApiError("AUTH_REQUIRED", "Phiên đăng nhập đã thay đổi.", 401);
+    throw new ApiError("AUTH_REQUIRED", "Tài khoản đăng nhập đã thay đổi.", 401);
   }
   if (device.is_current_device || device.device_id === currentDeviceId) {
     throw new ApiError("CURRENT_DEVICE", "Dùng Đăng xuất trên thiết bị hiện tại.", 403);

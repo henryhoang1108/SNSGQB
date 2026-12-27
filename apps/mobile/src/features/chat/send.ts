@@ -2,7 +2,7 @@ import { z } from "zod";
 import { useAuthStore } from "@/store/auth.store";
 import { assertChatOwner, getMessages } from "./service";
 import { chatRealtimeAdapter } from "./realtime.adapter";
-import { sendMessageType } from "./model";
+import { isMediaMessage, messageCaption, sameMediaUrl, sendMessageType } from "./model";
 import { queryClient } from "@/api/query-client";
 const https = z.string().url().refine(value => value.startsWith("https://"), "Tệp phải được tải lên trước khi gửi.");
 export const outgoingMessageSchema = z.object({ content: z.string().trim(), message_type: sendMessageType,
@@ -23,9 +23,10 @@ export async function confirmTextAttempt(attempt: MessageAttempt, signal?: Abort
   assertChatOwner(attempt.owner);
   const page = await getMessages(attempt.owner, attempt.conversationId, undefined, signal); assertChatOwner(attempt.owner);
   const matches = page.messages?.filter(m => m.message_id != null && m.message_id > attempt.afterId && m.sender_id === attempt.senderId
-    && (m.content ?? "") === attempt.content && m.message_type === (attempt.messageType ?? "TEXT") && !m.revoked
+    && (isMediaMessage(m) && !attempt.content.trim() ? !messageCaption(m) : (m.content ?? "") === attempt.content)
+    && m.message_type === (attempt.messageType ?? "TEXT") && !m.revoked
     && (m.reply_to_message?.message_id ?? undefined) === attempt.replyToMessageId
-    && JSON.stringify(m.media_urls ?? []) === JSON.stringify(attempt.mediaUrls ?? [])) ?? [];
+    && (m.media_urls ?? []).length === (attempt.mediaUrls ?? []).length && (m.media_urls ?? []).every((url, i) => sameMediaUrl(url, attempt.mediaUrls![i]!))) ?? [];
   // More than one identical new message cannot be uniquely correlated without a client ID/ACK.
   if (matches.length !== 1) return null;
   queryClient.removeQueries({ queryKey: attemptKey(attempt.owner, attempt.conversationId), exact: true });

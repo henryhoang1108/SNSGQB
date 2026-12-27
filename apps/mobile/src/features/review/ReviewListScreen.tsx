@@ -37,8 +37,8 @@ function ReviewList() {
   const pagination = data?.pagination;
   function selectCourse(value?: number) { setCourse(value); setPage(undefined); setShowClasses(false); }
   return <ScreenContainer refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}>
-    <ProposalHeading title="Xét duyệt câu hỏi" description="Các phiên thuộc lớp học phần bạn phụ trách." icon="check" />
-    <AppTextInput label="Tìm theo tiêu đề, mã phiên, môn hoặc lớp" value={search} returnKeyType="search"
+    <ProposalHeading title="Xét duyệt câu hỏi" description="Các đề xuất thuộc lớp học phần bạn phụ trách." icon="check" />
+    <AppTextInput label="Tìm theo tiêu đề, mã đề xuất, môn hoặc lớp" value={search} returnKeyType="search"
       onChangeText={value => { setSearch(value); setPage(undefined); }} />
     <AppButton title={course == null ? "Tất cả lớp phụ trách" : selected?.class_code ?? "Lớp học phần"}
       variant="secondary" onPress={() => setShowClasses(!showClasses)} />
@@ -56,10 +56,10 @@ function ReviewList() {
           onPress={() => { setSort(value); setPage(undefined); }} />)}
     </View>
     {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
-    {query.isPending ? <LoadingState /> : !query.error && !data?.items?.length && <EmptyState title="Không có phiên cần duyệt" />}
+    {query.isPending ? <LoadingState /> : !query.error && !data?.items?.length && <EmptyState title="Không có đề xuất cần duyệt" />}
     {data?.items?.map((item, i) => <AppCard key={item.session_id ?? i}>
       <SubmissionStatus status={item.status} />
-      <Text style={{ color: colors.textPrimary, fontSize: 19, fontWeight: "600" }}>{item.title ?? "Phiên chưa có tiêu đề"}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 19, fontWeight: "600" }}>{item.title ?? "Đề xuất chưa có tiêu đề"}</Text>
       {item.author?.full_name && <Text style={{ color: colors.textMuted }}>Tác giả · {item.author.full_name}</Text>}
       <Text style={{ color: colors.textMuted }}>{[item.subject_code, item.topic, item.class_code, item.semester_name].filter(Boolean).join(" · ")}</Text>
       <AppButton icon="search" title="Mở để xét duyệt" disabled={item.session_id == null}

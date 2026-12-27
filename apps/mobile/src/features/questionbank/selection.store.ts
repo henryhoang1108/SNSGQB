@@ -15,7 +15,7 @@ interface SelectionState {
 export const useCourseClassSelection = create<SelectionState>(set => ({
   owner: null, selected: null,
   select: (input, owner) => {
-    if (!owner || owner !== questionBankScope()) throw new Error("Phiên đăng nhập đã thay đổi. Vui lòng chọn lại lớp.");
+    if (!owner || owner !== questionBankScope()) throw new Error("Tài khoản đăng nhập đã thay đổi. Vui lòng chọn lại lớp.");
     const item = courseClassSchema.parse(input);
     if (item.course_class_id == null) throw new Error("Lớp học phần thiếu mã định danh, chưa thể chọn.");
     set({ owner, selected: item });

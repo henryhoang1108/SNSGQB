@@ -6,7 +6,7 @@ import { canRetryCheck, duplicateMatch, editedQuestion, reviewAction, reviewDeta
   reviewFilters, reviewPage, type ReviewAction, type ReviewFilters } from "./model";
 
 export function assertReviewer(owner: string) {
-  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   if (useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Xét duyệt chỉ dành cho giảng viên.", 403);
 }
 
@@ -47,18 +47,18 @@ export async function writeReview(owner: string, sessionId: number, input: Revie
   id.parse(sessionId);
   const action = reviewAction.parse(input);
   const key = `${owner}:${sessionId}`;
-  if (locks.has(key)) throw new Error("Phiên đang được xét duyệt. Vui lòng chờ.");
+  if (locks.has(key)) throw new Error("Đề xuất đang được xét duyệt. Vui lòng chờ.");
   locks.add(key);
   let sent = false;
   try {
     const current = await getReview(owner, sessionId);
     assertReviewer(owner);
     if (current.session_status === "RESOLVED" && action.kind !== "complete")
-      throw new ApiError("SESSION_REVIEW_FINALIZED", "Phiên đã chốt kết quả xét duyệt.", 409);
-    if (current.session_status !== "RESOLVED" && !current.items.length) throw new Error("Phiên chưa có câu hỏi.");
+      throw new ApiError("SESSION_REVIEW_FINALIZED", "Đề xuất đã chốt kết quả xét duyệt.", 409);
+    if (current.session_status !== "RESOLVED" && !current.items.length) throw new Error("Đề xuất chưa có câu hỏi.");
     const requireMember = (questionId: number) => {
       const q = current.items.find(item => item.question_id === questionId);
-      if (!q) throw new Error("Câu hỏi không thuộc phiên đang xét duyệt.");
+      if (!q) throw new Error("Câu hỏi không thuộc đề xuất đang xét duyệt.");
       return q;
     };
 

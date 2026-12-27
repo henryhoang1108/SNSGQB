@@ -14,6 +14,8 @@ import { softSurface } from "@/theme/surfaces";
 import { AnimatedSymbol } from "./AnimatedPopover";
 import { userFacingErrorText } from "@/utils/errors";
 import { haptics } from "@/utils/haptics";
+import { useTabBarAutoHide } from "./TabBarAutoHide";
+import { BackToTopButton, useScrollTopState } from "./BackToTop";
 
 export function AppButton({ title: label, onPress, onLongPress, loading = false, disabled: off = false, variant = "primary", style, accessibilityLabel, icon: iconName, symbol, description, compact = false, selected, iconOnly = false, tint, requiresNetwork = false }: {
   /** Greys out with "Cần kết nối mạng" while offline, instead of failing after the tap. */
@@ -132,15 +134,27 @@ export function Avatar({ uri, frameUri, name, size = 88 }: { uri?: string | null
   </View>;
 }
 
-export function ScreenContainer({ children, scroll = true, fullSafeArea = false, refreshControl, onScroll, overlay, scrollRef }: { children: ReactNode; scroll?: boolean; fullSafeArea?: boolean; refreshControl?: ReactElement;
-  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; overlay?: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>> }) {
+export function ScreenContainer({ children, scroll = true, fullSafeArea = false, refreshControl, onScroll, overlay, scrollRef, backToTop = true }: { children: ReactNode; scroll?: boolean; fullSafeArea?: boolean; refreshControl?: ReactElement;
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; overlay?: ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  /** Long screens get the round "back to top" arrow; pass false where the screen has its own way to jump (e.g. the question number strip), or a bottom offset to sit above a bottom bar. */
+  backToTop?: boolean | { bottom: number } }) {
   const { colors: c, spacing } = useAppTheme(); const tab = useTabBarInset();
+  const autoHide = useTabBarAutoHide();
+  const top = useScrollTopState();
+  const arrow = scroll && backToTop !== false;
+  const handleScroll = arrow ? (event: NativeSyntheticEvent<NativeScrollEvent>) => { onScroll?.(event); top.onScroll(event); }
+    : tab.inTabs ? (event: NativeSyntheticEvent<NativeScrollEvent>) => { onScroll?.(event); autoHide(event); } : onScroll;
+  const setScrollRef = (node: ComponentRef<typeof ScrollView> | null) => {
+    top.ref.current = node as never;
+    if (typeof scrollRef === "function") scrollRef(node); else if (scrollRef) (scrollRef as { current: unknown }).current = node;
+  };
   const content = <MotionView style={{ width: "100%", maxWidth: 640, alignSelf: "center", padding: 20, paddingBottom: 36 + tab.space, gap: spacing.xl }}>{children}</MotionView>;
   return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", right: -120, top: -110, width: 410, height: 290, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.55, transform: [{ rotate: "25deg" }] }} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={fullSafeArea ? 0 : 88}>
-      {scroll ? <ScrollView ref={scrollRef} refreshControl={refreshControl} onScroll={onScroll} scrollEventThrottle={onScroll ? 16 : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}
+      {scroll ? <ScrollView ref={setScrollRef} refreshControl={refreshControl} onScroll={handleScroll} scrollEventThrottle={handleScroll ? 16 : undefined} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}
       {overlay}
+      {arrow && <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={(typeof backToTop === "object" ? backToTop.bottom : 18) + tab.space} />}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }

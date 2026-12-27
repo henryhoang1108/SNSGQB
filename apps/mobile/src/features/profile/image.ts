@@ -27,7 +27,7 @@ export function useProfileImage() {
       const abort = new AbortController();
       controller.current = abort;
       const assertActive = () => {
-        if (abort.signal.aborted || version !== getAuthSessionVersion()) throw new Error("Thao tác đã bị hủy do phiên đăng nhập thay đổi.");
+        if (abort.signal.aborted || version !== getAuthSessionVersion()) throw new Error("Thao tác đã bị hủy do tài khoản đăng nhập thay đổi.");
       };
       try {
         assertActive();

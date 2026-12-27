@@ -1,7 +1,8 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", ScrollView: "ScrollView", Text: "Text", View: "View", Image: "Image", Pressable: "Pressable", Alert: { alert: jest.fn() } }));
 jest.mock("../src/features/social/PostVideo", () => ({ PostVideo: "PostVideo" }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() }, Stack: { Screen: "StackScreen" }, Redirect: "Redirect", useIsFocused: jest.fn(() => true), useLocalSearchParams: jest.fn(() => ({ userId: "2", kind: "received" })) }));
+jest.mock("expo-router", () => ({ useScrollToTop: jest.fn(), router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() }, Stack: { Screen: "StackScreen" }, Redirect: "Redirect", useIsFocused: jest.fn(() => true), useLocalSearchParams: jest.fn(() => ({ userId: "2", kind: "received" })) }));
 jest.mock("../src/features/social/SocialSheet", () => ({ SocialSheet: "SocialSheet" }));
 jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "PostList" }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));

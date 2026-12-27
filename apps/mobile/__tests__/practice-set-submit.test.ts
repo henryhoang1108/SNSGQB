@@ -29,3 +29,13 @@ test("one failed question does not stop the rest and is counted for retry", asyn
   expect(out).toEqual({ sent: 1, failed: 1, correct: 1 });
   expect(mockSend).toHaveBeenCalledTimes(2);
 });
+
+test("answered questions are locked in one store update, and repeating it changes nothing", () => {
+  const writes = jest.fn(); const stop = usePracticeState.subscribe(writes);
+  usePracticeState.getState().markAnswered("scope", ["1:1", "1:2", "1:3"]);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(Object.values(usePracticeState.getState().answers).every(a => a.blocked === "answered")).toBe(true);
+  usePracticeState.getState().markAnswered("scope", ["1:1", "1:2"]);
+  expect(writes).toHaveBeenCalledTimes(1);
+  stop();
+});

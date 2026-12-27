@@ -31,7 +31,7 @@ export function CatalogList<T>({ query, items, header, renderItem, itemKey, empt
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState message="Đang tải danh sách…" /> : query.error ? undefined : <AppCard style={{ padding: 0, gap: 0 }}><EmptyState title={emptyTitle} description={emptyDescription} />
         {emptyAction && <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}><AppButton compact icon="close" title={emptyAction.title} variant="secondary" onPress={emptyAction.onPress} /></View>}</AppCard>}
-      renderItem={({ item, index }) => <MotionView trigger={transitionKey} delay={Math.min(index, 6) * 40}>{renderItem(item)}</MotionView>} />
+      renderItem={({ item, index }) => <MotionView trigger={transitionKey} animate={index < 6} delay={index * 40}>{renderItem(item)}</MotionView>} />
     <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
   </SafeAreaView>;
 }

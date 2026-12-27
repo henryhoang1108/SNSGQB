@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainWording } from "./wording";
 
 const fallback = "Không thể hoàn tất thao tác. Vui lòng thử lại.";
 const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/iu;
@@ -15,7 +16,7 @@ export function isFriendlyText(message: string) {
 }
 export function userFacingErrorText(message: string, replacement = fallback): string {
   const text = message.trim().normalize("NFC");
-  return isFriendlyText(text) ? text : replacement;
+  return isFriendlyText(text) ? plainWording(text) : replacement;
 }
 
 export function validationMessage(issue: z.ZodIssue): string {
@@ -34,7 +35,7 @@ function isApiError(error: unknown): error is ApiLike {
 }
 export function statusMessage(error: ApiLike): string | null {
   if (["NETWORK", "TIMEOUT"].includes(error.code)) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
-  if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
   if (error.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
   if (error.status === 404) return "Nội dung không còn tồn tại hoặc đã bị gỡ.";
   if (error.status === 409) return "Dữ liệu vừa thay đổi. Hãy tải lại rồi thử lại.";

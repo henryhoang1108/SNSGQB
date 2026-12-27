@@ -69,7 +69,7 @@ test("list keeps cached rows on next-page failure, retries next page and refresh
 test("new proposal starts with a real enrolled-class selection", async () => {
   jest.mocked(useMySubmissions).mockReturnValue(listState() as any);
   const list = await renderList(<SubmissionsScreen />);
-  elements(list.props.ListHeaderComponent).find(n => n.props?.title === "Tạo phiên đề xuất").props.onPress();
+  elements(list.props.ListHeaderComponent).find(n => n.props?.title === "Tạo đề xuất").props.onPress();
   expect(router.push).toHaveBeenCalledWith("/question/classes");
 });
 test("status and subject selections reach the submissions query", async () => {
@@ -99,15 +99,15 @@ test.each(["PENDING", "REVIEWING", "RESOLVED", null])("detail management visibil
   jest.mocked(useMySubmission).mockReturnValue({ data: { session_id: 8101, status }, isPending: false, isFetching: false } as any);
   jest.mocked(useManageSubmission).mockReturnValue({ isPending: false } as any);
   const buttons = elements(SubmissionDetailScreen()).filter(n => n.type === "AppButton");
-  expect(buttons.some(n => n.props.title === "Xóa phiên")).toBe(status === "PENDING");
-  expect(buttons.some(n => n.props.title === "Chỉnh sửa phiên")).toBe(status === "PENDING");
+  expect(buttons.some(n => n.props.title === "Xóa đề xuất")).toBe(status === "PENDING");
+  expect(buttons.some(n => n.props.title === "Chỉnh sửa đề xuất")).toBe(status === "PENDING");
 });
 test("delete opens confirmation first and navigates only after server success", () => {
   const mutate = jest.fn(); jest.mocked(useManageSubmission).mockReturnValue({ isPending: false, mutate } as any);
   jest.mocked(useMySubmission).mockReturnValue({ data: { session_id: 8101, status: "PENDING" }, isPending: false } as any);
-  const remove = elements(SubmissionDetailScreen()).find(n => n.props?.title === "Xóa phiên");
+  const remove = elements(SubmissionDetailScreen()).find(n => n.props?.title === "Xóa đề xuất");
   remove.props.onPress(); expect(mutate).not.toHaveBeenCalled(); expect(router.replace).not.toHaveBeenCalled();
-  const actions = jest.mocked(Alert.alert).mock.calls[0]![2]!; actions.find(a => a.text === "Xóa phiên")!.onPress!();
+  const actions = jest.mocked(Alert.alert).mock.calls[0]![2]!; actions.find(a => a.text === "Xóa đề xuất")!.onPress!();
   expect(mutate).toHaveBeenCalledWith({ owner: "scope", id: 8101 }, expect.any(Object));
   expect(router.replace).not.toHaveBeenCalled();
   mutate.mock.calls[0]![1].onSuccess(); expect(router.replace).toHaveBeenCalledWith("/question/submissions");
@@ -116,6 +116,6 @@ test("a resolved submission offers no edit or delete action", () => {
   const mutate = jest.fn();
   jest.mocked(useManageSubmission).mockReturnValue({ isPending: false, mutate } as any);
   jest.mocked(useMySubmission).mockReturnValue({ data: { status: "RESOLVED" }, isPending: false } as any);
-  const buttons = elements(SubmissionDetailScreen()).filter(n => ["Xóa phiên", "Chỉnh sửa phiên"].includes(n.props?.title));
+  const buttons = elements(SubmissionDetailScreen()).filter(n => ["Xóa đề xuất", "Chỉnh sửa đề xuất"].includes(n.props?.title));
   expect(buttons).toEqual([]); expect(mutate).not.toHaveBeenCalled();
 });

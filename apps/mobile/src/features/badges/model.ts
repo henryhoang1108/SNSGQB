@@ -7,7 +7,7 @@ const tier = z.enum(["BRONZE", "SILVER", "GOLD", "PLATINUM"]);
 const events = {
   APPROVED_QUESTIONS: "câu hỏi được duyệt",
   PROPOSED_QUESTIONS: "câu hỏi được đề xuất",
-  REVIEWED_SESSIONS: "phiên đã phản biện",
+  REVIEWED_SESSIONS: "đề xuất đã phản biện",
   ACCEPTED_FRIENDS: "lời mời kết bạn được chấp nhận",
   PUBLIC_POINTS: "điểm công khai",
   STUDY_STREAK: "chuỗi học tập",

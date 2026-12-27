@@ -8,7 +8,7 @@ import { blockedPage, friendsPage, receivedPage, sentPage, followersPage, follow
 import { blockPageProgress, type RelationPageParam } from "./pagination";
 import { recordBlock, useBlockState } from "./block-state";
 export function assertRelationOwner(owner: string | null) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi quan hệ người dùng không hợp lệ.", 200); return result.data; }
@@ -139,7 +139,7 @@ export function relationshipError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === "ROLE" || error.code === "SELF") return error.message;
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code)) return "Kết quả có thể chưa xác định do kết nối/phản hồi gián đoạn. Tải lại trạng thái trước khi thử tiếp; không tự gửi lại.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
     if (error.status === 403) return "Không thực hiện được thao tác này với tài khoản đó.";
     if (error.status === 404) return "Không tìm thấy tài khoản hoặc quan hệ/lời mời hiện không còn tồn tại.";
     if (error.status === 409) return "Quan hệ đã thay đổi, lời mời đang chờ/đã được chấp nhận hoặc người dùng đã bị chặn. Hãy tải lại dữ liệu.";

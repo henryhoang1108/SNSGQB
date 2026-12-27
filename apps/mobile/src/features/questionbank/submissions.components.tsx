@@ -28,7 +28,7 @@ export function SubmissionInfo({ item }: { item: SubmissionDetail | SubmissionSu
   return <View style={{ gap: 10 }}>
     <SubmissionStatus status={item.status} />
     <Text style={{ ...typography.subheading, fontSize: 19, lineHeight: 26, color: c.textPrimary }}>{item.title || "Chưa có tiêu đề"}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Icon name="exam" size={15} color={c.textMuted} /><Text selectable style={{ color: c.textMuted, fontSize: 12 }}>{item.session_code ?? (item.session_id != null ? "Phiên đề xuất" : "Chưa có mã phiên")}</Text></View>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Icon name="exam" size={15} color={c.textMuted} /><Text selectable style={{ color: c.textMuted, fontSize: 12 }}>{item.session_code ?? (item.session_id != null ? "Đề xuất" : "Chưa có mã đề xuất")}</Text></View>
     {(item.subject_name || item.subject_code) && <Text style={{ color: c.textPrimary, fontSize: 14, lineHeight: 21 }}>{[item.subject_code, item.subject_name].filter(Boolean).join(" · ")}</Text>}
     {(item.class_code || item.semester_name) && <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Icon name="people" size={15} color={c.textMuted} /><Text style={{ flex: 1, color: c.textMuted, fontSize: 12, lineHeight: 19 }}>{[item.class_code, item.semester_name].filter(Boolean).join(" · ")}</Text></View>}
     {item.content != null && <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{item.content}</Text>}
@@ -133,11 +133,14 @@ export function SubmissionQuestions({ item, startIndex = 0, showInteractions = t
         {!!q.rejection_reason && <Text style={{ color: c.textPrimary, lineHeight: 23 }}>{q.rejection_reason}</Text>}
       </View>}
       {showInteractions && <View style={{ gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: c.divider }}>
-        {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} />}
-        <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" />
+        {/* Like and comment as two small icons side by side, like a post footer. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -8 }}>
+          {q.question_id != null && <TargetReactions target={{ type: "QUESTION", id: q.question_id }} initial={{ my_reaction: q.my_reaction, total_count: q.react_count, reaction_counts: q.reaction_counts }} compact />}
+          <CommentsButton type="QUESTION" id={q.question_id} title="Bình luận câu hỏi" iconOnly count={q.comment_count} />
+        </View>
         {q.question_id != null && q.status !== "PENDING" && q.status !== "REJECTED" && <QuestionStatistics questionId={q.question_id} />}
       </View>}
     </AppCard>)}
-    {!item.questions?.length && <Text style={{ color: c.textMuted }}>Phiên chưa có câu hỏi.</Text>}
+    {!item.questions?.length && <Text style={{ color: c.textMuted }}>Đề xuất chưa có câu hỏi.</Text>}
   </>;
 }

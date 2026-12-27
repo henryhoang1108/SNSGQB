@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 jest.mock("react", () => ({ ...jest.requireActual("react"), useState: jest.fn((initial: unknown) => [initial, jest.fn()]) }));
 jest.mock("react-native", () => ({ FlatList: "FlatList", RefreshControl: "RefreshControl", Pressable: "Pressable", Switch: "Switch", Text: "Text", View: "View", Keyboard: { dismiss: jest.fn() } }));
 jest.mock("@/components/Chip", () => ({ SearchField: "SearchField", Chip: "Chip" }));
@@ -5,7 +6,7 @@ jest.mock("@tanstack/react-query", () => ({ useQuery: jest.fn(), useMutation: je
 jest.mock("@/api/client", () => ({ api: {}, request: jest.fn() }));
 jest.mock("@/features/questionbank/queries", () => ({ retryCatalog: jest.fn() }));
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn(() => ({ notificationId: "8" })) }));
+jest.mock("expo-router", () => ({ useScrollToTop: jest.fn(), router: { push: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn(() => ({ notificationId: "8" })) }));
 jest.mock("@/components/Access", () => ({ ProtectedLayout: "ProtectedLayout" }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));

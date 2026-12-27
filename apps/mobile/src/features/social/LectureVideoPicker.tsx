@@ -75,7 +75,7 @@ export function LectureVideoPicker({ owner, disabled, hasVideo, onPending, onRea
       title={draft.current ? "Tiếp tục tải video" : hasVideo ? "Thay video bài giảng" : "Chọn video MP4 hoặc WebM"} onPress={() => void run()} />
     {!!progress && <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted }}>{progress}</Text>}
     {running && <AppButton title="Dừng tải" variant="ghost" onPress={() => controller.current?.abort()} />}
-    {!running && draft.current && <AppButton title="Hủy phiên tải video" variant="ghost" onPress={() => confirmAction("Hủy phiên tải video?", "Phần video đã tải lên sẽ bị bỏ và phải tải lại từ đầu.", "Hủy phiên", () => void run(true))} />}
+    {!running && draft.current && <AppButton title="Hủy tải video" variant="ghost" onPress={() => confirmAction("Hủy tải video?", "Phần video đã tải lên sẽ bị bỏ và phải tải lại từ đầu.", "Hủy tải", () => void run(true))} />}
     <Feedback tone="error" message={error} />
   </View>;
 }

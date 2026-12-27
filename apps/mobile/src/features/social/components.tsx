@@ -12,6 +12,7 @@ import { PostVideo } from "./PostVideo";
 import { formatDateTime, formatRelativeTime } from "@/utils/date-time";
 import type { ReactNode } from "react";
 import type { Media, Post } from "./model";
+import { plainWording } from "@/utils/wording";
 export function SocialImage({ uri, ratio }: { uri?: string | null; ratio?: number }) {
   const { colors: c } = useAppTheme(); const [aspect, setAspect] = useState(ratio && ratio > 0 ? ratio : 1); const [failed, setFailed] = useState(false);
   const saver = useDataSaver(); const [revealed, setRevealed] = useState<string | null>(null);
@@ -23,10 +24,10 @@ export function SocialImage({ uri, ratio }: { uri?: string | null; ratio?: numbe
   return failed ? <Text style={{ color: c.textMuted }}>Không tải được ảnh</Text> : <Image accessibilityLabel="Ảnh đính kèm" source={{ uri }} resizeMode="contain"
     onLoad={event => { const { width, height } = event.nativeEvent.source; if (width > 0 && height > 0) setAspect(width / height); }} onError={() => setFailed(true)} style={{ width: "100%", aspectRatio: aspect, backgroundColor: c.surfaceMuted, borderRadius: 12 }} />;
 }
-export function PostMedia({ media, active = true }: { media?: Media[] | null; active?: boolean }) {
+export function PostMedia({ media, active = true, lecture = false }: { media?: Media[] | null; active?: boolean; lecture?: boolean }) {
   const { colors: c } = useAppTheme();
   const images = media?.filter(item => item.type === "IMAGE") ?? [];
-  return <>{images.length > 0 && <PostImageGallery images={images} />}{media?.map((m, i) => m.type === "IMAGE" ? null : m.type === "VIDEO" ? <PostVideo key={`${m.url}:${i}`} media={m} active={active} /> : <View key={`${m.url}:${i}`} style={{ gap: 6 }}>
+  return <>{images.length > 0 && <PostImageGallery images={images} />}{media?.map((m, i) => m.type === "IMAGE" ? null : m.type === "VIDEO" ? <PostVideo key={`${m.url}:${i}`} media={m} active={active} cover={lecture} rounded={lecture} /> : <View key={`${m.url}:${i}`} style={{ gap: 6 }}>
     <SocialImage uri={m.thumbnail_url} /><Text style={{ color: c.textMuted }}>{m.type === "DOCUMENT" ? "Tài liệu" : "Tệp đính kèm"}{m.name ? ` · ${m.name}` : ""}</Text>
   </View>)}</>;
 }
@@ -65,8 +66,8 @@ export function PostBody({ post, preview = false, collapse = true, mediaActive =
       <Icon name="book" size={13} color={c.primaryDark} />
       <Text numberOfLines={1} style={{ flexShrink: 1, color: c.textPrimary, fontSize: 12, fontWeight: "600" }}>{[post.subject_code, post.subject_name].filter(Boolean).join(" · ")}</Text>
     </View>}
-    {post.content != null && <SocialPostText key={`${post.post_id}:${post.content}`} content={post.content} collapse={collapse} />}
-    <PostMedia media={post.media_urls} active={!preview && mediaActive} />
+    {post.content != null && <SocialPostText key={`${post.post_id}:${post.content}`} content={post.post_type === "QUESTION_APPROVED_NOTIFICATION" || post.post_type === "LEADERBOARD_HONOR" ? plainWording(post.content) : post.content} collapse={collapse} />}
+    <PostMedia media={post.media_urls} active={!preview && mediaActive} lecture={post.post_type === "LEARNING_VIDEO"} />
     {post.lecturer_note != null && <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: c.primarySoft }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="school" size={15} color={c.primaryDark} />

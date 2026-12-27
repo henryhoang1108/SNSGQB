@@ -9,7 +9,7 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionVi
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
-jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
+jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), prefetchPosts: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
@@ -191,7 +191,7 @@ jest.mock("@/components/BackToTop", () => ({ BackToTopButton: "BackToTopButton",
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   function cell(initial: any) { const i = cursor++; if (!(i in cells)) cells[i] = typeof initial === "function" ? initial() : initial; return i; }
-  return { ...jest.requireActual("react"), useEffect: jest.fn(), begin: () => { cursor = 0; }, resetState: () => { cells.length = 0; cursor = 0; },
+  return { ...jest.requireActual("react"), useEffect: jest.fn(), useMemo: (make: () => unknown) => make(), useCallback: (fn: unknown) => fn, begin: () => { cursor = 0; }, resetState: () => { cells.length = 0; cursor = 0; },
     useState: (initial: any) => { const i = cell(initial); return [cells[i], (value: any) => { cells[i] = typeof value === "function" ? value(cells[i]) : value; }]; },
     useRef: (initial: any) => { const i = cell({ current: initial }); return cells[i]; } };
 });
@@ -250,4 +250,18 @@ test("a failed feed refresh retains posts already loaded from the backend", () =
   const list = elements(FeedScreen()).find(n => n.type === "FlatList");
   expect(list.props.data).toEqual([backendRow]);
   expect(elements(list.props.ListHeaderComponent).some(n => n.type === "ErrorState")).toBe(true);
+});
+test("compact reactions are a single icon with its count, no boxed button or second reaction icon", () => {
+  const target = { type: "QUESTION" as const, id: 11 };
+  const mutate = jest.fn();
+  jest.mocked(useSocialWrite).mockReturnValue({ mutate, isPending: false } as any);
+  jest.mocked(useReactionState).mockReturnValue({ my_reaction: null, total_count: 3 });
+  reactState.begin();
+  const nodes = elements(TargetReactions({ target, initial: { total_count: 3 }, compact: true }));
+  expect(nodes.some(node => node.type === ReactionTotals)).toBe(false);
+  expect(nodes.some(node => node.type === "AppButton")).toBe(false);
+  const like = nodes.find(node => typeof node.props?.accessibilityLabel === "string" && node.props.accessibilityLabel.startsWith("Cảm xúc"));
+  expect(like.props.accessibilityLabel).toContain("3 lượt");
+  like.props.onPress();
+  expect(mutate.mock.calls[0]![0].action.reaction).toBe("LIKE");
 });

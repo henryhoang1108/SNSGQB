@@ -7,8 +7,12 @@ import { AppButton, Avatar, Feedback } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { SocialImage } from "@/features/social/components";
 import { useChatConnection } from "./connection.store";
-import type { Message } from "./model";
+import { isMediaMessage, messageCaption, recalledText, type Message } from "./model";
 import { formatDateTime } from "@/utils/date-time";
+import { useNetworkStore } from "@/store/network.store";
+import { useDataSaver } from "@/store/data-saver.store";
+import { useVideoThumbnail } from "@/features/social/video-thumbnail";
+import { PhotoViewer, VideoViewer } from "./MediaViewer";
 import { Icon } from "@/components/design";
 export function ConnectionStatus({ owner, compact = false, onReconnect, disabled = false }: { owner: string | null; compact?: boolean; onReconnect?: () => void; disabled?: boolean }) {
   const connection = useChatConnection();
@@ -53,10 +57,12 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
   const corners = own
     ? { borderTopRightRadius: joinedAbove ? tight : radius, borderBottomRightRadius: joinedBelow ? tight : radius }
     : { borderTopLeftRadius: joinedAbove ? tight : radius, borderBottomLeftRadius: joinedBelow ? tight : radius };
-  const media = message.media_urls ?? [];
+  const media = (message.media_urls ?? []).filter(isVideoUrl);
+  const caption = messageCaption(message);
+  const missingMedia = !message.revoked && isMediaMessage(message) && media.length === 0;
   const fileOnly = message.message_type === "FILE" || (message.message_type !== "IMAGE" && message.message_type !== "VIDEO" && message.message_type !== "GIF" && media.length > 0);
-  const bare = !message.revoked && !message.content && media.length > 0 && !fileOnly; // photos, videos and GIFs stand on their own
-  const bigEmoji = !message.revoked && !media.length && isEmojiOnly(message.content);
+  const bare = !message.revoked && !caption && (media.length > 0 || missingMedia) && !fileOnly; // photos, videos and GIFs stand on their own
+  const bigEmoji = !message.revoked && !media.length && !missingMedia && isEmojiOnly(caption);
   const reply = message.reply_to_message;
   const replyLabel = reply && (own ? `Bạn đã trả lời ${reply.sender_id === viewerId ? "chính mình" : reply.sender_name ?? "tin nhắn"}` : `${message.sender_name ?? "Thành viên"} đã trả lời ${reply.sender_id === viewerId ? "bạn" : reply.sender_name ?? "tin nhắn"}`);
   const menuHint = onMenu ? "Giữ để trả lời, sao chép hoặc gỡ. Vuốt sang phải để trả lời." : undefined;
@@ -84,20 +90,22 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
     <View ref={bubbleRef} collapsable={false} style={bigEmoji || bare ? { gap: 4, opacity: highlighted ? 0 : 1 } : { paddingVertical: 8, paddingHorizontal: 12, gap: 4, borderRadius: radius, ...corners,
       backgroundColor: message.revoked ? "transparent" : own ? c.primaryDark : c.surfaceMuted, opacity: highlighted ? 0 : 1,
       borderWidth: message.revoked ? 1 : 0, borderColor: c.border }}>
-    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{own ? "Bạn đã thu hồi một tin nhắn" : `${message.sender_name ?? "Thành viên"} đã thu hồi một tin nhắn`}</Text> : <>
-      {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{message.content}</Text>
-        : message.content != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{message.content}</Text>}
-      {media.map((uri, i) => {
+    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{recalledText(message, own)}</Text> : <>
+      {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{caption}</Text>
+        : caption != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{caption}</Text>}
+      {missingMedia && <MissingMedia type={message.message_type} />}
+      {media.length > 1 && isMediaMessage(message) ? (!privateAccess || privateAccess()) && <MediaBatch uris={media} type={message.message_type} privateChat={!!privateAccess} />
+        : media.map((uri, i) => {
         if (privateAccess && !privateAccess()) return null;
-        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}>
-          <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" />
+        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ alignSelf: own ? "flex-end" : "flex-start", borderRadius: 16, overflow: "hidden" }}>
+          <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" frame={{ width: 240, maxHeight: 320 }} />
         </View> : null;
         if (message.message_type === "GIF" || (message.message_type === "IMAGE" && privateAccess)) {
           return isVideoUrl(uri) ? <PrivateImage key={i} source={{ uri }} cachePolicy={privateAccess ? "none" : "memory"}
             autoplay={message.message_type === "GIF" && mediaActive} contentFit="cover"
             style={{ height: 180, width: 200, borderRadius: 16 }} accessibilityLabel={message.message_type === "GIF" ? "GIF đính kèm" : "Ảnh đính kèm"} /> : null;
         }
-        return message.message_type === "IMAGE" ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}><SocialImage uri={uri} /></View>
+        return message.message_type === "IMAGE" ? <SinglePhoto key={i} uri={uri} />
           : <MessageFile key={i} uri={uri} own={own} ownText={ownText} canOpen={privateAccess} />;
       })}
     </>}
@@ -119,6 +127,44 @@ function useSwipeToReply(onReply?: () => void) {
     onPanResponderTerminate: () => { fired.current = false; Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(); },
   })).current;
   return { offset, handlers: onReply ? responder.panHandlers : {} };
+}
+/** One photo: its own shape in a rounded frame; a tap opens it full screen. */
+function SinglePhoto({ uri }: { uri: string }) {
+  const [open, setOpen] = useState(false);
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel="Ảnh đính kèm. Chạm để xem" onPress={() => setOpen(true)} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}>
+    <SocialImage uri={uri} />
+    {open && <PhotoViewer uris={[uri]} start={0} onClose={() => setOpen(false)} />}
+  </Pressable>;
+}
+/** Several photos or videos sent together stay in one block, as Messenger groups them: 2 or 4 in two columns, otherwise three. */
+function MediaBatch({ uris, type, privateChat }: { uris: string[]; type?: string | null; privateChat: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const cols = uris.length === 2 || uris.length === 4 ? 2 : 3, width = 240, gap = 2, size = Math.floor((width - gap * (cols - 1)) / cols);
+  const video = type === "VIDEO";
+  return <View accessibilityLabel={`${uris.length} ${video ? "video" : "ảnh"} gửi cùng lúc`} style={{ width: size * cols + gap * (cols - 1), flexDirection: "row", flexWrap: "wrap", gap, borderRadius: 16, overflow: "hidden" }}>
+    {uris.map((uri, i) => <BatchTile key={`${uri}:${i}`} uri={uri} video={video} gif={type === "GIF"} size={size} privateChat={privateChat} index={i} total={uris.length} onPress={() => setOpen(i)} />)}
+    {open != null && (video ? <VideoViewer uri={uris[open]!} onClose={() => setOpen(null)} />
+      : <PhotoViewer uris={uris} start={open} keep={!privateChat} onClose={() => setOpen(null)} />)}
+  </View>;
+}
+function BatchTile({ uri, video, gif, size, privateChat, index, total, onPress }: { uri: string; video: boolean; gif: boolean; size: number; privateChat: boolean; index: number; total: number; onPress: () => void }) {
+  const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online !== false); const saver = useDataSaver();
+  const thumb = useVideoThumbnail(video ? uri : null, video && !privateChat && online && !saver);
+  const source = video ? thumb : uri;
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={`${video ? "Video" : gif ? "GIF" : "Ảnh"} ${index + 1} trên ${total}. Chạm để ${video ? "phát" : "xem"}`} onPress={onPress}
+    style={({ pressed }) => ({ width: size, height: size, backgroundColor: video ? "#16201C" : c.surfaceMuted, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}>
+    {source && <PrivateImage source={{ uri: source }} contentFit="cover" autoplay={false} cachePolicy={privateChat ? "none" : "memory-disk"} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />}
+    {video && <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" }}><Icon name="play" size={14} color="#fff" /></View>}
+  </Pressable>;
+}
+/** A photo, video or GIF whose file link did not come back: say so instead of printing a stand-in word. */
+function MissingMedia({ type }: { type?: string | null }) {
+  const { colors: c } = useAppTheme();
+  const label = type === "VIDEO" ? "Video" : type === "GIF" ? "GIF" : "Ảnh";
+  return <View accessible accessibilityLabel={`${label} không hiển thị được`} style={{ width: 200, height: 140, borderRadius: 16, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", gap: 6 }}>
+    <Icon name={type === "VIDEO" ? "play" : "image"} size={24} color={c.textMuted} />
+    <Text style={{ color: c.textMuted, fontSize: 12.5, fontWeight: "600" }}>{label} không hiển thị được</Text>
+  </View>;
 }
 export type MenuAnchor = { x: number; y: number; width: number; height: number };
 function MessageFile({ uri, canOpen, own = false, ownText }: { uri: string; canOpen?: () => boolean; own?: boolean; ownText?: string }) {

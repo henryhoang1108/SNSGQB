@@ -23,7 +23,7 @@ const requests = new Set<string>();
 export async function getGameSixSession(owner: string, signal?: AbortSignal) {
   const raw = await readCatalogForScope(owner, () => api.get<unknown>("/games/prediction/active-session", undefined, { signal }));
   const result = sessionSchema.safeParse(raw);
-  if (!result.success) throw new ApiError("INVALID_RESPONSE", "Không đọc được dữ liệu phiên Game 6. Hãy tải lại.", 200);
+  if (!result.success) throw new ApiError("INVALID_RESPONSE", "Không đọc được dữ liệu lượt Game 6. Hãy tải lại.", 200);
   return result.data;
 }
 
@@ -32,10 +32,10 @@ export function gameSixOpen(session: GameSixSession, now = Date.now()) {
 }
 
 export async function submitGameSix(owner: string, session: GameSixSession, selected: number[]) {
-  if (!gameSixOpen(session)) throw new ApiError("GAME6_CLOSED", "Phiên này chưa mở hoặc đã hết thời gian nộp.", 0);
+  if (!gameSixOpen(session)) throw new ApiError("GAME6_CLOSED", "Lượt chơi này chưa mở hoặc đã hết thời gian nộp.", 0);
   const eligible = new Set(session.questions.map(item => item.question_id));
   if (!eligible.size || selected.some(id => !eligible.has(id)) || new Set(selected).size !== selected.length) {
-    throw new Error("Danh sách câu đã chọn không khớp với phiên hiện tại.");
+    throw new Error("Danh sách câu đã chọn không khớp với lượt chơi hiện tại.");
   }
   const body = submission.parse({ minigame_session_id: session.session_id, selected_llm_question_ids: selected });
   const key = `${owner}:${session.session_id}`;

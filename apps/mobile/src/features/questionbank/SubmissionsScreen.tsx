@@ -39,12 +39,12 @@ export default function SubmissionsScreen() {
       ListHeaderComponent={<View style={{ gap: 14, paddingBottom: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>Phiên đề xuất</Text>
+            <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>Đề xuất</Text>
             <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 13 }}>Câu hỏi bạn đã gửi và kết quả duyệt</Text>
           </View>
-          <AppButton iconOnly icon="plus" style={{ borderRadius: 24 }} title="Tạo phiên đề xuất" accessibilityLabel="Tạo phiên đề xuất" onPress={() => router.push("/question/classes")} />
+          <AppButton iconOnly icon="plus" style={{ borderRadius: 24 }} title="Tạo đề xuất" accessibilityLabel="Tạo đề xuất" onPress={() => router.push("/question/classes")} />
         </View>
-        <SessionSearchFields label="Tìm mã phiên, tiêu đề hoặc môn học" maxLength={200}
+        <SessionSearchFields label="Tìm mã đề xuất, tiêu đề hoặc môn học" maxLength={200}
           search={search} onSearch={setSearch} subjectId={subjectId} onSubject={setSubjectId} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip title="Mọi trạng thái" label="Tất cả" selected={status == null} onPress={() => setStatus(undefined)} />
@@ -52,11 +52,11 @@ export default function SubmissionsScreen() {
         </ScrollView>
         {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
       ListEmptyComponent={query.isPending ? <PostSkeleton count={2} /> : query.error ? undefined : <AppCard style={{ padding: 0, gap: 0 }}>
-        <EmptyState title={filtered ? "Không tìm thấy phiên phù hợp" : "Bạn chưa gửi phiên đề xuất nào"}
+        <EmptyState title={filtered ? "Không tìm thấy đề xuất phù hợp" : "Bạn chưa gửi đề xuất nào"}
           description={filtered ? "Thử đổi từ khóa, môn học hoặc trạng thái." : "Chọn lớp học phần rồi soạn vài câu hỏi để giảng viên duyệt."} />
         <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
           {filtered ? <AppButton compact icon="close" title="Bỏ lọc" variant="secondary" onPress={() => { setSearch(""); setSubjectId(undefined); setStatus(undefined); }} />
-            : <AppButton compact icon="plus" title="Tạo phiên đầu tiên" onPress={() => router.push("/question/classes")} />}
+            : <AppButton compact icon="plus" title="Tạo đề xuất đầu tiên" onPress={() => router.push("/question/classes")} />}
         </View>
       </AppCard>}
       renderItem={({ item }) => <SubmissionCard item={item} />}
@@ -70,7 +70,7 @@ function SubmissionCard({ item }: { item: SubmissionSummary }) {
   const total = item.question_counts ?? null; const approved = item.approved_question_count ?? null;
   const time = formatRelativeTime(item.created_at);
   const open = item.session_id == null ? undefined : () => router.push({ pathname: "/question/submission", params: { sessionId: String(item.session_id) } });
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Xem chi tiết phiên ${item.title || item.session_code || ""}`} accessibilityState={{ disabled: !open }} disabled={!open} onPress={open}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`Xem chi tiết đề xuất ${item.title || item.session_code || ""}`} accessibilityState={{ disabled: !open }} disabled={!open} onPress={open}
     style={({ pressed }) => ({ ...softSurface(c, isDark), backgroundColor: c.surface, borderRadius: 20, padding: 16, gap: 10, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <SubmissionStatus status={item.status} />

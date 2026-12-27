@@ -11,9 +11,9 @@ export function questionBankKey(scope: string | null, kind: "subjects" | "classe
   return ["question-bank", scope, kind] as const;
 }
 export async function readCatalogForScope<T>(scope: string | null, load: () => Promise<T>): Promise<T> {
-  if (!scope || scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!scope || scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   const data = await load();
-  if (scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   return data;
 }
 export function retryCatalog(failureCount: number, error: Error) {
@@ -51,6 +51,6 @@ export function useEnrolledCourseClasses(enabled = true) {
 }
 export function catalogErrorMessage(error: Error) {
   if (error instanceof ApiError && error.status === 403) return "Tài khoản hiện tại không có quyền xem danh sách này. Vui lòng kiểm tra với người cấp tài khoản.";
-  if (error instanceof ApiError && error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  if (error instanceof ApiError && error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
   return errorMessage(error, "Không tải được danh sách. Vui lòng thử lại.");
 }

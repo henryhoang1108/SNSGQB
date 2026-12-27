@@ -58,7 +58,7 @@ export default function OnboardingForm() {
       if (!current()) return;
       let message = "Không thể hoàn tất yêu cầu. Kiểm tra kết nối rồi thử lại.";
       if (error instanceof ApiError) {
-        if (error.status === 401) message = "Phiên thiết lập đã hết hạn. Hãy đăng nhập lại.";
+        if (error.status === 401) message = "Thời gian thiết lập đã hết. Hãy đăng nhập lại.";
         if (error.status === 409 && action === "request") message = "Chưa gửi được mã mới. Nếu vừa nhận mã, hãy dùng mã đó. Nếu đã xác minh email, hãy quay lại đăng nhập.";
         if (error.status === 400 && action === "confirm") message = "Mã xác minh không đúng hoặc đã hết hạn.";
         if (error.status === 400 && action === "password") message = "Kiểm tra mật khẩu hiện tại và mật khẩu mới.";

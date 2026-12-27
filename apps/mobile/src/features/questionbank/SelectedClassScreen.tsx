@@ -57,6 +57,5 @@ export default function SelectedClassScreen() {
         </AppCard>
         {!query.error && item.subject_id != null && <AppButton icon="play" title="Video môn học" variant="secondary" onPress={() => router.push({ pathname: "/social/videos", params: { subjectId: String(item.subject_id) } })} />}
       </>}
-    <AppButton title="Chọn lớp khác" variant="ghost" onPress={() => router.replace("/question/classes")} />
   </ScreenContainer></>;
 }

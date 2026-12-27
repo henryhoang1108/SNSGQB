@@ -22,17 +22,17 @@ export function useRoomComposer(owner: string, id: number | null, active: boolea
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<UploadMediaProgress | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [error, setError] = useState<string | null>(null); const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState<string | null>(null); const [notice, setNotice] = useState<string | null>(null); const [confirmed, setConfirmed] = useState(false);
   const [uncertain, setUncertain] = useState(!!saved);
   const attempt = useRef<MessageAttempt | null>(saved); const lock = useRef(false); const abort = useRef<AbortController | null>(null);
   const available = useRef(active); available.current = active;
   const current = () => available.current && owner === questionBankScope() && (!canAccess || canAccess());
   useEffect(() => { if (!active) abort.current?.abort(); return () => abort.current?.abort(); }, [active]);
   useEffect(() => useAuthStore.subscribe(() => { if (owner !== questionBankScope()) abort.current?.abort(); }), [owner]);
-  const clear = () => { attempt.current = null; setUncertain(false); setDraft(""); setAttachments([]); setReplyId(null); setError(null); setConfirmed(true); };
+  const clear = () => { setNotice(null); attempt.current = null; setUncertain(false); setDraft(""); setAttachments([]); setReplyId(null); setError(null); setConfirmed(true); };
   const start = () => { lock.current = true; setBusy(true); setError(null); setConfirmed(false); const controller = new AbortController(); abort.current = controller; return controller; };
   const finish = () => { lock.current = false; setBusy(false); setUploading(false); setUploadProgress(null); };
-  return { draft, attachments, replyId, busy, uploading, uploadProgress, uploadFailed, error, confirmed, uncertain,
+  return { draft, attachments, replyId, busy, uploading, uploadProgress, uploadFailed, error, notice, confirmed, uncertain,
     change: (text: string) => { if (lock.current || uncertain) return; setDraft(text); if (!uploadFailed) setError(null); setConfirmed(false); },
     reply: (messageId: number | null) => { if (!lock.current && !uncertain) { setReplyId(messageId); setConfirmed(false); } },
     remove: (index: number) => { if (!lock.current && !uncertain) setAttachments(items => items.filter((_, i) => i !== index)); },
@@ -40,8 +40,9 @@ export function useRoomComposer(owner: string, id: number | null, active: boolea
     attach: async (kind: ChatAttachment["kind"]) => {
       if (!current() || !id || lock.current || uncertain) return;
       if (attachments.length && attachments[0]!.kind !== kind) { setError("Ảnh, video và GIF được gửi thành các tin nhắn riêng."); return; }
-      const controller = start(); setUploading(true);
-      try { const picked = await pickChatAttachments(owner, id, kind, MAX_CHAT_ATTACHMENTS - attachments.length, controller.signal, { canAccess: current, onProgress: setUploadProgress });
+      const controller = start(); setUploading(true); setNotice(null);
+      try { const picked = await pickChatAttachments(owner, id, kind, MAX_CHAT_ATTACHMENTS - attachments.length, controller.signal, { canAccess: current, onProgress: setUploadProgress,
+          onNotice: text => { if (current()) setNotice(text); } });
         if (current() && !controller.signal.aborted && picked.length) {
           setAttachments(items => [...items, ...picked]);
           setUploadFailed(false);

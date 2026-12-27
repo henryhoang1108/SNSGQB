@@ -47,7 +47,7 @@ export function cosmeticIssue(error: unknown, action?: "buy" | "equip" | "unequi
   if (error.code === "PRICE_CHANGED") return "Giá vật phẩm đã thay đổi. Kiểm tra giá mới trước khi mua.";
   if (error.code === "SLOT_CHANGED") return "Vật phẩm đang dùng đã thay đổi. Kiểm tra vị trí trang bị rồi thử lại.";
   if (error.code === "BUSY") return "Một thao tác khác đang xử lý. Vui lòng chờ.";
-  if (error.status === 401) return "Phiên đăng nhập không còn hiệu lực. Hãy đăng nhập lại.";
+  if (error.status === 401) return "Bạn đã bị đăng xuất. Hãy đăng nhập lại.";
   if (action === "buy" && (["1010", "ACTION_ALREADY_PERFORMED"].includes(error.code) || error.status === 409)) return "Bạn đã sở hữu vật phẩm này.";
   if (["3019", "COSMETIC_EXPIRED"].includes(error.code) || error.status === 410) return action === "buy" ? "Vật phẩm đã hết hạn mở bán." : "Vật phẩm đã hết hạn sử dụng.";
   if (["3018", "COSMETIC_NOT_OWNED"].includes(error.code)) return "Bạn chưa sở hữu vật phẩm này.";

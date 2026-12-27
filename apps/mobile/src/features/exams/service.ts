@@ -11,7 +11,7 @@ export function isMissingExam(error: unknown) {
   return error instanceof ApiError && error.status === 400;
 }
 export function assertExamOwner(owner: string | null, lecturer = false) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   if (lecturer && useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Tạo và quản lý đề thi dành cho giảng viên.", 403);
 }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -80,7 +80,7 @@ export function examError(error: unknown, action: "read" | "generate" | "export"
     if (action === "generate" && ["TIMEOUT", "NETWORK", "UNCERTAIN"].includes(error.code)) return "Chưa xác nhận được kết quả tạo đề. Hãy tải lại danh sách đề trước khi tạo lại.";
     if (action === "export" && error.code === "1007") return "Không lưu được tệp xuất. Hãy thử lại sau.";
     if (action === "export" && error.code === "3025") return "Môn học chưa có câu hỏi để xuất.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
     if (error.status === 403) return "Bạn chưa có quyền thực hiện thao tác này.";
     if (error.status === 404) return "Không tìm thấy đề hoặc tài nguyên tải đã hết hạn.";
   }

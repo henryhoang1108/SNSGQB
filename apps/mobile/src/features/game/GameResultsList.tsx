@@ -6,6 +6,7 @@ import { AppButton, EmptyState, ErrorState, Feedback, LoadingState } from "@/com
 import { useNetworkStore } from "@/store/network.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { gameResultsError } from "./results";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 type ListQuery = {
   error: Error | null; isPending: boolean; isFetching: boolean; isRefetching: boolean;
@@ -29,8 +30,9 @@ export function GameResultsList<T>({ items, query, enabled = true, header, empty
   function next() { if (!blocked && query.hasNextPage) void query.fetchNextPage({ cancelRefetch: false }); }
   const retry = pagesAvailable && query.isFetchPreviousPageError ? previous : pagesAvailable && query.isFetchNextPageError ? next : refresh;
 
+  const top = useBackToTop();
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: colors.background }}>
-    <FlatList data={items} keyExtractor={keyExtractor} renderItem={renderItem}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={items} keyExtractor={keyExtractor} renderItem={renderItem}
       contentContainerStyle={{ padding: 20, gap: 14, flexGrow: 1 }}
       refreshControl={<RefreshControl enabled={enabled && !offline} refreshing={query.isRefetching} onRefresh={refresh} />}
       ListHeaderComponent={<View style={{ gap: 14 }}>
@@ -47,5 +49,6 @@ export function GameResultsList<T>({ items, query, enabled = true, header, empty
         ? <AppButton title="Tải thêm" variant="secondary" loading={query.isFetchingNextPage} disabled={blocked} onPress={next} />
         : undefined}
     />
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} />
   </SafeAreaView>;
 }
