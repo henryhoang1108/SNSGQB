@@ -2,7 +2,7 @@ import { Confetti } from "@/components/Confetti";
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { TargetReactions } from "@/features/social/TargetReactions";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { showToast } from "@/components/Toast";
 import { haptics } from "@/utils/haptics";
 import { useLocalSearchParams } from "expo-router";
@@ -12,8 +12,8 @@ import { routeId } from "@/features/questionbank/model";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { practiceError } from "./service";
 import { submitPracticeSet, usePracticeOwner, usePracticeSession, type SetSubmission } from "./queries";
-import PracticeQuestionCard from "./PracticeQuestionCard";
-import { usePracticeState } from "./practice.store";
+import { MemoPracticeQuestionCard as PracticeQuestionCard } from "./PracticeQuestionCard";
+import { usePracticeState, type AnswerState } from "./practice.store";
 import { visibleResult, type PracticeQuestion } from "./model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { PinnedStem, pinnedStemIndex } from "./PinnedStem";
@@ -40,6 +40,9 @@ export function questionAt(tops: number[], y: number) {
 }
 
 const DOT = 34, DOT_GAP = 8;
+const FIRST_BATCH = 6, NEXT_BATCH = 6;
+const NO_ANSWERS: Record<string, AnswerState> = {};
+const NO_ROWS: PracticeQuestion[] = [];
 
 export default function PracticeSessionScreen() {
   const params = useLocalSearchParams<{ sessionId?: string | string[]; questionId?: string | string[] }>();
@@ -48,8 +51,9 @@ export default function PracticeSessionScreen() {
   const [current, setCurrent] = useState(0);
   const [showIntro, setShowIntro] = useState(false);
   const [submitting, setSubmitting] = useState<{ done: number; total: number } | null>(null);
-  const practice = usePracticeState();
-  const rows: PracticeQuestion[] = query.data?.questions ?? [];
+  const answers = usePracticeState(s => s.owner === owner ? s.answers : NO_ANSWERS);
+  const markAnswered = usePracticeState(s => s.markAnswered);
+  const rows: PracticeQuestion[] = query.data?.questions ?? NO_ROWS;
   const requestedQuestion = routeId(params.questionId);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -61,7 +65,22 @@ export default function PracticeSessionScreen() {
   const [stemOpen, setStemOpen] = useState(false);
   const focused = useRef<string | null>(null);
 
-  const stored = (row: PracticeQuestion) => practice.owner === owner ? practice.answers[`${id}:${row.question_id}`] : undefined;
+  const stored = (row: PracticeQuestion) => answers[`${id}:${row.question_id}`];
+  // Long sets appear a few cards at a time, so the first questions show at once instead of after every card is built.
+  const [shown, setShown] = useState(FIRST_BATCH);
+  const jumpTo = useRef(0);
+  useEffect(() => { setShown(FIRST_BATCH); }, [id]);
+  useEffect(() => {
+    if (shown >= rows.length) return;
+    const t = setTimeout(() => setShown(n => Math.min(rows.length, n + NEXT_BATCH)), 30);
+    return () => clearTimeout(t);
+  }, [shown, rows.length]);
+  // Questions the server already counts as answered are locked in one store update.
+  useEffect(() => {
+    if (!owner || id == null) return;
+    const keys = rows.flatMap(row => row.my_interaction?.answered === true && row.question_id != null ? [`${id}:${row.question_id}`] : []);
+    if (keys.length) markAnswered(owner, keys);
+  }, [owner, id, rows, markAnswered]);
   const statuses: QuestionProgress[] = rows.map(row => {
     const a = stored(row);
     if (row.my_interaction?.answered === true || a?.blocked === "answered") {
@@ -79,11 +98,22 @@ export default function PracticeSessionScreen() {
   const finished = rows.length > 0 && done === rows.length;
   const canSubmit = picked > 0 && !submitting;
 
+  /** Scrolls to a card as soon as it has been laid out; a newer tap cancels an older wait. */
+  const scrollToCard = (i: number, ticket = ++jumpTo.current, tries = 0) => {
+    if (ticket !== jumpTo.current) return;
+    const top = tops.current[i];
+    if (top == null) { if (tries < 40) setTimeout(() => scrollToCard(i, ticket, tries + 1), 50); return; }
+    scroll.current?.scrollTo({ y: Math.max(0, listY.current + top + 8), animated: true });
+    // Cards above may still settle (long text folding); land on the card again once they have.
+    if (tries === 0) setTimeout(() => { if (ticket === jumpTo.current && tops.current[i] !== top) scrollToCard(i, ticket, 1); }, 400);
+  };
   /** Every question lives in one scroll; the number strip jumps straight to a card. */
   const jump = (i: number) => {
     if (i < 0 || i >= rows.length) return;
     haptics.select(); setCurrent(i);
-    scroll.current?.scrollTo({ y: Math.max(0, listY.current + (tops.current[i] ?? 0) + 8), animated: true });
+    // A card that is not built yet gets built first; the scroll waits until its position is known.
+    if (i >= shown) setShown(rows.length);
+    scrollToCard(i);
   };
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = event.nativeEvent.contentOffset.y;
@@ -204,10 +234,11 @@ export default function PracticeSessionScreen() {
 
         {requestedQuestion != null && !rows.some(row => row.question_id === requestedQuestion) && <Feedback tone="info" message="Câu hỏi bạn mở không còn trong bộ này. Bạn vẫn có thể làm các câu còn lại." />}
         <View onLayout={event => { listY.current = event.nativeEvent.layout.y; }} style={{ gap: 20 }}>
-          {owner && rows.map((row, i) => <View key={`${owner}:${id}:${row.question_id ?? i}`} onLayout={event => { tops.current[i] = event.nativeEvent.layout.y; heights.current[i] = event.nativeEvent.layout.height; }}>
+          {owner && rows.slice(0, shown).map((row, i) => <View key={`${owner}:${id}:${row.question_id ?? i}`} onLayout={event => { tops.current[i] = event.nativeEvent.layout.y; heights.current[i] = event.nativeEvent.layout.height; }}>
             <PracticeQuestionCard owner={owner} sessionId={id!} question={row} number={i + 1} locked={!!submitting} onStemLayout={bottom => { stems.current[i] = bottom; }} />
           </View>)}
         </View>
+        {shown < rows.length && <ActivityIndicator accessibilityLabel={`Đang hiện thêm câu hỏi, ${shown}/${rows.length}`} color={c.primaryDark} style={{ paddingVertical: 12 }} />}
         {query.data && <View style={{ gap: 8, padding: 16, borderRadius: 20, backgroundColor: c.surface, alignItems: "center" }}>
           <Text style={{ color: c.textMuted, fontSize: 13, fontWeight: "600" }}>Bạn thấy bộ câu hỏi này thế nào?</Text>
           <TargetReactions key={id} target={{ type: "SESSION", id }} initial={{ my_reaction: query.data.my_reaction, total_count: query.data.react_count, reaction_counts: query.data.reaction_counts }} />

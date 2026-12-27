@@ -62,7 +62,7 @@ export function useReactionControls(owner: string | null, target: ReactionTarget
     toggle: () => { if (selected === undefined && reactedByMe) { if (current()) setChoosing(true); } else choose(selected ?? "LIKE"); },
     picker: choosing && enabled ? <ReactionPicker selected={selected} pending={mutation.isPending} onSelect={choose} /> : undefined,
     error: error instanceof ApiError && error.status === 400 ? "Cảm xúc hoặc đối tượng không hợp lệ."
-      : error instanceof ApiError && error.status === 401 ? "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."
+      : error instanceof ApiError && error.status === 401 ? "Bạn đã bị đăng xuất. Hãy đăng nhập lại."
       : error instanceof ApiError && error.status === 404 ? "Đối tượng tương tác không còn tồn tại."
       : error ? socialError(error) : null,
   };

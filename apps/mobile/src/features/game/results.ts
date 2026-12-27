@@ -122,7 +122,7 @@ export function uniqueRows<T>(rows: T[], key: (row: T) => number | null | undefi
 
 export function gameResultsError(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Hãy đăng nhập lại.";
     if (error.status === 403) return "Tài khoản hiện tại không có quyền xem dữ liệu này.";
     if (["NETWORK", "TIMEOUT"].includes(error.code) || error.status >= 500) return "Không tải được dữ liệu. Hãy kiểm tra kết nối và thử lại.";
   }

@@ -33,7 +33,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   state = { owner: "scope", answers: {}, change: jest.fn(), set: jest.fn() };
   mutation = { isPending: false, mutate: jest.fn(), reset: jest.fn() };
-  jest.mocked(usePracticeState).mockReturnValue(state); jest.mocked(usePracticeAction).mockReturnValue(mutation);
+  jest.mocked(usePracticeState).mockImplementation(((select?: (s: any) => unknown) => select ? select(state) : state) as any); jest.mocked(usePracticeAction).mockReturnValue(mutation);
 });
 test("checkbox selection is wired to owner-scoped state, without submitting", () => {
   const boxes = elements(render()).filter(n => n.type === "Pressable");

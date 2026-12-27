@@ -233,7 +233,7 @@ test("Game 5 blocks students and stale sessions before issuing a request", async
 
 test.each([
   [400, "Đánh giá này không phải là báo lỗi hợp lệ."],
-  [401, "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."],
+  [401, "Bạn đã bị đăng xuất. Hãy đăng nhập lại."],
   [403, "Bạn không có quyền thẩm định báo lỗi này."],
   [404, "Không tìm thấy câu hỏi hoặc đánh giá."],
 ])("Game 5 HTTP %s stays an error and does not record a successful refresh", async (status, message) => {

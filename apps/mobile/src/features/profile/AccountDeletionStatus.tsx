@@ -22,7 +22,7 @@ export function AccountDeletionStatus({ userId }: { userId: number }) {
   const cancel = useMutation({
     mutationFn: async () => {
       await client.cancelQueries({ queryKey, exact: true });
-      if (!current()) throw new Error("Phiên đăng nhập đã thay đổi.");
+      if (!current()) throw new Error("Tài khoản đăng nhập đã thay đổi.");
       return cancelAccountDeletion();
     },
     onSuccess: data => { if (current()) client.setQueryData(queryKey, data); },

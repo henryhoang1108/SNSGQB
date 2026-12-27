@@ -11,7 +11,7 @@ import {
 const root = "/lecturer/course-classes";
 
 function assertLecturer(scope: string | null) {
-  if (!scope || scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!scope || scope !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   if (useAuthStore.getState().user?.role !== "LECTURER") throw new ApiError("FORBIDDEN", "Chức năng này dành cho giảng viên.", 403);
 }
 

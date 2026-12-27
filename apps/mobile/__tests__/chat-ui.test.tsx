@@ -440,3 +440,13 @@ test("a photo message hides a stand-in caption", () => {
   const result = MessageBubble({ message: { message_id: 11, sender_id: 1, message_type: "IMAGE", content: "Ảnh", media_urls: ["https://cdn.example.com/a.png"] }, viewerId: 1 });
   expect(text(result)).not.toContain("Ảnh");
 });
+
+test("photos sent together stay in one block while a single photo stands alone", () => {
+  const names = (node: any): string[] => !node || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(names)
+    : [typeof node.type === "function" ? node.type.name : String(node.type), ...names(node.props?.children)];
+  const urls = ["https://cdn.example.com/1.png", "https://cdn.example.com/2.png", "https://cdn.example.com/3.png"];
+  const batch = names(MessageBubble({ message: { message_id: 20, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls }, viewerId: 1 }));
+  expect(batch.filter(n => n === "MediaBatch")).toHaveLength(1); expect(batch).not.toContain("SinglePhoto");
+  const single = names(MessageBubble({ message: { message_id: 21, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls.slice(0, 1) }, viewerId: 1 }));
+  expect(single).toContain("SinglePhoto"); expect(single).not.toContain("MediaBatch");
+});

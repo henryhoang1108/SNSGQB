@@ -145,7 +145,7 @@ export class ChatSocket {
   reconnect(): void { this.brokerUrl = null; this.replaceConnection(); }
   private publish(destination: string, payload: unknown) {
     assertOnline();
-    if (this.owner !== socketOwner()) throw new Error("Phiên chat đã thay đổi.");
+    if (this.owner !== socketOwner()) throw new Error("Tài khoản trò chuyện đã thay đổi.");
     if (!this.client?.connected || this.state !== "connected") throw new Error("Tin nhắn chưa được gửi. Vui lòng chờ kết nối rồi thử lại.");
     this.client.publish({ destination, body: JSON.stringify(payload) });
   }

@@ -163,7 +163,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           // No network (or server down): reopen read-only with the profile saved on this device.
           const saved = get().user ?? await loadOfflineUser<AuthUser>();
           if (saved && version === sessionVersion && typeof saved.userId === "number") set({ user: saved, offline: true, restoreError: null });
-          else set({ restoreError: errorMessage(error, "Không thể khôi phục phiên.") });
+          else set({ restoreError: errorMessage(error, "Không thể khôi phục đăng nhập.") });
         }
       }
     } finally { set({ hydrated: true, restoring: false }); }
@@ -186,7 +186,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
       if (status.account_state !== "ACTIVE" || status.token_type !== "ACCESS") {
-        throw new Error("Tài khoản chưa có phiên truy cập hợp lệ.");
+        throw new Error("Bạn cần đăng nhập lại.");
       }
       const tokens = tokensSchema.parse(status);
       await storage(async () => {

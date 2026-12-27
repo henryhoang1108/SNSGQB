@@ -128,7 +128,7 @@ function NotificationList({ owner }: { owner: string }) {
       {mutation.error && <Feedback message={discoveryError(mutation.error)} tone="error" />}
       {query.error && <ErrorState message={discoveryError(query.error)} onRetry={offline ? undefined : () => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
     </View>}
-    renderItem={({ item, index }) => <MotionView delay={Math.min(index, 8) * 35}><NotificationRow item={item} title="Mở thông báo" disabled={item.notification_id == null && (offline || !notificationDestination(item))} onPress={() => open(item)} /></MotionView>}
+    renderItem={({ item, index }) => <MotionView animate={index < 8} delay={index * 35}><NotificationRow item={item} title="Mở thông báo" disabled={item.notification_id == null && (offline || !notificationDestination(item))} onPress={() => open(item)} /></MotionView>}
     ListEmptyComponent={online !== true && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined
       : onlyUnread && all.length ? <EmptyState title="Không còn thông báo chưa đọc" description="Bạn đã xem hết. Chọn Tất cả để xem lại thông báo cũ." /> : <EmptyState title="Chưa có thông báo" description="Lời mời kết bạn, bình luận, câu hỏi được duyệt và huy hiệu sẽ hiện ở đây." />}
     ListFooterComponent={query.hasNextPage ? <AppButton title="Tải thêm thông báo" variant="ghost" loading={query.isFetchingNextPage} disabled={offline || query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />

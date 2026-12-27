@@ -26,7 +26,7 @@ export function ProposalEditor({ draft, subjectId, disabled, errors, edit, sourc
   const locked = disabled || uploading;
   return <>
     <ProposalFields draft={draft} disabled={locked} titleError={errors.title} onEdit={edit} sourceLabel={sourceLabel} />
-    <ProposalSection title={`Câu hỏi · ${draft.questions.length}`} detail="Ít nhất 3 câu mỗi phiên. Có thể chọn nhiều đáp án đúng." icon="book" />
+    <ProposalSection title={`Câu hỏi · ${draft.questions.length}`} detail="Ít nhất 3 câu mỗi đề xuất. Có thể chọn nhiều đáp án đúng." icon="book" />
     <Feedback tone="error" message={errors.questions || null} />
     {draft.questions.map((q, i) => <ProposalQuestionCard key={i} track={track} defaultOpen={focusIndex != null ? i === focusIndex : undefined} question={q} subjectId={subjectId} index={i} disabled={locked} errors={errors} onMediaBusyChange={mediaBusy}
       update={fn => edit(d => ({ ...d, questions: d.questions.map((value, j) => j === i ? fn(value) : value) }))}

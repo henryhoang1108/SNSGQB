@@ -38,10 +38,10 @@ function ActiveGame({ owner }: { owner: string }) {
     <Feedback tone="info" message="Game 6 mở vào thứ Bảy. Đọc các câu hỏi rồi chọn những câu bạn nghi do AI tạo. Bạn có thể nộp mà không chọn câu nào." />
     {offline && <Feedback tone="info" message="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." />}
     {unavailable ? <>
-      <EmptyState title="Chưa có phiên Game 6 đang mở" />
-      <AppButton title="Tải lại phiên" variant="secondary" disabled={offline || query.isFetching} onPress={refresh} />
+      <EmptyState title="Chưa có lượt Game 6 đang mở" />
+      <AppButton title="Tải lại lượt chơi" variant="secondary" disabled={offline || query.isFetching} onPress={refresh} />
     </> : query.error ? <ErrorState message={gameResultsError(query.error)} onRetry={offline || query.isFetching ? undefined : refresh} /> : null}
-    {!offline && query.isPending && !session && <LoadingState message="Đang tải phiên Game 6…" />}
+    {!offline && query.isPending && !session && <LoadingState message="Đang tải lượt Game 6…" />}
     {session && <Round key={session.session_id} owner={owner} session={session}
       available={focused && !offline && !query.isFetching && !query.error} />}
   </ScreenContainer>;
@@ -98,7 +98,7 @@ function Round({ owner, session, available }: { owner: string; session: GameSixS
   function confirm() {
     if (latest.current || writing.current || confirming.current || owner !== questionBankScope() || !gameSixOpen(session)) return;
     confirming.current = true;
-    Alert.alert("Nộp dự đoán Game 6?", `Bạn đã chọn ${currentIds.length}/${session.questions.length} câu. Bạn chỉ có thể nộp một lần mỗi phiên.`, [
+    Alert.alert("Nộp dự đoán Game 6?", `Bạn đã chọn ${currentIds.length}/${session.questions.length} câu. Bạn chỉ có thể nộp một lần mỗi lượt chơi.`, [
       { text: "Xem lại", style: "cancel", onPress: () => { confirming.current = false; } },
       { text: "Nộp dự đoán", onPress: () => {
         confirming.current = false;
@@ -113,24 +113,24 @@ function Round({ owner, session, available }: { owner: string; session: GameSixS
   const seconds = Math.max(0, Math.ceil((end - now) / 1000));
   const remaining = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(value => String(value).padStart(2, "0")).join(":");
-  const failure = mutation.error instanceof ApiError && mutation.error.status === 404 ? "Không tìm thấy phiên Game 6."
-    : attempt === "rejected" ? "Phiên đã hết hạn hoặc bạn đã tham gia. Kiểm tra lịch sử dự đoán."
+  const failure = mutation.error instanceof ApiError && mutation.error.status === 404 ? "Không tìm thấy lượt Game 6."
+    : attempt === "rejected" ? "Lượt chơi đã hết hạn hoặc bạn đã tham gia. Kiểm tra lịch sử dự đoán."
     : attempt === "uncertain" ? "Chưa xác nhận được lượt nộp. Hãy kiểm tra lịch sử dự đoán."
     : mutation.error ? gameResultsError(mutation.error) : null;
   return <>
     <AppCard>
       <Text accessibilityRole="header" style={{ ...typography.subheading, color: colors.textPrimary }}>
-        Phiên chơi{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
+        Lượt chơi{session.week_number != null ? ` · Tuần ${session.week_number}` : ""}{session.year != null ? ` · ${session.year}` : ""}
       </Text>
       <Text style={{ color: colors.textMuted }}>Bắt đầu · {formatDateTime(session.start_time)}</Text>
       <Text style={{ color: colors.textMuted }}>Kết thúc · {formatDateTime(session.end_time)}</Text>
-      {attempt === "confirmed" ? <Feedback message="Đã tham gia phiên này." />
-        : !attempt && <Feedback tone={now >= end ? "warning" : "info"} message={now >= end ? "Phiên đã hết thời gian nộp."
-          : now < start ? "Phiên chưa đến giờ mở." : `Thời gian còn lại · ${remaining}`} />}
+      {attempt === "confirmed" ? <Feedback message="Đã tham gia lượt chơi này." />
+        : !attempt && <Feedback tone={now >= end ? "warning" : "info"} message={now >= end ? "Lượt chơi đã hết thời gian nộp."
+          : now < start ? "Lượt chơi chưa đến giờ mở." : `Thời gian còn lại · ${remaining}`} />}
       {failure && <Feedback tone="error" message={failure} />}
       {attempt && <AppButton title="Xem lịch sử dự đoán" variant="secondary" onPress={() => router.push("/game/history")} />}
     </AppCard>
-    {!session.questions.length && <EmptyState title="Phiên chưa có câu hỏi" />}
+    {!session.questions.length && <EmptyState title="Lượt chơi chưa có câu hỏi" />}
     {session.questions.map((item, index) => {
       const checked = selected.has(item.question_id);
       return <AppCard key={item.question_id} style={checked ? { borderWidth: 1, borderColor: colors.primaryDark } : undefined}>

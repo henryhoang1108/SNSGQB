@@ -12,7 +12,7 @@ test("plain Vietnamese passes; developer text never reaches the user", () => {
 });
 
 test("server errors are shown only when readable, otherwise by status in plain words", () => {
-  expect(errorMessage(new ApiError("2001", "Phiên đã được duyệt, không thể sửa.", 409))).toBe("Phiên đã được duyệt, không thể sửa.");
+  expect(errorMessage(new ApiError("2001", "Đề xuất đã được duyệt, không thể sửa.", 409))).toBe("Đề xuất đã được duyệt, không thể sửa.");
   expect(errorMessage(new ApiError("9999", "could not execute statement; SQL [n/a]", 500))).toBe("Hệ thống đang bận. Vui lòng thử lại sau ít phút.");
   expect(errorMessage(new ApiError("RATE", "Too Many Requests", 429))).toContain("thao tác hơi nhanh");
   expect(errorMessage(new ApiError("9998", "question_id must not be null", 400))).toBe("Thông tin gửi đi chưa hợp lệ. Vui lòng kiểm tra lại.");

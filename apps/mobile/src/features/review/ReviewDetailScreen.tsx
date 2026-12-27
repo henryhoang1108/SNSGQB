@@ -25,7 +25,7 @@ export default function ReviewDetailScreen() {
   const id = routeId(useLocalSearchParams<{ sessionId?: string }>().sessionId);
   const { owner, allowed } = useReviewer();
   if (!owner || !allowed) return <ScreenContainer><Feedback tone="info" message="Chỉ giảng viên được xét duyệt." /></ScreenContainer>;
-  if (id == null) return <ScreenContainer><EmptyState title="Mã phiên không hợp lệ" /></ScreenContainer>;
+  if (id == null) return <ScreenContainer><EmptyState title="Mã đề xuất không hợp lệ" /></ScreenContainer>;
   return <ReviewSession key={`${owner}:${id}`} owner={owner} id={id} />;
 }
 
@@ -109,10 +109,10 @@ function ReviewSession({ owner, id }: { owner: string; id: number }) {
     {data && <>
       <SubmissionStatus status={data.session_status} />
       {data.quality_warning && <Feedback tone="info" message={data.quality_warning} />}
-      {closed && <Feedback tone="info" message="Phiên đã chốt kết quả xét duyệt." />}
+      {closed && <Feedback tone="info" message="Đề xuất đã chốt kết quả xét duyệt." />}
       <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 4, marginVertical: -6 }}>
         <TargetReactions target={{ type: "SESSION", id }} initial={{ my_reaction: data.my_reaction, total_count: data.react_count, reaction_counts: data.reaction_counts }} compact />
-        <CommentsButton type="SESSION" id={id} title="Bình luận phiên đề xuất" iconOnly />
+        <CommentsButton type="SESSION" id={id} title="Bình luận đề xuất" iconOnly />
       </View>
       {!closed && data.items.length > 1 && <AppButton title={selection ? "Hủy chọn nhiều câu" : "Chọn nhiều câu"} compact
         variant="secondary" disabled={locked || editing != null} onPress={() => setSelection(selection ? null : [])} />}
@@ -120,7 +120,7 @@ function ReviewSession({ owner, id }: { owner: string; id: number }) {
         <AppButton title="Cập nhật kết quả dò trùng" variant="secondary" compact disabled={query.isFetching || mutation.isPending}
           onPress={() => void refresh()} />}
       <ReviewProgress questions={data.items} filter={statusFilter} onFilter={setStatusFilter} />
-      {!data.items.length && <EmptyState title="Phiên chưa có câu hỏi" />}
+      {!data.items.length && <EmptyState title="Đề xuất chưa có câu hỏi" />}
       {statusFilter && data.items.length > 0 && !data.items.some(q => q.status === statusFilter) && <EmptyState title={`Không có câu ${questionStatusLabels[statusFilter].toLowerCase()}`} />}
       {!closed && data.items.length > 1 && <View accessibilityRole="radiogroup" accessibilityLabel="Cách duyệt" style={{ flexDirection: "row", padding: 4, borderRadius: 16, backgroundColor: colors.surfaceMuted }}>
         {([["focus", "Duyệt từng câu", "target"], ["list", "Xem tất cả", "book"]] as const).map(([value, label, icon]) => <View key={value} style={{ flex: 1 }}>
@@ -194,8 +194,8 @@ function ReviewSession({ owner, id }: { owner: string; id: number }) {
         <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Chốt kết quả</Text>
         <Text style={{ color: colors.textMuted, lineHeight: 21 }}>Khi chốt, các câu còn chờ duyệt sẽ bị từ chối và kết quả được khóa lại.</Text>
         <AppButton requiresNetwork icon="lock" title="Hoàn tất xét duyệt" disabled={locked || !data.items.length || editing != null || rejecting != null}
-          onPress={() => Alert.alert("Chốt phiên xét duyệt?", "Các câu còn chờ sẽ bị từ chối. Hệ thống khóa kết quả và ghi điểm cho các câu đã duyệt.", [
-            { text: "Hủy", style: "cancel" }, { text: "Chốt phiên", onPress: () => act({ kind: "complete" }) },
+          onPress={() => Alert.alert("Chốt kết quả xét duyệt?", "Các câu còn chờ sẽ bị từ chối. Hệ thống khóa kết quả và ghi điểm cho các câu đã duyệt.", [
+            { text: "Hủy", style: "cancel" }, { text: "Chốt kết quả", onPress: () => act({ kind: "complete" }) },
           ])} />
       </AppCard>}
     </>}
@@ -213,7 +213,7 @@ function FocusHeader({ items, cursor, onJump, disabled }: { items: ReviewQuestio
   return <AppCard style={{ padding: 14, gap: 12 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <Text style={{ fontSize: 13, fontWeight: "800", letterSpacing: 0.4, color: c.textMuted }}>CÂU {cursor + 1}/{items.length}</Text>
-      <Text style={{ fontSize: 12.5, color: c.textSecondary }}>{done === items.length ? "Đã quyết định tất cả · có thể chốt phiên" : `Đã quyết định ${done}/${items.length}`}</Text>
+      <Text style={{ fontSize: 12.5, color: c.textSecondary }}>{done === items.length ? "Đã quyết định tất cả · có thể chốt kết quả" : `Đã quyết định ${done}/${items.length}`}</Text>
     </View>
     <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surfaceMuted, overflow: "hidden" }}><View style={{ width: `${(done / Math.max(items.length, 1)) * 100}%`, height: 6, backgroundColor: c.success }} /></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

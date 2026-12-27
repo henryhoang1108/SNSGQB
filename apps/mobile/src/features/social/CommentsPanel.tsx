@@ -112,7 +112,7 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
     : parentId == null || (parent?.comment_id === parentId && matchesCommentTarget(parent, target) && !isUnavailableComment(parent)));
   const busy = mutation.isPending || upload.uploading;
   const offline = useNetworkStore(state => state.online) === false;
-  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
+  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id))).filter(row => !isUnavailableComment(row));
   return <View style={{ flex: 1 }}>
     <FlatList data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
@@ -250,7 +250,7 @@ function InlineReplies({ owner, target, parent, depth, onReply, expandedIds, onT
   const query = useComments(target, parent.comment_id ?? undefined, "oldest", parent);
   const seen = new Set<number>();
   const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
-  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? parent.replies ?? []).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
+  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? parent.replies ?? []).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id))).filter(row => !isUnavailableComment(row));
   return <View style={{ marginLeft: depth > 2 ? -34 : 0, paddingTop: 2 }}>
     {rows.map((reply, i) => <CommentRow key={reply.comment_id ?? `reply:${i}`} owner={owner} target={target} comment={reply} onReply={onReply} depth={depth} expandedIds={expandedIds} onToggleReplies={onToggleReplies} />)}
     {query.isPending && !rows.length && <Text style={{ color: c.textMuted, fontSize: 12.5, paddingVertical: 4 }}>Đang tải phản hồi…</Text>}

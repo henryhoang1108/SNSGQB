@@ -1,6 +1,6 @@
 import { TargetReactions } from "@/features/social/TargetReactions";
 import { CommentsButton } from "@/features/social/CommentsButton";
-import { useEffect } from "react";
+import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AppCard, Feedback } from "@/components/ui";
 import { haptics } from "@/utils/haptics";
@@ -26,15 +26,13 @@ export default function PracticeQuestionCard({ owner, sessionId, question, locke
   /** Bottom edge of the question text inside the card, so the screen knows when it has scrolled away. */
   onStemLayout?: (bottom: number) => void }) {
   const { colors: c } = useAppTheme();
-  const state = usePracticeState();
   const key = `${sessionId}:${question.question_id}`;
-  const answer = state.owner === owner ? state.answers[key] : undefined;
+  // Read only this question's answer, so picking an option elsewhere does not redraw every card.
+  const answer = usePracticeState(s => s.owner === owner ? s.answers[key] : undefined);
+  const change = usePracticeState(s => s.change);
   const versionMatches = answer?.version === question.updated_at;
   const history = question.my_interaction?.answered === true ? question.hidden_fields : undefined;
   const selected = versionMatches ? answer?.selected ?? [] : [];
-  useEffect(() => {
-    if (question.my_interaction?.answered === true && answer?.blocked !== "answered") state.set(owner, key, { blocked: "answered" });
-  }, [owner, key, answer?.blocked, question.my_interaction?.answered]);
   const result = visibleResult(question, versionMatches ? answer?.result : undefined);
   const answered = question.my_interaction?.answered === true || answer?.blocked === "answered";
   const disabled = locked || answered || !!answer?.blocked || question.my_interaction?.answered !== false || question.question_id == null;
@@ -89,7 +87,7 @@ export default function PracticeQuestionCard({ owner, sessionId, question, locke
         const mark = tone === "correct" ? "check" : tone === "wrong" ? "close" : tone === "chosen" ? "check" : null;
         const verdictLabel = tone === "correct" ? (checked ? ", bạn chọn, đúng" : ", đáp án đúng") : tone === "wrong" ? ", bạn chọn, sai" : "";
         return <Pressable key={i} accessibilityRole="checkbox" accessibilityLabel={`${option.key ?? "?"}. ${option.text ?? "Phương án ảnh"}${verdictLabel}`} accessibilityState={{ checked, disabled: disabled || invalidKeys }} disabled={disabled || invalidKeys}
-          onPress={() => { if (option.key && owner === questionBankScope()) { haptics.select(); state.change(owner, key, option.key, question.updated_at); } }}
+          onPress={() => { if (option.key && owner === questionBankScope()) { haptics.select(); change(owner, key, option.key, question.updated_at); } }}
           style={({ pressed }) => ({ minHeight: 56, paddingVertical: 14, paddingHorizontal: 14, gap: 10, backgroundColor: pressed && tone === "idle" ? c.surfaceMuted : palette.bg,
             borderColor: palette.border, borderWidth: tone === "idle" || tone === "muted" ? 1 : 1.5, borderRadius: 16, opacity: tone === "muted" ? 0.6 : 1 })}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
@@ -118,3 +116,7 @@ export default function PracticeQuestionCard({ owner, sessionId, question, locke
       <QuestionExtras owner={owner} sessionId={sessionId} question={question} />
     </AppCard>;
 }
+
+/** The card redraws only when its own question, answer or lock changes; the layout callback is ignored on purpose. */
+export const MemoPracticeQuestionCard = memo(PracticeQuestionCard, (a, b) =>
+  a.owner === b.owner && a.sessionId === b.sessionId && a.question === b.question && a.locked === b.locked && a.number === b.number);

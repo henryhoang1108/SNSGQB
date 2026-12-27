@@ -6,7 +6,7 @@ const str = z.string().nullish();
 export const pagination = z.object({ before: num, after: num, has_prev: z.boolean().nullish(), has_next: z.boolean().nullish() }).nullish();
 export const searchType = z.enum(["ALL", "USER", "POST", "SUBJECT", "QUESTION", "SESSION"]);
 export type SearchType = z.infer<typeof searchType>;
-export const searchLabels: Record<SearchType, string> = { ALL: "Tất cả", USER: "Mọi người", POST: "Bài viết", SUBJECT: "Môn học", QUESTION: "Câu hỏi", SESSION: "Phiên câu hỏi" };
+export const searchLabels: Record<SearchType, string> = { ALL: "Tất cả", USER: "Mọi người", POST: "Bài viết", SUBJECT: "Môn học", QUESTION: "Câu hỏi", SESSION: "Bộ câu hỏi" };
 export const searchResult = z.object({ type: searchType.nullish(), relevance_score: z.number().nullish(), user: searchUserSchema.nullish(),
   post: z.object({ post_id: num, content: str, author_id: num, author_name: str, author_avatar_url: str, post_type: z.enum(["LEARNING_VIDEO", "SOCIAL_POST", "QUESTION_APPROVED_NOTIFICATION", "LEADERBOARD_HONOR"]).nullish(), media_urls: z.array(z.string()).nullish(), react_count: num, comment_count: num, created_at: str }).nullish(),
   subject: z.object({ subject_id: num, subject_name: str, subject_code: str }).nullish(),
@@ -39,7 +39,7 @@ export function searchSummary(item: SearchResult) {
     case "POST": return { title: item.post?.author_name ?? "Bài viết", body: item.post?.content };
     case "SUBJECT": return { title: item.subject?.subject_name ?? "Môn học", body: item.subject?.subject_code };
     case "QUESTION": return { title: item.question?.question_code ?? "Câu hỏi", body: item.question?.content };
-    case "SESSION": return { title: item.session?.title ?? "Phiên câu hỏi", body: [item.session?.subject_name, item.session?.content, item.session?.status].filter(Boolean).join(" · ") };
+    case "SESSION": return { title: item.session?.title ?? "Bộ câu hỏi", body: [item.session?.subject_name, item.session?.content, item.session?.status].filter(Boolean).join(" · ") };
     default: return { title: "Kết quả chưa xác định", body: null };
   }
 }

@@ -20,7 +20,7 @@ import { proposalError, submitProposal } from "../src/features/questionbank/prop
 
 const user = { userId: 1, fullName: "Student", username: "student", role: "STUDENT" as const };
 function valid(): Proposal {
-  return { title: " Phiên ôn tập ", course_class_id: 7, questions: Array.from({ length: 3 }, () => ({ ...newQuestion(), content: "Câu hỏi", options: [{ key: "A", text: "Đúng", is_correct: true }] })) };
+  return { title: " Đề xuất ôn tập ", course_class_id: 7, questions: Array.from({ length: 3 }, () => ({ ...newQuestion(), content: "Câu hỏi", options: [{ key: "A", text: "Đúng", is_correct: true }] })) };
 }
 function start() {
   const owner = questionBankScope()!;
@@ -35,7 +35,7 @@ beforeEach(() => {
   jest.mocked(api.post).mockResolvedValue({ session_id: 12, session_code: "S12", status: "PENDING" });
 });
 test("maps only DTO fields and validates actual minimums, without requiring four options", () => {
-  expect(proposalSchema.parse({ ...valid(), fake: true })).toEqual({ ...valid(), title: "Phiên ôn tập" });
+  expect(proposalSchema.parse({ ...valid(), fake: true })).toEqual({ ...valid(), title: "Đề xuất ôn tập" });
   expect(proposalSchema.safeParse({ ...valid(), title: " " }).success).toBe(false);
   expect(proposalSchema.safeParse({ ...valid(), questions: valid().questions.slice(0, 2) }).success).toBe(false);
   expect(proposalSchema.safeParse({ ...valid(), course_class_id: 0 }).success).toBe(false);

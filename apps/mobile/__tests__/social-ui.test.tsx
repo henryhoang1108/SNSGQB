@@ -9,7 +9,7 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon", MotionVi
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => 7) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
-jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
+jest.mock("../src/features/social/queries", () => ({ usePost: jest.fn(), useSocialFeed: jest.fn(), useNewFeedCount: jest.fn(), prefetchPosts: jest.fn(), useSocialOwner: jest.fn(() => "scope"), useReactionState: jest.fn(), useSocialWrite: jest.fn(), recordReaction: jest.fn() }));
 jest.mock("../src/features/social/service", () => ({ socialError: (error: Error) => error.message }));
 jest.mock("../src/features/social/components", () => ({ PostBody: "PostBody", AuthorLine: "AuthorLine" }));
 import { TargetReactions } from "../src/features/social/TargetReactions";
@@ -191,7 +191,7 @@ jest.mock("@/components/BackToTop", () => ({ BackToTopButton: "BackToTopButton",
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   function cell(initial: any) { const i = cursor++; if (!(i in cells)) cells[i] = typeof initial === "function" ? initial() : initial; return i; }
-  return { ...jest.requireActual("react"), useEffect: jest.fn(), begin: () => { cursor = 0; }, resetState: () => { cells.length = 0; cursor = 0; },
+  return { ...jest.requireActual("react"), useEffect: jest.fn(), useMemo: (make: () => unknown) => make(), useCallback: (fn: unknown) => fn, begin: () => { cursor = 0; }, resetState: () => { cells.length = 0; cursor = 0; },
     useState: (initial: any) => { const i = cell(initial); return [cells[i], (value: any) => { cells[i] = typeof value === "function" ? value(cells[i]) : value; }]; },
     useRef: (initial: any) => { const i = cell({ current: initial }); return cells[i]; } };
 });

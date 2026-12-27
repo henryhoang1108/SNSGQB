@@ -60,13 +60,13 @@ export async function sendAcademicPrediction(owner: string, input: PredictionInp
 
 export function predictionError(error: unknown, game: AcademicGame) {
   if (error instanceof ApiError) {
-    const object = game === "game-1" ? "lớp học phần" : game === "game-2" ? "phiên đề xuất" : "môn học";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
+    const object = game === "game-1" ? "lớp học phần" : game === "game-2" ? "đề xuất" : "môn học";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Hãy đăng nhập lại.";
     if (error.status === 403) return game === "game-1" ? "Bạn không thuộc lớp học phần này." : "Bạn chưa có quyền gửi dự đoán này.";
     if (error.status === 404) return `Không tìm thấy ${object}. Hãy tải lại và chọn lại.`;
     if (error.status === 409) return game === "game-1" ? "Đã hết hạn hoặc bạn đã dự đoán cho lớp này. Kiểm tra trạng thái lớp."
       : `Bạn đã gửi dự đoán cho ${object} này.`;
-    if (error.status === 400 && game === "game-2") return "Phiên hoặc loại câu hỏi đã chọn không đủ điều kiện. Kiểm tra lại phiên và số lượng.";
+    if (error.status === 400 && game === "game-2") return "Đề xuất hoặc loại câu hỏi đã chọn không đủ điều kiện. Kiểm tra lại đề xuất và số lượng.";
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code) || error.status >= 500 || error.status >= 200 && error.status < 300) {
       return "Chưa xác nhận được dự đoán. Hãy kiểm tra lịch sử trước khi gửi lại.";
     }

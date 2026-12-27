@@ -29,8 +29,10 @@ test("multi-image selection uses CHAT presign/PUT/verify service, returns only v
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [asset, { ...asset, uri: "file:///library/b.jpg", fileName: "b.jpg" }] } as any);
   const result = await pickChatAttachments("owner", 4, "IMAGE", 3);
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ allowsMultipleSelection: true, selectionLimit: 3, exif: false, base64: false }));
-  expect(uploadMedia).toHaveBeenCalledWith([expect.objectContaining({ purpose: "CHAT", file_name: "a.jpg" }), expect.objectContaining({ purpose: "CHAT", file_name: "b.jpg" })], { verify: true, signal: undefined });
-  expect(result.map(file => file.url)).toEqual(["https://example.invalid/0", "https://example.invalid/1"]);
+  // Each file gets its own fresh upload link, one after another.
+  expect(uploadMedia).toHaveBeenNthCalledWith(1, [expect.objectContaining({ purpose: "CHAT", file_name: "a.jpg" })], { verify: true, signal: undefined });
+  expect(uploadMedia).toHaveBeenNthCalledWith(2, [expect.objectContaining({ purpose: "CHAT", file_name: "b.jpg" })], { verify: true, signal: undefined });
+  expect(result.map(file => file.name)).toEqual(["a.jpg", "b.jpg"]);
 });
 test("cancel and excess selection upload nothing", async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: true, assets: null });
@@ -103,7 +105,7 @@ test("video selection validates MIME and size, then uploads unchanged with progr
   await expect(pickChatAttachments("owner", 4, "VIDEO", 1, undefined, { onProgress }))
     .resolves.toEqual([{ name: "sample.mp4", size: blob.size, kind: "VIDEO", url: "https://example.invalid/sample.mp4" }]);
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenLastCalledWith(expect.objectContaining({ mediaTypes: ["videos"], allowsEditing: false }));
-  expect(onProgress).toHaveBeenCalledWith({ step: "verify", completed: 1, total: 1 });
+  expect(onProgress).toHaveBeenCalledWith({ step: "upload", completed: 0, total: 1 });
 });
 test("revoked hidden access while choosing video prevents upload", async () => {
   let allowed = true;
@@ -114,4 +116,37 @@ test("revoked hidden access while choosing video prevents upload", async () => {
   await expect(pickChatAttachments("owner", 4, "VIDEO", 1, undefined, { canAccess: () => allowed })).rejects.toThrow();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(uploadMedia).not.toHaveBeenCalled();
+});
+
+test("oversized videos are skipped and the rest still upload, with a plain note", async () => {
+  const video = { uri: "file:///library/v.mp4", fileName: "v.mp4", fileSize: 1000, mimeType: "video/mp4" };
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [video, { ...video, fileName: "big.mp4", fileSize: 16 * 1024 * 1024 }, { ...video, fileName: "w.mp4" }] } as any);
+  fetchMock.mockResolvedValue({ blob: async () => new Blob(["video"], { type: "video/mp4" }) });
+  const notes: string[] = [];
+  const result = await pickChatAttachments("owner", 4, "VIDEO", 10, undefined, { onNotice: text => notes.push(text) });
+  expect(result.map(file => file.name)).toEqual(["v.mp4", "w.mp4"]); expect(uploadMedia).toHaveBeenCalledTimes(2);
+  expect(notes[0]).toBe("Đã thêm 2/3 video. Bỏ qua 1 video quá nặng (16 MB; tối đa 15 MB).");
+});
+test("when every video is too large nothing uploads and the message says why", async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///v.mp4", fileName: "v.mp4", fileSize: 20 * 1024 * 1024, mimeType: "video/mp4" }] } as any);
+  await expect(pickChatAttachments("owner", 4, "VIDEO", 10)).rejects.toThrow("Video quá nặng (20 MB). Mỗi video gửi qua tin nhắn tối đa 15 MB"); expect(uploadMedia).not.toHaveBeenCalled();
+});
+test("a failure midway keeps the videos already uploaded", async () => {
+  const video = { uri: "file:///library/v.mp4", fileName: "v.mp4", fileSize: 1000, mimeType: "video/mp4" };
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [video, { ...video, fileName: "w.mp4" }] } as any);
+  fetchMock.mockResolvedValue({ blob: async () => new Blob(["video"], { type: "video/mp4" }) });
+  jest.mocked(uploadMedia).mockResolvedValueOnce(["https://example.invalid/v"]).mockRejectedValueOnce(new TypeError("Network request failed"));
+  const notes: string[] = [];
+  const result = await pickChatAttachments("owner", 4, "VIDEO", 10, undefined, { onNotice: text => notes.push(text) });
+  expect(result.map(file => file.url)).toEqual(["https://example.invalid/v"]); expect(notes[0]).toContain("1 video chưa tải lên được");
+});
+
+test("a video whose size the phone did not report is still caught as too heavy", async () => {
+  const video = { uri: "file:///library/v.mp4", fileName: "v.mp4", fileSize: null, mimeType: "video/mp4" };
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [video, { ...video, fileName: "w.mp4", fileSize: 1000 }] } as any);
+  fetchMock.mockResolvedValueOnce({ blob: async () => new Blob([new Uint8Array(15 * 1024 * 1024 + 1)], { type: "video/mp4" }) })
+    .mockResolvedValueOnce({ blob: async () => new Blob(["video"], { type: "video/mp4" }) });
+  const notes: string[] = [];
+  const result = await pickChatAttachments("owner", 4, "VIDEO", 10, undefined, { onNotice: text => notes.push(text) });
+  expect(result.map(file => file.name)).toEqual(["w.mp4"]); expect(notes[0]).toContain("Bỏ qua 1 video quá nặng");
 });

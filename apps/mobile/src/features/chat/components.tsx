@@ -9,6 +9,10 @@ import { SocialImage } from "@/features/social/components";
 import { useChatConnection } from "./connection.store";
 import { isMediaMessage, messageCaption, recalledText, type Message } from "./model";
 import { formatDateTime } from "@/utils/date-time";
+import { useNetworkStore } from "@/store/network.store";
+import { useDataSaver } from "@/store/data-saver.store";
+import { useVideoThumbnail } from "@/features/social/video-thumbnail";
+import { PhotoViewer, VideoViewer } from "./MediaViewer";
 import { Icon } from "@/components/design";
 export function ConnectionStatus({ owner, compact = false, onReconnect, disabled = false }: { owner: string | null; compact?: boolean; onReconnect?: () => void; disabled?: boolean }) {
   const connection = useChatConnection();
@@ -90,9 +94,10 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
       {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{caption}</Text>
         : caption != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{caption}</Text>}
       {missingMedia && <MissingMedia type={message.message_type} />}
-      {media.map((uri, i) => {
+      {media.length > 1 && isMediaMessage(message) ? (!privateAccess || privateAccess()) && <MediaBatch uris={media} type={message.message_type} privateChat={!!privateAccess} />
+        : media.map((uri, i) => {
         if (privateAccess && !privateAccess()) return null;
-        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ borderRadius: 16, overflow: "hidden" }}>
+        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ alignSelf: own ? "flex-end" : "flex-start", borderRadius: 16, overflow: "hidden" }}>
           <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" frame={{ width: 240, maxHeight: 320 }} />
         </View> : null;
         if (message.message_type === "GIF" || (message.message_type === "IMAGE" && privateAccess)) {
@@ -100,7 +105,7 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
             autoplay={message.message_type === "GIF" && mediaActive} contentFit="cover"
             style={{ height: 180, width: 200, borderRadius: 16 }} accessibilityLabel={message.message_type === "GIF" ? "GIF đính kèm" : "Ảnh đính kèm"} /> : null;
         }
-        return message.message_type === "IMAGE" ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}><SocialImage uri={uri} /></View>
+        return message.message_type === "IMAGE" ? <SinglePhoto key={i} uri={uri} />
           : <MessageFile key={i} uri={uri} own={own} ownText={ownText} canOpen={privateAccess} />;
       })}
     </>}
@@ -122,6 +127,35 @@ function useSwipeToReply(onReply?: () => void) {
     onPanResponderTerminate: () => { fired.current = false; Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(); },
   })).current;
   return { offset, handlers: onReply ? responder.panHandlers : {} };
+}
+/** One photo: its own shape in a rounded frame; a tap opens it full screen. */
+function SinglePhoto({ uri }: { uri: string }) {
+  const [open, setOpen] = useState(false);
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel="Ảnh đính kèm. Chạm để xem" onPress={() => setOpen(true)} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}>
+    <SocialImage uri={uri} />
+    {open && <PhotoViewer uris={[uri]} start={0} onClose={() => setOpen(false)} />}
+  </Pressable>;
+}
+/** Several photos or videos sent together stay in one block, as Messenger groups them: 2 or 4 in two columns, otherwise three. */
+function MediaBatch({ uris, type, privateChat }: { uris: string[]; type?: string | null; privateChat: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const cols = uris.length === 2 || uris.length === 4 ? 2 : 3, width = 240, gap = 2, size = Math.floor((width - gap * (cols - 1)) / cols);
+  const video = type === "VIDEO";
+  return <View accessibilityLabel={`${uris.length} ${video ? "video" : "ảnh"} gửi cùng lúc`} style={{ width: size * cols + gap * (cols - 1), flexDirection: "row", flexWrap: "wrap", gap, borderRadius: 16, overflow: "hidden" }}>
+    {uris.map((uri, i) => <BatchTile key={`${uri}:${i}`} uri={uri} video={video} gif={type === "GIF"} size={size} privateChat={privateChat} index={i} total={uris.length} onPress={() => setOpen(i)} />)}
+    {open != null && (video ? <VideoViewer uri={uris[open]!} onClose={() => setOpen(null)} />
+      : <PhotoViewer uris={uris} start={open} keep={!privateChat} onClose={() => setOpen(null)} />)}
+  </View>;
+}
+function BatchTile({ uri, video, gif, size, privateChat, index, total, onPress }: { uri: string; video: boolean; gif: boolean; size: number; privateChat: boolean; index: number; total: number; onPress: () => void }) {
+  const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online !== false); const saver = useDataSaver();
+  const thumb = useVideoThumbnail(video ? uri : null, video && !privateChat && online && !saver);
+  const source = video ? thumb : uri;
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={`${video ? "Video" : gif ? "GIF" : "Ảnh"} ${index + 1} trên ${total}. Chạm để ${video ? "phát" : "xem"}`} onPress={onPress}
+    style={({ pressed }) => ({ width: size, height: size, backgroundColor: video ? "#16201C" : c.surfaceMuted, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}>
+    {source && <PrivateImage source={{ uri: source }} contentFit="cover" autoplay={false} cachePolicy={privateChat ? "none" : "memory-disk"} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />}
+    {video && <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" }}><Icon name="play" size={14} color="#fff" /></View>}
+  </Pressable>;
 }
 /** A photo, video or GIF whose file link did not come back: say so instead of printing a stand-in word. */
 function MissingMedia({ type }: { type?: string | null }) {

@@ -13,11 +13,11 @@ interface EditState {
 export const useSubmissionEdit = create<EditState>((set, get) => ({
   owner: null, id: null, draft: null, dirty: false, revision: 0,
   start: (owner, id, detail) => {
-    if (owner !== questionBankScope()) throw new Error("Phiên đã thay đổi.");
+    if (owner !== questionBankScope()) throw new Error("Đề xuất đã thay đổi.");
     const s = get();
     if (s.owner === owner && s.id === id && s.draft) return;
-    if (s.dirty) throw new Error("Còn bản chỉnh sửa chưa lưu của phiên khác. Hãy hoàn tất hoặc bỏ bản sửa trước.");
-    if (detail.session_id != null && detail.session_id !== id) throw new Error("Chi tiết không khớp mã phiên.");
+    if (s.dirty) throw new Error("Còn bản chỉnh sửa chưa lưu của đề xuất khác. Hãy hoàn tất hoặc bỏ bản sửa trước.");
+    if (detail.session_id != null && detail.session_id !== id) throw new Error("Chi tiết không khớp mã đề xuất.");
     const draft = prefillSubmission(detail);
     set(s => ({ owner, id, draft, dirty: false, revision: s.revision + 1 }));
   },

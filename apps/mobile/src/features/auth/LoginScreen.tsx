@@ -60,7 +60,7 @@ export default function LoginScreen() {
       <Feedback message={error} tone="error" />
       <AppButton icon="lock" title={signingIn ? "Đang đăng nhập…" : "Đăng nhập"} loading={signingIn} disabled={restoring || !ready} onPress={() => void submit()} />
       {restoreError && <><Feedback message={restoreError} tone="error" />
-        <AppButton title="Thử khôi phục phiên" loading={restoring} disabled={signingIn} variant="secondary" onPress={() => void hydrate()} /></>}
+        <AppButton title="Thử khôi phục đăng nhập" loading={restoring} disabled={signingIn} variant="secondary" onPress={() => void hydrate()} /></>}
     </AppCard>}
     <Text style={{ ...typography.caption, color: c.textMuted, textAlign: "center", marginBottom: spacing.xl }}>
       Sử dụng tài khoản do nhà trường hoặc giảng viên cung cấp. Liên hệ người cấp tài khoản nếu bạn cần hỗ trợ truy cập.

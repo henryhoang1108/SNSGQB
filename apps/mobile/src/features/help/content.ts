@@ -35,20 +35,20 @@ export const helpTopics: HelpTopic[] = [
     { q: "Câu hỏi sai đề thì báo ở đâu?", a: "Dưới mỗi câu → Đánh giá · báo lỗi · thống kê → Báo lỗi, mô tả lỗi rồi gửi." },
   ] },
   { id: "proposal", title: "Đề xuất câu hỏi", icon: "edit", who: "STUDENT", items: [
-    { q: "Đề xuất câu hỏi thế nào?", a: "Tab Câu hỏi → chọn lớp học phần → Đề xuất → nút +. Nhập tiêu đề phiên, từng câu hỏi với các phương án, đáp án đúng, giải thích và độ khó, rồi Kiểm tra & gửi." },
-    { q: "Gửi rồi có sửa được không?", a: "Được, khi phiên còn ở trạng thái Chờ duyệt: mở phiên → Chỉnh sửa phiên. Khi giảng viên đã mở duyệt (Đang duyệt) hoặc đã xử lý thì không sửa được nữa." },
+    { q: "Đề xuất câu hỏi thế nào?", a: "Tab Câu hỏi → chọn lớp học phần → Đề xuất → nút +. Nhập tiêu đề, từng câu hỏi với các phương án, đáp án đúng, giải thích và độ khó, rồi Kiểm tra & gửi." },
+    { q: "Gửi rồi có sửa được không?", a: "Được, khi đề xuất còn ở trạng thái Chờ duyệt: mở đề xuất → Chỉnh sửa đề xuất. Khi giảng viên đã mở duyệt (Đang duyệt) hoặc đã xử lý thì không sửa được nữa." },
     { q: "Các trạng thái nghĩa là gì?", a: "Chờ duyệt: giảng viên chưa xem. Đang duyệt: giảng viên đang xem. Đã xử lý: đã có kết quả cho từng câu, câu bị từ chối có lý do." },
     { q: "Đang soạn dở mà tắt app thì sao?", a: "Bản nháp được lưu trên máy. Mở lại màn đề xuất là thấy nội dung cũ." },
   ] },
   { id: "import", title: "Nhập câu hỏi từ file", icon: "attachment", who: "STUDENT", items: [
-    { q: "Nhập từ file ở đâu?", a: "Màn tạo phiên đề xuất → Nhập từ file (PDF, DOCX). Chọn file, app tự tách câu hỏi để bạn duyệt lại từng câu trước khi đưa vào bản nháp." },
+    { q: "Nhập từ file ở đâu?", a: "Màn tạo đề xuất → Nhập từ file (PDF, DOCX). Chọn file, app tự tách câu hỏi để bạn duyệt lại từng câu trước khi đưa vào bản nháp." },
     { q: "File cần trình bày thế nào?", a: "Mỗi câu bắt đầu bằng \"Câu 1.\", \"Câu 2.\"…; các phương án bắt đầu bằng A. B. C. D. Đánh dấu đáp án đúng bằng dấu * trước phương án, in đậm phương án đó, hoặc thêm dòng \"Đáp án: B\". Có thể thêm dòng \"Giải thích:\" và \"Độ khó:\"." },
     { q: "Câu bị báo thiếu thông tin?", a: "Sửa ngay trong màn nhập (thêm phương án, chọn đáp án đúng), hoặc bỏ câu đó. Chỉ những câu bạn giữ mới được đưa vào bản nháp." },
     { q: "File có bị gửi đi đâu không?", a: "Không. File chỉ được đọc trên máy của bạn; chỉ các câu hỏi bạn gửi đề xuất mới lên hệ thống." },
   ] },
   { id: "review", title: "Duyệt câu hỏi", icon: "check", who: "LECTURER", items: [
-    { q: "Duyệt ở đâu?", a: "Tab Câu hỏi → Xét duyệt. Lọc theo lớp hoặc tìm theo tiêu đề, mã phiên, môn." },
-    { q: "Duyệt cả phiên hay từng câu?", a: "Trong màn duyệt chọn Cách duyệt: cả phiên một lần, hoặc từng câu. Có thể chọn nhiều câu để từ chối cùng lúc kèm phản hồi. Xong thì Hoàn tất xét duyệt." },
+    { q: "Duyệt ở đâu?", a: "Tab Câu hỏi → Xét duyệt. Lọc theo lớp hoặc tìm theo tiêu đề, mã đề xuất, môn." },
+    { q: "Duyệt cả đề xuất hay từng câu?", a: "Trong màn duyệt chọn Cách duyệt: cả đề xuất một lần, hoặc từng câu. Có thể chọn nhiều câu để từ chối cùng lúc kèm phản hồi. Xong thì Hoàn tất xét duyệt." },
     { q: "Tinh chỉnh bằng AI là gì?", a: "AI viết lại đề, phương án và giải thích, rồi kiểm tra độ chính xác. Thường mất 30 giây đến 2 phút. Bạn so sánh Bản gốc với AI đề xuất rồi chọn Áp dụng hoặc Bỏ." },
     { q: "Câu trùng lặp là gì?", a: "Hệ thống tìm câu giống trong ngân hàng và hiện ở phần đối sánh. Bấm Yêu cầu dò trùng lại nếu vừa sửa câu." },
   ] },
@@ -59,7 +59,7 @@ export const helpTopics: HelpTopic[] = [
   ] },
   { id: "games", title: "Trò chơi, xếp hạng, huy hiệu", icon: "trophy", who: "STUDENT", items: [
     { q: "Điểm danh để làm gì?", a: "Mỗi ngày điểm danh một lần để nhận xu và giữ chuỗi ngày liên tiếp." },
-    { q: "Các game dự đoán chơi thế nào?", a: "Mỗi game hỏi bạn dự đoán một con số của phiên (ví dụ số câu được duyệt). Xem lại rồi nộp trước khi phiên đóng; kết quả thực tế và điểm có trong Lịch sử dự đoán." },
+    { q: "Các game dự đoán chơi thế nào?", a: "Mỗi game hỏi bạn dự đoán một con số của lượt chơi (ví dụ số câu được duyệt). Xem lại rồi nộp trước khi lượt chơi đóng; kết quả thực tế và điểm có trong Lịch sử dự đoán." },
     { q: "Xem hạng của người khác?", a: "Bảng xếp hạng → ô tìm, gõ tên hoặc mã sinh viên rồi chạm để nhảy tới vị trí của họ. Chạm vào người để mở trang cá nhân." },
     { q: "Xu dùng để làm gì?", a: "Mua khung ảnh đại diện và vật phẩm trong Cửa hàng, rồi trang bị trong Túi đồ." },
   ] },
@@ -69,7 +69,7 @@ export const helpTopics: HelpTopic[] = [
     { q: "Tiết kiệm dữ liệu là gì?", a: "Cài đặt → Tiết kiệm dữ liệu: ảnh và video chỉ tải khi bạn chạm vào, có thể chỉ bật khi dùng 4G." },
   ] },
   { id: "account", title: "Tài khoản và bảo mật", icon: "lock", items: [
-    { q: "Đăng xuất máy khác thế nào?", a: "Cài đặt → Quản lý thiết bị → chọn máy → Thu hồi phiên hoặc Xóa thiết bị." },
+    { q: "Đăng xuất máy khác thế nào?", a: "Cài đặt → Quản lý thiết bị → chọn máy → Đăng xuất thiết bị hoặc Xóa thiết bị." },
     { q: "Chặn ai đó thế nào?", a: "Mở trang cá nhân của họ → nút ba chấm → Chặn. Bỏ chặn trong Bạn bè và lời mời → Đã chặn." },
     { q: "Đổi ảnh đại diện, ảnh bìa, thông tin?", a: "Cá nhân → nút ba chấm → Chỉnh sửa hồ sơ, hoặc Đổi ảnh đại diện / Đổi ảnh bìa." },
   ] },

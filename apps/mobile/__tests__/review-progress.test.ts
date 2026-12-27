@@ -26,17 +26,17 @@ test("status counts come from the per-question statuses the backend returns", ()
   const counts = questionStatusCounts([{ status: "APPROVED" }, { status: "REJECTED" }, { status: "PENDING" }, { status: "APPROVED" }, { status: null }]);
   expect(counts).toEqual({ total: 5, PENDING: 1, APPROVED: 2, REJECTED: 1 });
   expect(questionStatusLabels).toEqual({ PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối" });
-  expect(rejectionLabels.AUTO_REJECTED_ON_COMPLETION).toBe("Tự động từ chối khi chốt phiên");
+  expect(rejectionLabels.AUTO_REJECTED_ON_COMPLETION).toBe("Tự động từ chối khi chốt kết quả");
 });
 
 test("confirmAction runs the action only after the user confirms", () => {
   const action = jest.fn();
-  confirmAction("Hủy phiên tải video?", "Phần đã tải sẽ bị bỏ.", "Hủy phiên", action);
+  confirmAction("Hủy tải video?", "Phần đã tải sẽ bị bỏ.", "Hủy tải", action);
   expect(action).not.toHaveBeenCalled();
   const buttons = jest.mocked(Alert.alert).mock.calls[0]![2]!;
   buttons.find(b => b.style === "cancel")!.onPress?.();
   expect(action).not.toHaveBeenCalled();
-  buttons.find(b => b.text === "Hủy phiên")!.onPress!();
+  buttons.find(b => b.text === "Hủy tải")!.onPress!();
   expect(action).toHaveBeenCalledTimes(1);
 });
 

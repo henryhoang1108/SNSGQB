@@ -140,7 +140,7 @@ export default function PublicProfileScreen() {
 function openRelationships(kind: RelationList) { router.push({ pathname: "/social/relationships", params: { kind } }); }
 function profileError(error: unknown) {
   const status = (error as { status?: number } | null)?.status;
-  return status === 403 ? "Hồ sơ này hiện không khả dụng." : status === 404 ? "Không tìm thấy hồ sơ." : status === 401 ? "Phiên đăng nhập đã hết hạn." : "Không tải được hồ sơ. Kiểm tra kết nối và thử lại.";
+  return status === 403 ? "Hồ sơ này hiện không khả dụng." : status === 404 ? "Không tìm thấy hồ sơ." : status === 401 ? "Bạn đã bị đăng xuất." : "Không tải được hồ sơ. Kiểm tra kết nối và thử lại.";
 }
 function ProfileMenuLink({ icon, title, onPress }: { icon: IconName; title: string; onPress: () => void }) {
   const { colors: c } = useAppTheme();
