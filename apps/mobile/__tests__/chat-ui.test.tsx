@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   const cell = (value: any) => { const index = cursor++; if (!(index in cells)) cells[index] = typeof value === "function" ? value() : value; return index; };
@@ -12,7 +13,7 @@ jest.mock("../src/features/chat/hidden-vault", () => ({ useHiddenVault: () => mo
 const mockRoute: { conversationId: string; vault?: string } = { conversationId: "4" };
 const mockVault = { owner: null as string | null, knownHidden: {} as Record<number, true> };
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-jest.mock("expo-router", () => ({ Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => mockRoute, useIsFocused: () => true }));
+jest.mock("expo-router", () => ({ useScrollToTop: jest.fn(), Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => mockRoute, useIsFocused: () => true }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
 jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
@@ -419,4 +420,34 @@ test("message search ignores accents, revoked and system messages, newest first"
   ] as any;
   expect(searchMessages(rows, "HOP").map(m => m.message_id)).toEqual([2, 1]);
   expect(searchMessages(rows, "   ")).toEqual([]);
+});
+
+test("photos without a caption offer no copy action", () => {
+  const photo = { message_id: 3, sender_id: 1, content: null, message_type: "IMAGE", media_urls: ["https://cdn.example.com/a.png"] };
+  expect(messageActions(photo as never, 1)).not.toContain("copy");
+  expect(messageActions({ ...photo, content: "Ảnh" } as never, 1)).not.toContain("copy");
+  expect(messageActions({ ...photo, content: "Xem slide" } as never, 1)).toContain("copy");
+});
+
+
+test("recalled photos and videos show the same line as recalled text, with no stand-in word or tile", () => {
+  for (const message_type of ["IMAGE", "VIDEO", "GIF"] as const) {
+    const result = MessageBubble({ message: { message_id: 10, sender_id: 1, revoked: true, message_type, content: "Ảnh", media_urls: ["https://cdn.example.com/a.png"] }, viewerId: 1 });
+    expect(text(result)).toContain("Bạn đã thu hồi một tin nhắn");
+    expect(text(result)).not.toContain("Ảnh"); expect(text(result)).not.toContain("không hiển thị được");
+  }
+});
+test("a photo message hides a stand-in caption", () => {
+  const result = MessageBubble({ message: { message_id: 11, sender_id: 1, message_type: "IMAGE", content: "Ảnh", media_urls: ["https://cdn.example.com/a.png"] }, viewerId: 1 });
+  expect(text(result)).not.toContain("Ảnh");
+});
+
+test("photos sent together stay in one block while a single photo stands alone", () => {
+  const names = (node: any): string[] => !node || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(names)
+    : [typeof node.type === "function" ? node.type.name : String(node.type), ...names(node.props?.children)];
+  const urls = ["https://cdn.example.com/1.png", "https://cdn.example.com/2.png", "https://cdn.example.com/3.png"];
+  const batch = names(MessageBubble({ message: { message_id: 20, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls }, viewerId: 1 }));
+  expect(batch.filter(n => n === "MediaBatch")).toHaveLength(1); expect(batch).not.toContain("SinglePhoto");
+  const single = names(MessageBubble({ message: { message_id: 21, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls.slice(0, 1) }, viewerId: 1 }));
+  expect(single).toContain("SinglePhoto"); expect(single).not.toContain("MediaBatch");
 });

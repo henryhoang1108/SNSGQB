@@ -34,7 +34,7 @@ export function ProfileHighlights({ owner, lecturer, points, proposed, badges }:
     { key: "rank", icon: "trophy", value: rank?.rank != null ? "#" + rank.rank : "–", label: "Hạng học kỳ",
       hint: rank?.top_percent != null ? `Top ${Number(rank.top_percent.toFixed(1))}%` : "Xem bảng xếp hạng", tone: "gold", route: "/game/leaderboard" },
     { key: "points", icon: "sparkle", value: points != null ? compact(points) : "–", label: "Điểm tích lũy", hint: "Dùng ở Cửa hàng", tone: "primary", route: "/cosmetics/shop" },
-    { key: "proposed", icon: "edit", value: proposed != null ? String(proposed) : "–", label: "Câu đã đề xuất", hint: "Xem phiên đề xuất", tone: "info", route: "/question/submissions" },
+    { key: "proposed", icon: "edit", value: proposed != null ? String(proposed) : "–", label: "Câu đã đề xuất", hint: "Xem đề xuất", tone: "info", route: "/question/submissions" },
   ];
   const tones = {
     flame: { bg: c.accentSoft, fg: c.warning }, gold: { bg: c.accentSoft, fg: c.accent },

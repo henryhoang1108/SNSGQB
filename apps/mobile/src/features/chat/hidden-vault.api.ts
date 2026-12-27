@@ -4,7 +4,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { pinSchema } from "./model";
 
 function assertOwner(owner: string) {
-  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 
 const unlockResponse = z.object({ expires_at: z.string().datetime({ offset: true }) });

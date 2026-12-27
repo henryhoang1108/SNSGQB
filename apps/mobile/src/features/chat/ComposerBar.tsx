@@ -61,6 +61,7 @@ export function ComposerBar({ composer, active, canSend, queueOffline = false, r
         </Pressable>}
     </View>
     {composer.uncertain && <AppButton compact icon="refresh" title="Kiểm tra trạng thái gửi" variant="ghost" loading={composer.busy} disabled={!active || composer.busy} onPress={() => { void composer.check(); }} />}
+    <Feedback tone="info" message={composer.error ? null : composer.notice} />
     <Feedback tone="error" message={composer.error} />
   </View>;
 }

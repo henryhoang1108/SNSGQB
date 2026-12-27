@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), useScrollTopState: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 // Screens are called as plain functions here, so the network store is read without React hooks.
 jest.mock("@/store/network.store", () => ({ ...jest.requireActual("@/store/network.store"),
   useNetworkStore: Object.assign((selector: (s: { online: boolean }) => unknown) => selector({ online: true }), { getState: () => ({ online: true }), setState: () => {} }) }));
@@ -174,4 +175,10 @@ test.each(["keep", "replace", "remove"] as const)("editing can %s the existing i
   if (action === "remove") attachment.props.onRemove();
   elements(row(props)).find(n => n.props?.title === "Lưu bình luận").props.onPress();
   expect(mutate.mock.calls[0]![0].action.mediaUrl).toBe(action === "replace" ? newUrl : action === "remove" ? "" : undefined);
+});
+
+test("deleted and hidden comments disappear instead of leaving a placeholder line", () => {
+  jest.mocked(useComments).mockReturnValue({ data: { pages: [{ items: [{ comment_id: 1, deleted: true }, { comment_id: 2, hidden: true }, { comment_id: 3, content: "Còn" }] }] } } as any);
+  const list = elements(CommentThread({ owner: "scope", target, sort: "newest", onReply: jest.fn() })).find(n => n.type === "FlatList");
+  expect(list.props.data.map((c: { comment_id: number }) => c.comment_id)).toEqual([3]);
 });

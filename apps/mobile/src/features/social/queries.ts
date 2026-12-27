@@ -41,6 +41,12 @@ export function usePost(id: number | null, enabled = true) {
   return useQuery({ queryKey: socialKeys.post(owner, id), enabled: enabled && !!owner && id != null,
     queryFn: ({ signal }) => getPost(owner!, id!, signal), retry: retryCatalog, staleTime: 30_000, networkMode: "always" });
 }
+/** Warms the cache for posts the feed is about to show; posts already cached and fresh are skipped. */
+export function prefetchPosts(ids: number[]) {
+  const owner = questionBankScope();
+  if (!owner) return;
+  for (const id of new Set(ids)) void queryClient.prefetchQuery({ queryKey: socialKeys.post(owner, id), queryFn: ({ signal }) => getPost(owner, id, signal), staleTime: 30_000 });
+}
 export function usePostCollection(collection: PostCollection, enabled = true) {
   const owner = useSocialOwner(); const focused = useIsFocused(); const online = useNetworkStore(state => state.online);
   return useInfiniteQuery({ queryKey: socialKeys.collection(owner, collection), enabled: !!owner && enabled && focused && online !== false,

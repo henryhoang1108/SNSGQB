@@ -25,7 +25,7 @@ const path = "/games/check-in";
 const submitting = new Set<string>();
 
 function assertOwner(owner: string) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 
 export async function getCheckInStatus(owner: string, signal?: AbortSignal) {
@@ -59,9 +59,9 @@ export function alreadyCheckedIn(error: unknown) {
 
 export function checkInError(error: unknown, writing = false) {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để điểm danh.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Hãy đăng nhập lại để điểm danh.";
     if (error.status === 403) return "Tài khoản hiện tại không có quyền điểm danh.";
-    if (error.status === 404) return "Không tìm thấy tài khoản để điểm danh. Hãy kiểm tra lại phiên đăng nhập.";
+    if (error.status === 404) return "Không tìm thấy tài khoản để điểm danh. Hãy đăng nhập lại.";
     if (writing && alreadyCheckedIn(error)) return "Bạn đã điểm danh hôm nay.";
     if (["NETWORK", "TIMEOUT"].includes(error.code) || error.status >= 500) {
       return writing ? "Chưa xác nhận được lượt điểm danh. Hãy tải lại trạng thái trước khi thử lại."

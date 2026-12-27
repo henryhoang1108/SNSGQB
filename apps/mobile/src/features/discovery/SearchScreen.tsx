@@ -12,6 +12,8 @@ import { useDebouncedSearch, useDeleteSavedSearch, useDiscoveryOwner, useRecordS
 import { searchLabels, searchSummary, searchDestination, type SearchType, type SearchResult } from "./model";
 import { discoveryError } from "./service";
 import { SearchFilter, filterIcons } from "./SearchFilter";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
+import { plainWording } from "@/utils/wording";
 export default function SearchScreen({ initialType = "ALL" }: { initialType?: SearchType }) {
   const owner = useDiscoveryOwner();
   return <ProtectedLayout>{owner ? <SearchBody key={`${owner}:${initialType}`} initialType={initialType} /> : <LoadingState />}</ProtectedLayout>;
@@ -53,7 +55,7 @@ export function SearchResultCard({ item, term, onOpen }: { item: SearchResult; t
         </View>
       </View>
       <View style={{ flexDirection: "row", gap: 10 }}>
-        {!!post?.content && <View style={{ flex: 1 }}><Highlight text={post.content} term={term} numberOfLines={3} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21 }} /></View>}
+        {!!post?.content && <View style={{ flex: 1 }}><Highlight text={post.post_type === "QUESTION_APPROVED_NOTIFICATION" || post.post_type === "LEADERBOARD_HONOR" ? plainWording(post.content) : post.content} term={term} numberOfLines={3} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21 }} /></View>}
         {thumb && <Image accessibilityLabel="Ảnh trong bài viết" source={{ uri: thumb }} style={{ width: 72, height: 72, borderRadius: 8, backgroundColor: c.surfaceMuted, marginLeft: post?.content ? 0 : undefined }} />}
       </View>
       {((post?.react_count ?? 0) > 0 || (post?.comment_count ?? 0) > 0) && <Text style={{ color: c.textMuted, fontSize: 12 }}>{dot((post?.react_count ?? 0) > 0 && `${post!.react_count} lượt thích`, (post?.comment_count ?? 0) > 0 && `${post!.comment_count} bình luận`)}</Text>}
@@ -121,8 +123,9 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
   const saved = useSavedSearches(); const record = useRecordSearch(); const remove = useDeleteSavedSearch();
   const confirm = (value = input) => { if (owner && value.trim().length >= 2) record.mutate({ owner, term: value }); };
   const pick = (value: string) => { setInput(value); confirm(value); };
+  const top = useBackToTop();
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
-    <FlatList data={waiting ? [] : entries} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={waiting ? [] : entries} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
     keyExtractor={entry => entry.key} contentContainerStyle={{ paddingTop: 12, paddingBottom: 32, flexGrow: 1 }}
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (term && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
     onEndReached={() => { if (!waiting && !grouped && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
@@ -151,6 +154,7 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
         <Text style={{ color: c.textPrimary, fontSize: 14, fontWeight: "600" }}>Xem tất cả</Text>
       </Pressable>}
     ListFooterComponent={!waiting && !grouped && query.hasNextPage ? <View style={{ paddingHorizontal: 16, paddingTop: 8 }}><AppButton icon="plus" title="Tải thêm kết quả" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => void query.fetchNextPage()} /></View> : undefined} />
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} />
   </SafeAreaView>;
 }
 

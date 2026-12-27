@@ -2,21 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { MenuAnchor } from "./components";
 import * as Clipboard from "expo-clipboard";
+import { Image } from "expo-image";
+import { isVideoUrl } from "@/features/social/PostVideo";
+import { useVideoThumbnail } from "@/features/social/video-thumbnail";
 import { Icon, type IconName } from "@/components/design";
 import { showToast } from "@/components/Toast";
 import { useAppTheme } from "@/theme/useAppTheme";
-import type { Message } from "./model";
+import { isMediaMessage, messageCaption, recalledText, type Message } from "./model";
 
 export type MessageAction = "reply" | "copy" | "hide" | "recall";
 export function messageActions(message: Message, viewerId?: number): MessageAction[] {
   if (message.message_type === "SYSTEM") return [];
   const actions: MessageAction[] = [];
-  if (!message.revoked) { actions.push("reply"); if (message.content?.trim()) actions.push("copy"); }
+  if (!message.revoked) { actions.push("reply"); if (messageCaption(message)?.trim()) actions.push("copy"); }
   actions.push("hide");
   if (!message.revoked && viewerId != null && message.sender_id === viewerId) actions.push("recall");
   return actions;
 }
-const preview = (m: Message) => m.content?.trim() || (m.message_type === "IMAGE" ? "Ảnh" : m.message_type === "VIDEO" ? "Video" : m.message_type === "GIF" ? "GIF" : "Tệp đính kèm");
+const preview = (m: Message) => messageCaption(m)?.trim() || (m.message_type === "IMAGE" ? "Ảnh" : m.message_type === "VIDEO" ? "Video" : m.message_type === "GIF" ? "GIF" : "Tệp đính kèm");
 
 /**
  * Messenger-style long press: the screen dims, the pressed message is lifted above it, and a row of actions sits at the bottom.
@@ -64,9 +67,17 @@ function PressOverlay({ message, own, anchor, closing, busy, onClose, children }
     if (panelTop < top) { panelTop = top; bubbleTop = top + panel + gap; }
   }
   const side = own ? { right: 12 } : { left: Math.max(12, anchor?.x ?? 48) };
-  const bubble = <View onLayout={event => setCopy(event.nativeEvent.layout.height)} style={{ maxWidth: width * 0.78, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: message.revoked ? c.surface : own ? c.primaryDark : c.surfaceMuted }}>
-    <Text numberOfLines={10} style={{ color: own && !message.revoked ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21, fontStyle: message.revoked ? "italic" : "normal" }}>
-      {message.revoked ? "Tin nhắn đã được thu hồi" : preview(message)}</Text>
+  const media = !message.revoked && isMediaMessage(message) ? (message.media_urls ?? []).find(isVideoUrl) : undefined;
+  const caption = messageCaption(message);
+  const bubble = media ? <View onLayout={event => setCopy(event.nativeEvent.layout.height)} style={{ maxWidth: width * 0.78, gap: 4, alignItems: own ? "flex-end" : "flex-start" }}>
+    {caption && <View style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: own ? c.primaryDark : c.surfaceMuted }}>
+      <Text numberOfLines={6} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{caption}</Text>
+    </View>}
+    <LiftedMedia uri={media} type={message.message_type} width={Math.min(anchor?.width ?? 220, width * 0.78)} height={caption ? undefined : anchor?.height} />
+  </View> : message.revoked ? <View onLayout={event => setCopy(event.nativeEvent.layout.height)} style={{ maxWidth: width * 0.78, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
+    <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{recalledText(message, own)}</Text>
+  </View> : <View onLayout={event => setCopy(event.nativeEvent.layout.height)} style={{ maxWidth: width * 0.78, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: own ? c.primaryDark : c.surfaceMuted }}>
+    <Text numberOfLines={10} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{preview(message)}</Text>
   </View>;
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] });
   return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={close}>
@@ -78,6 +89,17 @@ function PressOverlay({ message, own, anchor, closing, busy, onClose, children }
           shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8, transform: [{ scale }] }}>{children}</Animated.View>
     </Animated.View>
   </Modal>;
+}
+/** The lifted copy shows the photo itself, as Messenger does, never a word standing in for it. */
+function LiftedMedia({ uri, type, width, height }: { uri: string; type?: string | null; width: number; height?: number }) {
+  const { colors: c } = useAppTheme();
+  const video = type === "VIDEO"; const thumb = useVideoThumbnail(video ? uri : null, video);
+  const source = video ? thumb : uri; const size = { width, height: Math.min(height && height > 40 ? height : width, 320) };
+  return <View style={{ ...size, borderRadius: 16, overflow: "hidden", backgroundColor: video ? "#000" : c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+    {source ? <Image source={{ uri: source }} cachePolicy="memory" autoplay={false} contentFit="cover" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} />
+      : <Icon name={video ? "play" : "image"} size={26} color={video ? "#fff" : c.textMuted} />}
+    {video && source && <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}><Icon name="play" size={20} color="#fff" /></View>}
+  </View>;
 }
 function ActionRow({ children }: { children: React.ReactNode }) {
   return <View style={{ flexDirection: "row", paddingHorizontal: 4 }}>{children}</View>;

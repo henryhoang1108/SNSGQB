@@ -145,7 +145,7 @@ test.each([
   [403, "2006", "Bạn không có quyền duyệt"],
   [403, "PROMPT_REFUSED", "Yêu cầu bị từ chối"],
   [404, "2001", "Không tìm thấy câu hỏi"],
-  [409, "SESSION_REVIEW_FINALIZED", "Phiên đã chốt"],
+  [409, "SESSION_REVIEW_FINALIZED", "Đề xuất đã chốt"],
 ] as const)("refinement passes through HTTP %s (%s) with a user-facing message", async (status, code, message) => {
   const error = new ApiError(code, "Backend message", status);
   jest.mocked(api.post).mockRejectedValueOnce(error);
@@ -262,7 +262,7 @@ test("account switches invalidate a pending result and close the old refinement"
 test("resolved sessions and accounts without lecturer access have no AI action", async () => {
   jest.mocked(api.get).mockResolvedValue({ ...initial, session_status: "RESOLVED" });
   await render(<ReviewDetailScreen />);
-  await until(() => expect(feedbackMessages()).toContain("Phiên đã chốt kết quả xét duyệt."));
+  await until(() => expect(feedbackMessages()).toContain("Đề xuất đã chốt kết quả xét duyệt."));
   expect(button("Tinh chỉnh bằng AI")).toBeUndefined();
   await act(async () => useAuthStore.setState({ user: { ...teacher, role: "STUDENT" } }));
   expect(button("Tinh chỉnh bằng AI")).toBeUndefined();
@@ -284,7 +284,7 @@ test("queue filters by assigned class and search, changes pages in both directio
   await until(() => expect(button("OS-A · 20251")).toBeDefined());
   await press("OS-A · 20251");
   await press("Tiêu đề A–Z");
-  await act(async () => field("Tìm theo tiêu đề, mã phiên, môn hoặc lớp")!.props.onChangeText(" OS "));
+  await act(async () => field("Tìm theo tiêu đề, mã đề xuất, môn hoặc lớp")!.props.onChangeText(" OS "));
   const filters = { q: "OS", course_class_id: 7, sort_by: "title", limit: 10 };
   await until(() => expect(api.get).toHaveBeenCalledWith("/lecturer/sessions/reviewable", filters, expect.anything()));
   await until(() => expect(button("Trang sau")?.props.disabled).toBe(false));
@@ -350,7 +350,7 @@ test("batch decisions use selected IDs and completion requires confirmation then
   expect(api.post).toHaveBeenCalledWith("/lecturer/sessions/reject", { question_ids: [21,22], rejection_code: "INCORRECT_ANSWER", reason: "Đọc lại lời giải" }, { skipRefresh: true });
   await press("Hoàn tất xét duyệt");
   expect(closed).toBe(false);
-  await act(async () => jest.mocked(Alert.alert).mock.lastCall![2]!.find(b => b.text === "Chốt phiên")!.onPress!());
+  await act(async () => jest.mocked(Alert.alert).mock.lastCall![2]!.find(b => b.text === "Chốt kết quả")!.onPress!());
   await until(() => expect(button("Hoàn tất xét duyệt")).toBeUndefined());
   expect(button("Sửa câu 1")).toBeUndefined();
   expect(button("Duyệt câu 1")).toBeUndefined();

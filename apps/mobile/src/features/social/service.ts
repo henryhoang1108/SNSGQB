@@ -6,7 +6,7 @@ import { questionBankScope } from "@/features/questionbank/selection.store";
 import { canWriteLecturerNote, commentSort, commentTargetType, matchesCommentTarget, isUnavailableComment, type Comment, type CommentSort, type CommentTarget, commentPageSchema, commentSchema, commentWriteSchema, createPostSchema, type CreatePost, feedPageSchema, isMine, lecturerNoteSchema, postPageSchema, postSchema, updatePostSchema, reactionResponseSchema, reactionRequestSchema, type ReactionTarget, type ReactionType, nextCursor, type PostWrite } from "./model";
 import { assertNotBlocked } from "@/features/relationships/service";
 export function assertSocialOwner(owner: string | null) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T { const result = schema.safeParse(raw); if (!result.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi mạng xã hội không hợp lệ.", 200); return result.data; }
@@ -177,7 +177,7 @@ export async function writeSocial(owner: string, action: SocialAction) {
 export function socialError(error: unknown) {
   if (error instanceof ApiError) {
     if (["NETWORK", "TIMEOUT", "UNCERTAIN"].includes(error.code)) return "Kết quả thao tác có thể chưa xác định. Không gửi lại ngay; hãy tải lại dữ liệu để kiểm tra.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
     if (error.status === 403) return "Không có quyền truy cập/thao tác, bài viết riêng tư hoặc tài khoản bị chặn.";
     if (error.status === 404) return "Bài viết/bình luận không còn tồn tại hoặc không được phép xem.";
   }

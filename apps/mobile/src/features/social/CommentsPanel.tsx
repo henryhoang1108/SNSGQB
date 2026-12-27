@@ -19,6 +19,7 @@ import { SocialImage } from "./components";
 import { CommentAttachment, CommentImageButton, CommentImagePreview, useCommentUpload } from "./CommentAttachment";
 import { confirmDiscardChanges } from "@/hooks/useUnsavedChanges";
 import { showActionSheet } from "@/components/actionSheet";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 /**
  * Comments laid out like a social feed: replies open inline under their comment instead of on a separate page,
@@ -112,9 +113,10 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
     : parentId == null || (parent?.comment_id === parentId && matchesCommentTarget(parent, target) && !isUnavailableComment(parent)));
   const busy = mutation.isPending || upload.uploading;
   const offline = useNetworkStore(state => state.online) === false;
-  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
+  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id))).filter(row => !isUnavailableComment(row));
+  const top = useBackToTop();
   return <View style={{ flex: 1 }}>
-    <FlatList data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
       ListHeaderComponent={query.error && !(offline && query.data) ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />
         : <QueuedComments target={target} parentId={parentId} />}
@@ -152,6 +154,7 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
       {countWords(content) > 400 && <Text style={{ color: countWords(content) > 500 ? c.danger : c.warning, fontSize: 11, textAlign: "right" }}>{countWords(content)}/500 từ</Text>}
       <Feedback tone="error" message={error || (mutation.error && mutation.variables?.owner === owner ? socialError(mutation.error) : null)} />
     </View>
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={12} />
   </View>;
 }
 
@@ -250,7 +253,7 @@ function InlineReplies({ owner, target, parent, depth, onReply, expandedIds, onT
   const query = useComments(target, parent.comment_id ?? undefined, "oldest", parent);
   const seen = new Set<number>();
   const denied = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
-  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? parent.replies ?? []).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id)));
+  const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? parent.replies ?? []).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id))).filter(row => !isUnavailableComment(row));
   return <View style={{ marginLeft: depth > 2 ? -34 : 0, paddingTop: 2 }}>
     {rows.map((reply, i) => <CommentRow key={reply.comment_id ?? `reply:${i}`} owner={owner} target={target} comment={reply} onReply={onReply} depth={depth} expandedIds={expandedIds} onToggleReplies={onToggleReplies} />)}
     {query.isPending && !rows.length && <Text style={{ color: c.textMuted, fontSize: 12.5, paddingVertical: 4 }}>Đang tải phản hồi…</Text>}

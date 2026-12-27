@@ -10,7 +10,7 @@ import { conversationsSchema, messagesSchema, conversationDetailSchema, memberSc
 import { assertHiddenVaultGrant, guardHiddenConversation, hiddenVaultError, isKnownHiddenConversation, markConversationUnhidden, markHiddenConversations, observeHiddenLocked, useHiddenVault } from "./hidden-vault";
 import { directPeerKey } from "./message-cache";
 export function assertChatOwner(owner: string | null) {
-  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
 }
 function validId(id: number) { if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Đường dẫn không hợp lệ. Hãy mở lại từ danh sách."); }
 function parse<Schema extends z.ZodTypeAny>(schema: Schema, raw: unknown): z.output<Schema> { const value = schema.safeParse(raw); if (!value.success) throw new ApiError("INVALID_RESPONSE", "Phản hồi chat không hợp lệ.", 200); return value.data; }
@@ -224,7 +224,7 @@ export function chatError(error: unknown, context?: "direct") {
     if (error.code === "USER_IS_BLOCKED") return "Không thể nhắn tin do có quan hệ chặn giữa hai tài khoản.";
     if (error.code === "HIDDEN_CHAT_LOCKED") return "Hội thoại đang ở kho ẩn đã khóa. Mở khóa kho trò chuyện rồi thử lại.";
     if (error.code === "GROUP_MEMBER_REMOVED" || error.code === "GROUP_MEMBER_INACTIVE") return "Bạn không còn là thành viên đang hoạt động của nhóm này.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.";
     if (error.status === 403) {
       // A bare 403 does not identify a block, friendship requirement or membership state.
       // Numeric business codes are deployment-specific; retain the server's actual explanation.

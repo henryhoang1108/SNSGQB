@@ -232,15 +232,15 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const version = getSessionVersion();
   let sentToken = currentAccessToken();
   function assertSession() {
-    if (!options.skipAuth && version !== getSessionVersion()) throw new Error("Phiên đăng nhập đã thay đổi.");
+    if (!options.skipAuth && version !== getSessionVersion()) throw new Error("Tài khoản đăng nhập đã thay đổi.");
   }
   if (!publicApi && isKnownExpiredToken(sentToken)) {
-    if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
+    if (options.skipRefresh) throw new ApiError("SESSION_EXPIRED", "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.", 401);
     const renewed = await refreshOnce();
     assertSession();
     if (!renewed || isKnownExpiredToken(renewed)) {
       onUnauthorized();
-      throw new ApiError("SESSION_EXPIRED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
+      throw new ApiError("SESSION_EXPIRED", "Bạn đã bị đăng xuất. Vui lòng đăng nhập lại.", 401);
     }
   }
   sentToken = currentAccessToken();
@@ -253,7 +253,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     assertSession();
     if (!newToken) {
       onUnauthorized();
-      throw new ApiError("9998", "Phiên đăng nhập đã hết hạn", 401);
+      throw new ApiError("9998", "Bạn đã bị đăng xuất", 401);
     }
     response = await rawRequest(path, options);
     assertSession();

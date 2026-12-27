@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), useScrollTopState: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 jest.mock("react", () => {
   const cells: any[] = []; let cursor = 0;
   const cell = (initial: any) => { const index = cursor++; if (!(index in cells)) cells[index] = typeof initial === "function" ? initial() : initial; return index; };
@@ -122,13 +123,13 @@ test("video playback is opt-in, validates HTTPS, and never sends the API bearer 
   const media = { type: "VIDEO" as const, url: "https://example.invalid/video.mp4" };
   const renderVideo = (active = true) => { hooks.begin(); return PostVideo({ media, active }); };
   const first = renderVideo(); expect(nodes(first).some(node => node.type === "NativeVideoPlayer")).toBe(false);
-  nodes(first).find(node => node.props?.title === "Phát video").props.onPress(); const player = renderVideo(); expect(player.type).toBe("NativeVideoPlayer"); expect(player.props).not.toHaveProperty("headers");
+  nodes(first).find(node => node.props?.accessibilityLabel?.startsWith("Phát")).props.onPress(); const player = renderVideo(); expect(player.type).toBe("NativeVideoPlayer"); expect(player.props).not.toHaveProperty("headers");
   expect(nodes(renderVideo(false)).some(node => node.type === "NativeVideoPlayer")).toBe(false);
   expect(isVideoUrl("javascript:alert(1)")).toBe(false); expect(isVideoUrl("http://example.invalid/file")).toBe(false); expect(isVideoUrl("https://name:secret@example.invalid/file")).toBe(false);
 });
 test("background, blur and account changes immediately remove the video player", () => {
   const media = { url: "https://example.invalid/lecture.mp4" }; const renderVideo = () => { hooks.begin(); return PostVideo({ media }); };
-  nodes(renderVideo()).find(node => node.props?.title === "Phát video").props.onPress(); expect(renderVideo().type).toBe("NativeVideoPlayer");
+  nodes(renderVideo()).find(node => node.props?.accessibilityLabel?.startsWith("Phát")).props.onPress(); expect(renderVideo().type).toBe("NativeVideoPlayer");
   jest.mocked(useIsFocused).mockReturnValue(false); expect(renderVideo().type).not.toBe("NativeVideoPlayer");
   jest.mocked(useIsFocused).mockReturnValue(true); jest.mocked(questionBankScope).mockReturnValue("other"); expect(renderVideo().type).not.toBe("NativeVideoPlayer");
   jest.mocked(useEffect).mock.calls[0]![0](); jest.mocked(AppState.addEventListener).mock.calls[0]![1]("background"); expect(renderVideo().type).not.toBe("NativeVideoPlayer");

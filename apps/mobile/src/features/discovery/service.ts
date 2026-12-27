@@ -5,7 +5,7 @@ import { useNetworkStore, OfflineError } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { id, searchType, searchPageSchema, notificationPageSchema, readAck, type SearchType } from "./model";
 export function assertDiscoveryOwner(owner: string) {
-  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi.", 0);
+  if (owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi.", 0);
   if (useNetworkStore.getState().online === false) throw new OfflineError();
 }
 export function parseResponse<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.output<S> {

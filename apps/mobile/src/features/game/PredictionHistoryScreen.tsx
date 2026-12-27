@@ -16,8 +16,8 @@ const gameLabels = new Map([
   ["GAME_6_LLM_IDENTIFICATION", "Game 6 · Nhận diện câu hỏi do AI tạo"],
 ]);
 const targetLabels = new Map([
-  ["COURSE_CLASS", "Lớp học phần"], ["SESSION", "Phiên đề xuất"],
-  ["SUBJECT", "Môn học"], ["GAME6_SESSION", "Phiên Game 6"],
+  ["COURSE_CLASS", "Lớp học phần"], ["SESSION", "Đề xuất"],
+  ["SUBJECT", "Môn học"], ["GAME6_SESSION", "Lượt Game 6"],
 ]);
 const dataLabels = new Map([
   ["predicted_count", "Số lượng dự đoán"], ["actual_count", "Số lượng thực tế"],

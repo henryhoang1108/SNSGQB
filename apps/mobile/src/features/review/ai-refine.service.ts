@@ -35,14 +35,14 @@ export async function refineQuestion(owner: string, questionId: number, input: R
 export function refineError(error: unknown) {
   if (error instanceof OfflineError) return "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
   if (!(error instanceof ApiError)) return "Chưa gửi được yêu cầu tinh chỉnh. Kiểm tra nội dung rồi thử lại.";
-  if (error.status === 409 || error.code === "SESSION_REVIEW_FINALIZED") return "Phiên đã chốt kết quả duyệt. Không thể tinh chỉnh thêm.";
+  if (error.status === 409 || error.code === "SESSION_REVIEW_FINALIZED") return "Đề xuất đã chốt kết quả duyệt. Không thể tinh chỉnh thêm.";
   if (error.status === 404 || ["2001", "QUESTION_NOT_FOUND"].includes(error.code)) return "Không tìm thấy câu hỏi.";
   if (error.status === 403) return error.code === "2006" || error.code === "REVIEW_PERMISSION_DENIED"
     ? "Bạn không có quyền duyệt câu hỏi này."
     : "Yêu cầu bị từ chối. Kiểm tra quyền duyệt và nội dung lời nhắc.";
-  if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.";
+  if (error.status === 401) return "Bạn đã bị đăng xuất. Đăng nhập lại để tiếp tục.";
   if (error.code === "REFINE_PENDING") return "Câu hỏi này đang được tinh chỉnh. Vui lòng chờ.";
-  if (error.code === "SESSION_CHANGED") return "Phiên đăng nhập đã thay đổi.";
+  if (error.code === "SESSION_CHANGED") return "Tài khoản đăng nhập đã thay đổi.";
   if (error.code === "INVALID_RESPONSE") return "Không đọc được kết quả từ AI. Vui lòng thử lại.";
   if (error.status === 400) return "Yêu cầu tinh chỉnh không hợp lệ. Kiểm tra nội dung rồi thử lại.";
   if (error.code === "TIMEOUT") return "AI phản hồi quá lâu (hơn 3 phút). Bấm thử lại sẽ gửi một yêu cầu mới; nên viết yêu cầu ngắn gọn hơn.";
@@ -77,10 +77,10 @@ export function applyError(error: unknown) {
   if (!(error instanceof ApiError)) return "Chưa xử lý được bản AI. Vui lòng thử lại.";
   if (error.status === 422) return "Bản AI có cảnh báo kiểm định. Hãy xác nhận đã tự rà soát rồi áp dụng lại.";
   if (error.status === 412) return "Câu hỏi đã thay đổi sau khi gửi yêu cầu. Hãy tinh chỉnh lại để có bản mới.";
-  if (error.status === 409) return "Phiên đã chốt hoặc bản AI này đã được xử lý.";
+  if (error.status === 409) return "Đề xuất đã chốt hoặc bản AI này đã được xử lý.";
   if (error.status === 404) return "Không tìm thấy câu hỏi.";
   if (error.status === 403) return "Bạn không có quyền duyệt câu hỏi này.";
   if (error.status === 400) return "Không tìm thấy bản chỉnh sửa AI này.";
-  if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.";
+  if (error.status === 401) return "Bạn đã bị đăng xuất. Đăng nhập lại để tiếp tục.";
   return "Chưa xử lý được bản AI. Vui lòng thử lại.";
 }

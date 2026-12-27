@@ -77,12 +77,12 @@ test("profile update failure is retained without accepting the uploaded URL as a
 
 test("a stale session cannot open the system picker", async () => {
   const operation = mutation(); jest.mocked(getAuthSessionVersion).mockReturnValue(2);
-  await expect(operation.mutationFn("AVATAR")).rejects.toThrow("phiên đăng nhập thay đổi"); expect(Picker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  await expect(operation.mutationFn("AVATAR")).rejects.toThrow("tài khoản đăng nhập thay đổi"); expect(Picker.launchImageLibraryAsync).not.toHaveBeenCalled();
 });
 
 test("logout while choosing an image prevents reading or uploading it", async () => {
   jest.mocked(Picker.launchImageLibraryAsync).mockImplementationOnce(async () => { jest.mocked(getAuthSessionVersion).mockReturnValue(2); return { canceled: false, assets: [asset] }; });
-  await expect(mutation().mutationFn("COVER")).rejects.toThrow("phiên đăng nhập thay đổi"); expect(fetchMock).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled();
+  await expect(mutation().mutationFn("COVER")).rejects.toThrow("tài khoản đăng nhập thay đổi"); expect(fetchMock).not.toHaveBeenCalled(); expect(uploadMedia).not.toHaveBeenCalled();
 });
 
 test("unmounting aborts a pending picker operation before it can upload or write a profile", async () => {
@@ -95,5 +95,5 @@ test("unmounting aborts a pending picker operation before it can upload or write
 
 test("changing account during the profile write cannot restore its image to the new session", async () => {
   jest.mocked(updateMyProfile).mockImplementationOnce(async () => { jest.mocked(getAuthSessionVersion).mockReturnValue(2); return profile; });
-  await expect(mutation().mutationFn("AVATAR")).rejects.toThrow("phiên đăng nhập thay đổi"); expect(acceptProfile).not.toHaveBeenCalled();
+  await expect(mutation().mutationFn("AVATAR")).rejects.toThrow("tài khoản đăng nhập thay đổi"); expect(acceptProfile).not.toHaveBeenCalled();
 });

@@ -12,6 +12,7 @@ import { listLabels, type RelationList } from "./model";
 import { relationRows, sortPeople, type PeopleOrder } from "./list.model";
 import { relationshipError } from "./service";
 import { PersonCard } from "./components";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 const listIcons: Record<RelationList, IconName> = {
   friends: "people", received: "groupAdd", sent: "send", following: "person", followers: "heart", blocked: "lock",
@@ -22,6 +23,7 @@ const emptyTitles: Record<RelationList, string> = {
 };
 
 export default function RelationshipListsScreen() {
+  const top = useBackToTop();
   const params = useLocalSearchParams<{ kind?: string }>();
   const kind: RelationList = params.kind && Object.hasOwn(listLabels, params.kind) ? params.kind as RelationList : "friends";
   const query = useRelationList(kind); const owner = useRelationOwner(); const focused = useIsFocused();
@@ -36,7 +38,7 @@ export default function RelationshipListsScreen() {
   const currentSession = () => focused && !!owner && owner === questionBankScope();
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: listLabels[kind] }} />
-    <FlatList key={scope ?? "no-session"} data={rows} showsVerticalScrollIndicator={false}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} key={scope ?? "no-session"} data={rows} showsVerticalScrollIndicator={false}
       keyExtractor={(row, index) => row.person.user_id != null ? String(row.person.user_id) : `missing:${index}`}
       contentContainerStyle={{ padding: 20, paddingTop: 16, paddingBottom: 32, gap: 10, flexGrow: 1, width: "100%", maxWidth: 640, alignSelf: "center" }}
       refreshControl={<RefreshControl refreshing={!!query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
@@ -75,5 +77,6 @@ export default function RelationshipListsScreen() {
         </Pressable>)}
       </ScrollView>
     </SocialSheet>}
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} />
   </SafeAreaView>;
 }

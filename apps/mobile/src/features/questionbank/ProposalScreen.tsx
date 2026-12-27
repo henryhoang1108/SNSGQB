@@ -37,7 +37,7 @@ export default function ProposalScreen() {
   }, [scope, item?.course_class_id, result]);
   usePreventRemove(!!draft && !allowLeave && !!scope, ({ repeat }) => {
     if (scope !== questionBankScope()) { setAllowLeave(true); repeat(); return; }
-    Alert.alert("Bản nháp chưa gửi", "Bản nháp được giữ trong bộ nhớ phiên này. Rời màn hình?", [
+    Alert.alert("Bản nháp chưa gửi", "Bản nháp được giữ trong máy cho tới khi bạn đóng app. Rời màn hình?", [
       { text: "Ở lại", style: "cancel" },
       { text: "Rời màn hình", onPress: () => { setAllowLeave(true); repeat(); } },
     ]);
@@ -60,20 +60,19 @@ export default function ProposalScreen() {
     <AppCard>
       <SubmissionStatus status={result.status} />
       {result.session_code && <Text selectable style={{ ...typography.heading, color: c.textPrimary }}>{result.session_code}</Text>}
-      {result.session_id != null && <Text style={{ color: c.textMuted }}>Mã phiên: {result.session_id}</Text>}
+      {result.session_id != null && <Text style={{ color: c.textMuted }}>Mã đề xuất: {result.session_id}</Text>}
       {result.question_count != null && <Text style={{ color: c.textPrimary }}>{result.question_count} câu hỏi</Text>}
       {result.semester_name && <Text style={{ color: c.textMuted }}>{result.semester_name}</Text>}
     </AppCard>
-    <Feedback tone="info" message="Phát hiện sai sót? Bạn vẫn sửa được phiên khi giảng viên chưa bắt đầu duyệt." />
+    <Feedback tone="info" message="Phát hiện sai sót? Bạn vẫn sửa được đề xuất khi giảng viên chưa bắt đầu duyệt." />
     {result.session_id != null && <AppButton icon="edit" title="Xem lại & chỉnh sửa" onPress={() => router.replace({ pathname: "/question/submission", params: { sessionId: String(result.session_id) } })} />}
     <AppButton icon="exam" title="Xem đề xuất của tôi" variant={result.session_id != null ? "secondary" : "primary"} onPress={() => router.replace("/question/submissions")} />
-    <AppButton icon="book" title="Về ngân hàng câu hỏi" variant="secondary" onPress={() => router.replace("/(tabs)/questions")} />
   </ScreenContainer>;
-  if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo phiên đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
+  if (!item || !draft) return <ScreenContainer><ProposalHeading title="Tạo đề xuất" description="Chọn lớp học phần trước khi soạn câu hỏi." /><EmptyState title="Chưa chọn lớp học phần" /><AppButton icon="people" title="Chọn lớp" onPress={() => router.replace("/question/classes")} /></ScreenContainer>;
   const differentClass = draft.course_class_id !== item.course_class_id;
   const questionsReady = draft.questions.filter(question => proposalQuestionSchema.safeParse(question).success).length;
   return <ScreenContainer onScroll={sticky.onScroll} overlay={sticky.overlay}>
-    <ProposalHeading title="Tạo phiên đề xuất" description="Thông tin phiên, câu hỏi và đáp án của bạn." />
+    <ProposalHeading title="Tạo đề xuất" description="Thông tin đề xuất, câu hỏi và đáp án của bạn." />
     <AppCard style={{ padding: 18, gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><View style={{ flex: 1 }}><ProposalSection title={item.class_code || "Lớp học phần"} detail={[item.subject_name || item.subject_code, item.semester_name].filter(Boolean).join(" · ")} icon="people" /></View><AppButton compact title="Đổi lớp" variant="ghost" disabled={mutation.isPending} onPress={() => router.push("/question/classes")} /></View>
       {item.can_propose !== true && <Feedback tone="info" message="Lớp này chưa được phép gửi đề xuất." />}

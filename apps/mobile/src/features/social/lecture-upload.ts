@@ -56,7 +56,7 @@ export async function uploadLectureVideo(owner: string, upload: LectureUpload, s
   // Repeating PUT with the same UUID and metadata resumes even if the first response was lost.
   const status = statusSchema.parse(await api.put(path, upload.metadata, { signal }));
   assertLecturer(owner, signal);
-  if (status.id != null && status.id !== upload.id) throw new Error("Máy chủ trả về phiên tải video khác.");
+  if (status.id != null && status.id !== upload.id) throw new Error("Máy chủ trả về lượt tải video khác.");
   if (status.media) return status.media;
   if (!status.part_size) throw new Error("Máy chủ chưa cung cấp kích thước phần video.");
   const size = upload.metadata.file_size;

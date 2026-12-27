@@ -78,3 +78,19 @@ export function canRemoveMember(actor: Member, target: Member) {
   if (actor.user_id == null || target.user_id == null || actor.user_id === target.user_id) return false;
   return actor.role === "CHIEF" && (target.role === "VILLAGE_ELDER" || target.role === "VILLAGER") || actor.role === "VILLAGE_ELDER" && target.role === "VILLAGER";
 }
+
+const MEDIA_TYPES = new Set(["IMAGE", "VIDEO", "GIF"]);
+const PLACEHOLDER = /^\[?\s*(ảnh|hình ảnh|hình|image|photo|video|gif|tệp đính kèm|đã gửi (một|1) (ảnh|video|gif))\s*\]?$/iu;
+/** Photo, video and GIF messages may come back with a stand-in caption such as "Ảnh"; it is not text the sender typed. */
+export function messageCaption(message: { content?: string | null; message_type?: string | null }) {
+  const text = message.content?.trim();
+  if (!text) return null;
+  return message.message_type && MEDIA_TYPES.has(message.message_type) && PLACEHOLDER.test(text) ? null : message.content!;
+}
+export const isMediaMessage = (message: { message_type?: string | null }) => !!message.message_type && MEDIA_TYPES.has(message.message_type);
+/** Same file even if the server hands back a re-signed link: compare origin and path, not the query string. */
+export function sameMediaUrl(a: string, b: string) {
+  try { const x = new URL(a), y = new URL(b); return x.origin === y.origin && x.pathname === y.pathname; } catch { return a === b; }
+}
+/** One wording for every recalled message, whether it held text, a photo, a video or a GIF. */
+export const recalledText = (message: { sender_name?: string | null }, own: boolean) => own ? "Bạn đã thu hồi một tin nhắn" : `${message.sender_name ?? "Thành viên"} đã thu hồi một tin nhắn`;

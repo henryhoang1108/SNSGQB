@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Text, View } from "react-native";
 import type { ColorValue, StyleProp, ViewStyle } from "react-native";
@@ -50,33 +50,39 @@ export function Icon({ name, color, size = 20 }: { name: IconName; color?: Color
   const { colors: c } = useAppTheme();
   return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}><SymbolView name={names[name]} tintColor={color ?? c.textPrimary} size={size} weight={symbolWeight} style={{ width: size, height: size }} /></View>;
 }
+/**
+ * "Reduce motion" is read once for the whole app and kept up to date, so screens and list rows
+ * never sit invisible waiting for the system to answer before they fade in.
+ */
+let reducedMotion: boolean | null = null;
+const motionListeners = new Set<() => void>();
+const setReducedMotion = (value: boolean) => { if (reducedMotion === value) return; reducedMotion = value; motionListeners.forEach(listener => listener()); };
+try {
+  void AccessibilityInfo.isReduceMotionEnabled?.().then(value => { if (reducedMotion == null) setReducedMotion(value); }).catch(() => setReducedMotion(false));
+  AccessibilityInfo.addEventListener?.("reduceMotionChanged", setReducedMotion);
+} catch { reducedMotion = false; }
+const subscribeMotion = (listener: () => void) => { motionListeners.add(listener); return () => { motionListeners.delete(listener); }; };
+/** True while the system has not answered yet, so nothing animates by surprise. */
 export function useReducedMotionPreference() {
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    let active = true;
-    let changed = false;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active && !changed) setReduced(value); }).catch(() => { });
-    const listener = AccessibilityInfo.addEventListener("reduceMotionChanged", value => { changed = true; setReduced(value); });
-    return () => { active = false; listener.remove(); };
-  }, []);
-  return reduced;
+  return useSyncExternalStore(subscribeMotion, () => reducedMotion ?? true, () => true);
 }
-export function MotionView({ children, style, delay = 0, trigger }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number; trigger?: string }) {
-  const progress = useRef(new Animated.Value(0)).current;
+/**
+ * A short fade-and-rise when content first appears. `animate={false}` shows it straight away:
+ * list rows that scroll into view must not blink in after the first screenful.
+ */
+export function MotionView({ children, style, delay = 0, trigger, animate = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number; trigger?: string; animate?: boolean }) {
+  const progress = useRef(new Animated.Value(animate && reducedMotion === false ? 0 : 1)).current;
+  const first = useRef(true);
   useEffect(() => {
-    let active = true;
-    let changed = false;
-    progress.setValue(0);
-    const reveal = (reduced: boolean) => {
-      if (!active) return;
-      if (reduced) { progress.stopAnimation(); progress.setValue(1); }
-      else Animated.timing(progress, { toValue: 1, duration: 240, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    };
-    const listener = AccessibilityInfo.addEventListener("reduceMotionChanged", reduced => { changed = true; reveal(reduced); });
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => { if (!changed) reveal(reduced); }).catch(() => { if (active) progress.setValue(1); });
-    return () => { active = false; listener.remove(); progress.stopAnimation(); };
-  }, [progress, delay, trigger]);
-  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+    const wasFirst = first.current; first.current = false;
+    // Only a known "motion is fine" plays the animation; unknown or reduced shows the content at once.
+    if (!animate || reducedMotion !== false) { progress.stopAnimation(); progress.setValue(1); return; }
+    if (!wasFirst) progress.setValue(0);
+    const run = Animated.timing(progress, { toValue: 1, duration: 180, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [progress, delay, trigger, animate]);
+  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}>{children}</Animated.View>;
 }
 export function Brand({ small = false }: { small?: boolean }) {
   const { colors: c } = useAppTheme();

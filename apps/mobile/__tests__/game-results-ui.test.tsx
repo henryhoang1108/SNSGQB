@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), useScrollTopState: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -30,7 +31,7 @@ jest.mock("@/components/design", () => ({ Icon: "Icon" }));
 jest.mock("@/hooks/useDebouncedSearch", () => ({ useDebouncedSearch: (value: string) => value.trim() }));
 jest.mock("@/features/questionbank/selection.store", () => ({ questionBankScope: () => mockOwner }));
 jest.mock("@/features/questionbank/submissions.queries", () => ({
-  useMySubmissions: () => ({ data: { pages: [{ contents: [{ session_id: 41, title: "Phiên do tôi đề xuất" }] }] } }),
+  useMySubmissions: () => ({ data: { pages: [{ contents: [{ session_id: 41, title: "Đề xuất của tôi" }] }] } }),
 }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: (state: { user: { role: string } }) => unknown) => selector({ user: { role: "STUDENT" } }) }));
@@ -39,9 +40,9 @@ jest.mock("@/features/questionbank/queries", () => ({
   useCatalogScope: () => mockOwner,
   useSubjects: () => ({ data: [{ subject_id: 11, code: "DB", name: "Cơ sở dữ liệu" }, { subject_id: 22, code: "OS", name: "Hệ điều hành" }] }),
   readCatalogForScope: async (owner: string, load: () => Promise<unknown>) => {
-    if (owner !== mockOwner) throw new Error("Phiên đăng nhập đã thay đổi.");
+    if (owner !== mockOwner) throw new Error("Tài khoản đăng nhập đã thay đổi.");
     const data = await load();
-    if (owner !== mockOwner) throw new Error("Phiên đăng nhập đã thay đổi.");
+    if (owner !== mockOwner) throw new Error("Tài khoản đăng nhập đã thay đổi.");
     return data;
   },
   retryCatalog: () => false,
@@ -277,7 +278,7 @@ test("Game 6 renders server questions and both image types without caching answe
   await render(<GameSixScreen />);
   await until(() => expect(checkboxes()).toHaveLength(7));
   expect(api.get).toHaveBeenCalledWith("/games/prediction/active-session", undefined, expect.anything());
-  expect(labels()).toEqual(expect.arrayContaining(["Phiên chơi · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
+  expect(labels()).toEqual(expect.arrayContaining(["Lượt chơi · Tuần 49 · 2026", "Nội dung câu hỏi 1", "Câu 7", "A. Phương án A"]));
   expect(root.container.queryAll(n => n.type === "Image").map(n => n.props.source.uri)).toEqual([questionImage, optionImage]);
   expect(JSON.stringify(client.getQueryData(["game-six-session", mockOwner]))).not.toMatch(/explanation|is_correct|"source"/);
   expect(labels("Feedback").some(value => value.startsWith("Thời gian còn lại"))).toBe(true);
@@ -291,8 +292,8 @@ test("Game 6 renders server questions and both image types without caching answe
 test("Game 6 GET 404 is an empty state and can be refreshed", async () => {
   jest.mocked(api.get).mockRejectedValueOnce(new ApiError("404", "Not found", 404)).mockResolvedValueOnce(gameSixFixture());
   await render(<GameSixScreen />);
-  await until(() => expect(node("EmptyState")?.props.title).toBe("Chưa có phiên Game 6 đang mở"));
-  await press("Tải lại phiên");
+  await until(() => expect(node("EmptyState")?.props.title).toBe("Chưa có lượt Game 6 đang mở"));
+  await press("Tải lại lượt chơi");
   await until(() => expect(checkboxes()).toHaveLength(7));
 });
 
@@ -309,11 +310,11 @@ test("Game 6 accepts an empty selection, prevents duplicate POST and keeps confi
   expect(api.post).toHaveBeenCalledTimes(1);
   expect(api.post).toHaveBeenCalledWith("/games/prediction/submit", { minigame_session_id: 51, selected_llm_question_ids: [] }, { skipRefresh: true });
   await act(async () => finish({ prediction_id: 1, game_type: "GAME_6_LLM_IDENTIFICATION", target_type: "GAME6_SESSION", target_id: 51 }));
-  await until(() => expect(labels("Feedback")).toContain("Đã tham gia phiên này."));
+  await until(() => expect(labels("Feedback")).toContain("Đã tham gia lượt chơi này."));
   expect(client.getQueryState(historyKey)?.isInvalidated).toBe(true);
   await render(<></>);
   await render(<GameSixScreen />);
-  await until(() => expect(labels("Feedback")).toContain("Đã tham gia phiên này."));
+  await until(() => expect(labels("Feedback")).toContain("Đã tham gia lượt chơi này."));
   expect(button("Xem lại và nộp dự đoán")).toBeUndefined();
 });
 
@@ -324,9 +325,9 @@ test.each([400, 404])("Game 6 POST HTTP %s blocks another attempt without claimi
   await until(() => expect(button("Xem lại và nộp dự đoán")?.props.disabled).toBe(false));
   await act(async () => checkboxes()[2]!.props.onPress());
   await press("Xem lại và nộp dự đoán"); await confirmSix();
-  await until(() => expect(labels("Feedback")).toContain(status === 404 ? "Không tìm thấy phiên Game 6." :
-    "Phiên đã hết hạn hoặc bạn đã tham gia. Kiểm tra lịch sử dự đoán."));
-  expect(labels("Feedback")).not.toContain("Đã tham gia phiên này.");
+  await until(() => expect(labels("Feedback")).toContain(status === 404 ? "Không tìm thấy lượt Game 6." :
+    "Lượt chơi đã hết hạn hoặc bạn đã tham gia. Kiểm tra lịch sử dự đoán."));
+  expect(labels("Feedback")).not.toContain("Đã tham gia lượt chơi này.");
   expect(button("Xem lại và nộp dự đoán")).toBeUndefined();
   expect(api.post).toHaveBeenCalledWith("/games/prediction/submit", { minigame_session_id: 51, selected_llm_question_ids: [103] }, { skipRefresh: true });
 });
@@ -341,13 +342,13 @@ test("Game 6 rechecks the deadline in the confirmation dialog before sending", a
   jest.mocked(Date.now).mockReturnValue(now + 60_000);
   await confirmSix();
   expect(api.post).not.toHaveBeenCalled();
-  expect(labels("Feedback")).toContain("Phiên đã hết thời gian nộp.");
+  expect(labels("Feedback")).toContain("Lượt chơi đã hết thời gian nộp.");
 });
 
 test("Game 2 uses the author's own submission and omits the optional blank category", async () => {
   jest.mocked(api.post).mockResolvedValueOnce({ prediction_id: 10, target_id: 41, target_type: "SESSION", game_type: "GAME_2_APPROVED_QUESTIONS" });
   await render(<AcademicPredictionScreen game="game-2" />);
-  await press("Phiên do tôi đề xuất"); await enter("0"); await press("Xem lại dự đoán"); await confirm();
+  await press("Đề xuất của tôi"); await enter("0"); await press("Xem lại dự đoán"); await confirm();
   await until(() => expect(labels("Feedback")).toContain("Đã gửi dự đoán."));
   expect(api.post).toHaveBeenCalledWith("/games/prediction/approved-questions", { session_id: 41, predicted_llm_count: 0 }, { skipRefresh: true });
 });
@@ -368,7 +369,7 @@ test("a receipt for another target cannot confirm the prediction", async () => {
 });
 
 test.each([
-  ["game-2", "Phiên do tôi đề xuất", 400, "Phiên hoặc loại câu hỏi đã chọn không đủ điều kiện. Kiểm tra lại phiên và số lượng."],
+  ["game-2", "Đề xuất của tôi", 400, "Đề xuất hoặc loại câu hỏi đã chọn không đủ điều kiện. Kiểm tra lại đề xuất và số lượng."],
   ["game-4", "DB · Cơ sở dữ liệu", 409, "Bạn đã gửi dự đoán cho môn học này."],
 ] as const)("%s shows a localized HTTP %s response without a new success", async (game, choice, status, message) => {
   jest.mocked(api.post).mockRejectedValueOnce(new ApiError(String(status), "Server error", status));

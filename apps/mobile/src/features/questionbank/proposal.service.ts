@@ -9,7 +9,7 @@ import { invalidateSubmissions } from "./submissions.cache";
 const inFlight = new Set<string>();
 export async function submitProposal(owner: string, input: Proposal, revision: number) {
   const assertOwner = () => {
-    if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Phiên đăng nhập đã thay đổi", 0);
+    if (!owner || owner !== questionBankScope()) throw new ApiError("SESSION_CHANGED", "Tài khoản đăng nhập đã thay đổi", 0);
   };
   assertOwner();
   if (inFlight.has(owner)) throw new Error("Đề xuất đang được gửi. Vui lòng chờ.");
@@ -38,9 +38,9 @@ export async function submitProposal(owner: string, input: Proposal, revision: n
 }
 export function proposalError(error: unknown) {
   if (error instanceof ApiError) {
-    if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả gửi chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Bản nháp được giữ; không gửi lại ngay để tránh trùng phiên. Hãy kiểm tra với người quản lý.";
-    if (error.status === 401) return "Phiên đăng nhập đã hết hạn. Đăng nhập lại rồi gửi; bản nháp vẫn được giữ.";
-    if (error.status === 409) return "Phiên đề xuất vừa thay đổi hoặc đã được gửi. Không gửi lại ngay; hãy kiểm tra danh sách phiên.";
+    if (["TIMEOUT", "NETWORK", "UNCERTAIN", "CANCELLED"].includes(error.code)) return "Kết quả gửi chưa xác định do kết nối hoặc phản hồi bị gián đoạn. Bản nháp được giữ; không gửi lại ngay để tránh trùng đề xuất. Hãy kiểm tra với người quản lý.";
+    if (error.status === 401) return "Bạn đã bị đăng xuất. Đăng nhập lại rồi gửi; bản nháp vẫn được giữ.";
+    if (error.status === 409) return "Đề xuất vừa thay đổi hoặc đã được gửi. Không gửi lại ngay; hãy kiểm tra danh sách đề xuất.";
   }
   return errorMessage(error, "Không gửi được đề xuất. Bản nháp được giữ lại.");
 }

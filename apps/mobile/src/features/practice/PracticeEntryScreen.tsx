@@ -62,7 +62,7 @@ export default function PracticeEntryScreen() {
       </View>}
       ListEmptyComponent={query.isPending ? <PostSkeleton count={2} /> : query.error ? undefined : <AppCard style={{ padding: 0, gap: 0 }}>
         <EmptyState title={filtered ? "Không tìm thấy bộ câu hỏi phù hợp" : "Chưa có bộ câu hỏi nào"}
-          description={filtered ? "Thử từ khóa hoặc môn học khác." : "Khi giảng viên duyệt xong một phiên đề xuất, bộ câu hỏi sẽ xuất hiện ở đây."} />
+          description={filtered ? "Thử từ khóa hoặc môn học khác." : "Khi giảng viên duyệt xong một đề xuất, bộ câu hỏi sẽ xuất hiện ở đây."} />
         {filtered && <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}><AppButton compact icon="close" title="Bỏ lọc" variant="secondary" onPress={() => { setSearch(""); setSubjectId(undefined); }} /></View>}
       </AppCard>}
       renderItem={({ item }) => <PracticeSetCard item={item} onOpen={open} />}

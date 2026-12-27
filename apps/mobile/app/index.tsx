@@ -5,6 +5,6 @@ import { LoadingState } from "@/components/ui";
 import { isKnownExpiredToken } from "@/features/auth/access-policy";
 export default function IndexScreen() {
   const state = useAuthStore();
-  if (!state.hydrated) return <LoadingState message="Đang khôi phục phiên…" />;
+  if (!state.hydrated) return <LoadingState message="Đang khôi phục đăng nhập…" />;
   return <Redirect href={hasSession(state) ? "/(tabs)" : "/(auth)/login"} />;
 }

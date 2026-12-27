@@ -9,9 +9,9 @@ export function ProposalFields({ draft, disabled, titleError, onEdit, sourceLabe
   sourceLabel?: string;
 }) {
   return <AppCard style={{ padding: 18, gap: 18 }}>
-    <ProposalSection title="Thông tin phiên" icon="exam" />
-    <AppTextInput label="Tiêu đề phiên *" placeholder="Tên chủ đề hoặc nội dung ôn tập" value={draft.title} editable={!disabled} error={titleError} onChangeText={title => onEdit(d => ({ ...d, title }))} />
-    <AppTextInput label="Mô tả phiên" placeholder="Nội dung chính của bộ câu hỏi…" style={{ minHeight: 90 }} multiline value={draft.content} editable={!disabled} onChangeText={content => onEdit(d => ({ ...d, content }))} />
+    <ProposalSection title="Thông tin đề xuất" icon="exam" />
+    <AppTextInput label="Tiêu đề *" placeholder="Tên chủ đề hoặc nội dung ôn tập" value={draft.title} editable={!disabled} error={titleError} onChangeText={title => onEdit(d => ({ ...d, title }))} />
+    <AppTextInput label="Mô tả" placeholder="Nội dung chính của bộ câu hỏi…" style={{ minHeight: 90 }} multiline value={draft.content} editable={!disabled} onChangeText={content => onEdit(d => ({ ...d, content }))} />
     <AppTextInput label={sourceLabel ?? "Nguồn tài liệu (tùy chọn)"} placeholder="Đường dẫn tài liệu tham khảo"
       value={draft.source_url} autoCapitalize="none" editable={!disabled} onChangeText={source_url => onEdit(d => ({ ...d, source_url }))} />
   </AppCard>;
