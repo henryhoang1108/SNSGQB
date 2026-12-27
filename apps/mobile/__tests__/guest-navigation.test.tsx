@@ -1,4 +1,26 @@
-jest.mock("react-native", () => ({ Text: "Text", View: "View" }));
+jest.mock("react-native", () => ({
+  Text: "Text",
+  View: "View",
+  Pressable: "Pressable",
+  StyleSheet: { create: (styles: any) => styles, hairlineWidth: 1 },
+  Platform: { OS: "ios" },
+  Animated: {
+    View: "AnimatedView",
+    Value: class {
+      current = 0;
+      setValue = jest.fn();
+      stopAnimation = jest.fn();
+      interpolate = jest.fn();
+    },
+  },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
+  AccessibilityInfo: {
+    isReduceTransparencyEnabled: jest.fn(async () => false),
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    isScreenReaderEnabled: jest.fn(async () => false),
+    isReduceMotionEnabled: jest.fn(async () => false),
+  },
+}));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock("expo-router", () => ({ Redirect: "Redirect", Slot: "Slot", router: { push: jest.fn(), replace: jest.fn() }, Tabs: Object.assign(jest.fn(), { Screen: "TabsScreen" }) }));
 jest.mock("@/components/ui", () => ({ LoadingState: "LoadingState", AppButton: "AppButton", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));

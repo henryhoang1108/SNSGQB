@@ -13,7 +13,7 @@ import { hasSession } from "@/features/auth/access-policy";
 import { useSyncQueue } from "@/offline/sync-queue";
 
 const themeLabel = { light: "Sáng", dark: "Tối", system: "Theo thiết bị" } as const;
-const saverLabel = { off: "Tắt", cellular: "Khi dùng 4G/5G", always: "Luôn bật" } as const;
+const saverLabel = { off: "Tắt", cellular: "Khi dùng dữ liệu di động", always: "Luôn bật" } as const;
 
 /** One place for every setting: the gear on Trang chủ and "Cài đặt" on Cá nhân both open it. */
 export default function SettingsHubScreen() {
@@ -28,7 +28,7 @@ export default function SettingsHubScreen() {
   return <ScreenContainer>
     <View style={{ gap: 6, paddingTop: 8 }}>
       <Text accessibilityRole="header" style={{ ...typography.title, color: c.textPrimary }}>Cài đặt</Text>
-      <Text style={{ color: c.textMuted, fontSize: 14 }}>Mọi tùy chọn của app ở cùng một chỗ.</Text>
+
     </View>
     <Group title="Chung">
       <Row icon="moon" title="Giao diện" value={themeLabel[theme] ?? ""} href="/settings/appearance" />
