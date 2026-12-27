@@ -25,6 +25,10 @@ pnpm-debug.log*
 *.key
 google-services.json
 GoogleService-Info.plist
+google-services*.json
+GoogleService-Info*.plist
+firebase-adminsdk*.json
+*service-account*.json
 
 # ---- IDE ----
 .idea/

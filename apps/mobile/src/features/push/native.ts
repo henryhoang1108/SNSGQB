@@ -16,6 +16,11 @@ export async function requestPushPermission() {
   const status = await messaging().requestPermission();
   return status === messaging.AuthorizationStatus.AUTHORIZED || status === messaging.AuthorizationStatus.PROVISIONAL;
 }
+export async function getNativePushToken() {
+  if (!nativePushAvailable()) throw new Error("Push cần bản native có Firebase đúng project; Expo Go không chứa React Native Firebase.");
+  const messaging = await loadMessaging();
+  return messaging().getToken();
+}
 export async function listenToNativePush(current: () => boolean, onHint: () => void, onOpen: () => void) {
   if (!nativePushAvailable()) return () => {};
   const messaging = await loadMessaging();
