@@ -107,11 +107,12 @@ export function CourseClassCard({ item }: { item: CourseClass }) {
     </View>
   </Pressable>;
 }
-export function SelectedSummary() {
+/** The class chosen for practice and proposals. On a subject's class list, only a class of that subject is shown. */
+export function SelectedSummary({ subjectId }: { subjectId?: number } = {}) {
   const { colors: c } = useAppTheme();
   const scope = questionBankScope();
   const selected = useCourseClassSelection(s => s.owner === scope ? s.selected : null);
-  if (!selected) return null;
+  if (!selected || (subjectId != null && selected.subject_id !== subjectId)) return null;
   return <Pressable accessibilityRole="button" accessibilityLabel="Xem lớp học phần đã chọn"
     onPress={() => router.push({ pathname: "/question/selected", params: { courseClassId: String(selected.course_class_id) } })}
     style={{ padding: 14, borderRadius: 16, backgroundColor: c.primarySoft, flexDirection: "row", alignItems: "center", gap: 10 }}>
