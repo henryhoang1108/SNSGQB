@@ -13,7 +13,7 @@ const config = Constants as any;
 beforeEach(() => { jest.clearAllMocks(); config.executionEnvironment = "native"; config.expoConfig.extra.firebaseIosEnabled = true; config.expoConfig.extra.firebaseAndroidEnabled = true; (Platform as any).OS = "ios"; });
 test("Expo Go and disabled native config cannot request Firebase permission or attach listeners", async () => {
   config.executionEnvironment = "storeClient"; expect(nativePushAvailable()).toBe(false);
-  await listenToNativePush(() => true, jest.fn(), jest.fn()); await expect(requestPushPermission()).rejects.toThrow("Expo Go");
+  await listenToNativePush(() => true, jest.fn(), jest.fn()); await expect(requestPushPermission()).rejects.toThrow("chưa dùng được");
   config.executionEnvironment = "native"; config.expoConfig.extra.firebaseIosEnabled = false; expect(nativePushAvailable()).toBe(false);
   expect(client.onMessage).not.toHaveBeenCalled(); expect(client.requestPermission).not.toHaveBeenCalled();
 });
@@ -27,9 +27,9 @@ test("native permission distinguishes denied and authorized status", async () =>
 });
 test("FCM token is fetched only on an enabled native build", async () => {
   config.executionEnvironment = "storeClient";
-  await expect(getNativePushToken()).rejects.toThrow("Expo Go");
+  await expect(getNativePushToken()).rejects.toThrow("chưa dùng được");
   config.executionEnvironment = "native"; config.expoConfig.extra.firebaseIosEnabled = false;
-  await expect(getNativePushToken()).rejects.toThrow("Expo Go");
+  await expect(getNativePushToken()).rejects.toThrow("chưa dùng được");
   config.expoConfig.extra.firebaseIosEnabled = true;
   client.getToken.mockResolvedValueOnce("fcm-token");
   await expect(getNativePushToken()).resolves.toBe("fcm-token");

@@ -7,7 +7,7 @@ export function nativePushAvailable() {
   return Platform.OS === "ios" ? extra?.firebaseIosEnabled === true : Platform.OS === "android" && extra?.firebaseAndroidEnabled === true;
 }
 export async function requestPushPermission() {
-  if (!nativePushAvailable()) throw new Error("Push cần bản native có Firebase đúng project; Expo Go không chứa React Native Firebase.");
+  if (!nativePushAvailable()) throw new Error("Thông báo đẩy chưa dùng được trên bản app này. Hãy cài bản app chính thức để bật thông báo.");
   const messaging = await loadMessaging();
   if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
     const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
@@ -17,7 +17,7 @@ export async function requestPushPermission() {
   return status === messaging.AuthorizationStatus.AUTHORIZED || status === messaging.AuthorizationStatus.PROVISIONAL;
 }
 export async function getNativePushToken() {
-  if (!nativePushAvailable()) throw new Error("Push cần bản native có Firebase đúng project; Expo Go không chứa React Native Firebase.");
+  if (!nativePushAvailable()) throw new Error("Thông báo đẩy chưa dùng được trên bản app này. Hãy cài bản app chính thức để bật thông báo.");
   const messaging = await loadMessaging();
   return messaging().getToken();
 }
