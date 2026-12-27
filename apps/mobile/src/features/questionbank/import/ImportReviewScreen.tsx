@@ -100,7 +100,7 @@ export default function ImportReviewScreen() {
     <AppButton icon="plus" title={counts.kept ? `Thêm ${counts.kept} câu vào bản nháp` : "Chọn câu để thêm vào bản nháp"} disabled={!counts.kept} onPress={finish} />
   </View>;
 
-  return <ScreenContainer overlay={bar} scrollRef={scrollRef}>
+  return <ScreenContainer backToTop={{ bottom: 96 }} overlay={bar} scrollRef={scrollRef}>
     <AppCard style={{ padding: 16, gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: store.kind === "pdf" ? c.accentSoft : c.primarySoft, alignItems: "center", justifyContent: "center" }}>

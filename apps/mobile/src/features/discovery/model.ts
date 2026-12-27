@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainWording } from "@/utils/wording";
 import { searchUserSchema } from "@/features/relationships/model";
 export const id = z.number().int().positive().safe();
 const num = z.number().int().safe().nullish();
@@ -50,7 +51,7 @@ export const notificationLabels: Record<z.infer<typeof notificationType>, string
   GAME5_SEMESTER_RECAP: "Tổng kết học kỳ", LEADERBOARD_HONOR: "Vinh danh",
   REPORT_REVIEWED: "Kết quả xử lý báo cáo", MODERATION_NOTICE: "Thông báo kiểm duyệt",
 };
-export const notificationSchema = z.object({ notification_id: num, type: notificationType.nullish().catch(null), title: str, body: str, icon_url: str, read_at: str, created_at: str,
+export const notificationSchema = z.object({ notification_id: num, type: notificationType.nullish().catch(null), title: str.transform(v => plainWording(v)), body: str.transform(v => plainWording(v)), icon_url: str, read_at: str, created_at: str,
   actor: z.object({ user_id: num, full_name: str, avatar_url: str, frame_url: str }).nullish(),
   target: z.object({ type: z.enum(["BADGE", "SESSION", "POST", "QUESTION", "USER", "CONVERSATION"]).nullish().catch(null), target_id: num, url: str }).nullish(),
   metadata: z.object({ confirmed_questions: z.array(z.object({ question_id: num, subject_name: str, question_snippet: str, points: z.number().nullish() })).nullish() }).nullish().catch(null),

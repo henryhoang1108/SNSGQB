@@ -60,7 +60,7 @@ export function GroupInfoEditor({ owner, pending, creating = false, children, on
         {missing ? `Chọn thêm ${missing} người nữa để tạo nhóm` : `Nhóm gồm bạn và ${memberCount} người`}</Text>}
       <AppButton title="Tạo nhóm" icon="people" disabled={disabled || missing > 0} loading={pending} onPress={save} />
     </View>;
-    return <ScreenContainer overlay={bar}>
+    return <ScreenContainer backToTop={{ bottom: 96 }} overlay={bar}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={avatarAction} accessibilityState={{ disabled, busy: uploading }}
           disabled={disabled} onPress={() => void choose()} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>

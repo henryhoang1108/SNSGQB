@@ -17,8 +17,10 @@ import { Icon } from "@/components/design";
 import { ChatArtwork } from "@/components/ReferenceArtwork";
 import { formatTime } from "@/utils/date-time";
 import { conversationPreview, conversationTime, latestFirst, unreadLabel, visibleInbox } from "./inbox";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 export default function ConversationsScreen() {
   const tab = useTabBarInset();
+  const top = useBackToTop();
   const { colors: c } = useAppTheme(); const owner = useChatOwner(); const query = useConversations(); const vault = useHiddenVault(); const online = useNetworkStore(state => state.online);
   const knownHidden = vault.owner === owner ? vault.knownHidden : undefined;
   const undoHidden = useUndoStore(st => st.hidden);
@@ -36,7 +38,7 @@ export default function ConversationsScreen() {
   const presence = useChatPresence(directIds);
   const activePeers = new Set(presence?.filter(row => row.active).map(row => row.conversation_id));
   return <SafeAreaView edges={tab.edges(true)} style={{ flex: 1, backgroundColor: c.background }}>
-    <FlatList data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24 + tab.space, gap: 2, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
     ListHeaderComponent={<View style={{ gap: 12, paddingHorizontal: 4, paddingBottom: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -85,5 +87,6 @@ export default function ConversationsScreen() {
       );
     }}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
   </SafeAreaView>;
 }

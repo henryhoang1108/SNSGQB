@@ -15,6 +15,7 @@ import { examError } from "./service";
 import type { ExamFilters } from "./model";
 import { ExamInfo, ExamStatistic } from "./components";
 import { ExamExportPanel } from "./ExamExportPanel";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 export default function ExamsScreen({ fullSafeArea = false }: { fullSafeArea?: boolean }) {
   const owner = useExamOwner();
@@ -25,6 +26,7 @@ export default function ExamsScreen({ fullSafeArea = false }: { fullSafeArea?: b
 
 function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolean }) {
   const { colors } = useAppTheme(); const tab = useTabBarInset();
+  const top = useBackToTop();
   const [filters, setFilters] = useState<ExamFilters>({});
   const [picking, setPicking] = useState(false);
   const [showBank, setShowBank] = useState(false);
@@ -42,7 +44,7 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
   const totalQuestions = items.reduce((sum, exam) => sum + (exam.question_count ?? 0), 0);
   function choose(subject?: number) { setFilters({ subject_id: subject }); setPicking(false); setShowBank(false); }
   return <SafeAreaView edges={tab.edges(!!fullSafeArea)} style={{ flex: 1, backgroundColor: colors.background }}>
-    <FlatList data={data?.items ?? []} keyExtractor={(row,i) => String(row.exam_id ?? `missing-${i}`)}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={data?.items ?? []} keyExtractor={(row,i) => String(row.exam_id ?? `missing-${i}`)}
       contentContainerStyle={{ padding: 20, paddingBottom: 20 + tab.space, gap: 16, flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
       ListHeaderComponent={<View style={{ gap: 14 }}>
@@ -95,5 +97,6 @@ function ExamList({ owner, fullSafeArea }: { owner: string; fullSafeArea: boolea
         <AppButton title="Trang sau" variant="secondary" disabled={query.isFetching || !page.has_next || page.after == null}
           onPress={() => { if (page.after != null) setFilters({ subject_id: filters.subject_id, after: page.after }); }} />
       </View> : undefined} />
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
   </SafeAreaView>;
 }

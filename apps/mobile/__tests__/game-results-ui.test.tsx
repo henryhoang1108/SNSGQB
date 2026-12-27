@@ -1,3 +1,4 @@
+jest.mock("../src/components/BackToTop", () => ({ useBackToTop: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), useScrollTopState: () => ({ ref: { current: null }, onScroll: jest.fn(), show: false, scrollTop: jest.fn() }), BackToTopButton: "BackToTopButton" }));
 import { act, type ReactElement } from "react";
 import { createRoot } from "test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

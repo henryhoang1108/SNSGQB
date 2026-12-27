@@ -19,6 +19,7 @@ import { SocialImage } from "./components";
 import { CommentAttachment, CommentImageButton, CommentImagePreview, useCommentUpload } from "./CommentAttachment";
 import { confirmDiscardChanges } from "@/hooks/useUnsavedChanges";
 import { showActionSheet } from "@/components/actionSheet";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 /**
  * Comments laid out like a social feed: replies open inline under their comment instead of on a separate page,
@@ -113,8 +114,9 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
   const busy = mutation.isPending || upload.uploading;
   const offline = useNetworkStore(state => state.online) === false;
   const rows = denied ? [] : (query.data?.pages.flatMap(p => p.items ?? []) ?? (query.error || sort !== "newest" ? [] : parent?.replies ?? [])).filter(row => row.comment_id == null || (!seen.has(row.comment_id) && !!seen.add(row.comment_id))).filter(row => !isUnavailableComment(row));
+  const top = useBackToTop();
   return <View style={{ flex: 1 }}>
-    <FlatList data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
       ListHeaderComponent={query.error && !(offline && query.data) ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />
         : <QueuedComments target={target} parentId={parentId} />}
@@ -152,6 +154,7 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
       {countWords(content) > 400 && <Text style={{ color: countWords(content) > 500 ? c.danger : c.warning, fontSize: 11, textAlign: "right" }}>{countWords(content)}/500 từ</Text>}
       <Feedback tone="error" message={error || (mutation.error && mutation.variables?.owner === owner ? socialError(mutation.error) : null)} />
     </View>
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={12} />
   </View>;
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainWording } from "./wording";
 
 const fallback = "Không thể hoàn tất thao tác. Vui lòng thử lại.";
 const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/iu;
@@ -15,7 +16,7 @@ export function isFriendlyText(message: string) {
 }
 export function userFacingErrorText(message: string, replacement = fallback): string {
   const text = message.trim().normalize("NFC");
-  return isFriendlyText(text) ? text : replacement;
+  return isFriendlyText(text) ? plainWording(text) : replacement;
 }
 
 export function validationMessage(issue: z.ZodIssue): string {

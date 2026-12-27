@@ -186,7 +186,7 @@ export default function PracticeSessionScreen() {
   const pinnedBar = pinnedRow?.content && pinned != null ? <PinnedStem number={pinned + 1} content={pinnedRow.content}
     selected={statuses[pinned] === "picked" ? stored(pinnedRow)?.selected ?? [] : []} expanded={stemOpen} onToggle={() => { haptics.tap(); setStemOpen(v => !v); }} /> : null;
   const percent = rows.length ? Math.round((right / rows.length) * 100) : 0;
-  return <ScreenContainer scrollRef={scroll} overlay={<>{pinnedBar}{bottomBar}</>} onScroll={rows.length ? onScroll : undefined}
+  return <ScreenContainer backToTop={false} scrollRef={scroll} overlay={<>{pinnedBar}{bottomBar}</>} onScroll={rows.length ? onScroll : undefined}
     refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => { if (id != null) void query.refetch(); }} tintColor={c.primaryDark} />}>
     {query.error && query.data && canDisplayCachedRead(query.error) && <Feedback tone="error" message={practiceError(query.error)} />}
     {id == null ? <EmptyState title="Không mở được bộ câu hỏi" description="Đường dẫn không hợp lệ. Hãy chọn lại từ Kho luyện tập." />

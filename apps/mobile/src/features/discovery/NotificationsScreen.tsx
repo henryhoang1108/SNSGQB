@@ -14,6 +14,7 @@ import { useDiscoveryOwner, useNotifications, useReadNotifications } from "./que
 import { discoveryError } from "./service";
 import { formatDateTime, formatRelativeTime } from "@/utils/date-time";
 import { canDisplayCachedRead } from "@/api/cache-access";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 export function NotificationEntry({ compact = false }: { compact?: boolean } = {}) {
   const query = useNotifications(); const count = query.isError ? null : query.data?.pages[0]?.unread_count; const { colors: c } = useAppTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={`Thông báo${count != null ? `, ${count} chưa đọc` : ""}`} onPress={() => router.push("/notifications")}
@@ -95,6 +96,7 @@ export default function NotificationsScreen() {
   const owner = useDiscoveryOwner(); return owner ? <NotificationList key={owner} owner={owner} /> : <LoadingState />;
 }
 function NotificationList({ owner }: { owner: string }) {
+  const top = useBackToTop();
   const query = useNotifications(); const mutation = useReadNotifications(owner); const { colors: c } = useAppTheme(); const online = useNetworkStore(s => s.online);
   const offline = online === false;
   const all = canDisplayCachedRead(query.error) ? uniqueNotifications(query.data?.pages ?? []) : [];
@@ -111,7 +113,7 @@ function NotificationList({ owner }: { owner: string }) {
     if (notificationId != null && !item.read_at && !alreadyMarking) mutation.mutate({ notificationId });
   };
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
-    <FlatList data={items} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 28, gap: 4, flexGrow: 1 }}
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={items} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 28, gap: 4, flexGrow: 1 }}
     keyExtractor={(item, i) => `${item.notification_id ?? "missing"}:${i}`}
     refreshControl={<RefreshControl enabled={!offline} refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (!offline && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
     onEndReached={() => { if (!offline && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
@@ -132,6 +134,7 @@ function NotificationList({ owner }: { owner: string }) {
     ListEmptyComponent={online !== true && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined
       : onlyUnread && all.length ? <EmptyState title="Không còn thông báo chưa đọc" description="Bạn đã xem hết. Chọn Tất cả để xem lại thông báo cũ." /> : <EmptyState title="Chưa có thông báo" description="Lời mời kết bạn, bình luận, câu hỏi được duyệt và huy hiệu sẽ hiện ở đây." />}
     ListFooterComponent={query.hasNextPage ? <AppButton title="Tải thêm thông báo" variant="ghost" loading={query.isFetchingNextPage} disabled={offline || query.isFetching} onPress={() => void query.fetchNextPage()} /> : undefined} />
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} />
   </SafeAreaView>;
 }
 export function NotificationDetailScreen() {

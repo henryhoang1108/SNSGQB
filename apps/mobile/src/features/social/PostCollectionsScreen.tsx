@@ -19,6 +19,7 @@ import { mergePostPages, type Media, type Post } from "./model";
 import { usePost, usePostCollection, useSocialOwner } from "./queries";
 import { socialError, type PostCollection } from "./service";
 import { PostCard } from "./PostCard";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
 export function MyPostsScreen() { return <PostList collection={{ kind: "mine" }} title="Bài viết của tôi" />; }
 export function UserPostsScreen() {
@@ -73,6 +74,7 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
   onRefresh?: () => void; refreshing?: boolean; fullSafeArea?: boolean; children?: ReactNode;
 }) {
   const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme(); const tab = useTabBarInset();
+  const top = useBackToTop();
   const [visible, setVisible] = useState<Set<number>>(new Set());
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 20 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: Post; isViewable: boolean }[] }) => {
@@ -81,7 +83,7 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
   const denied = !canDisplayCachedRead(query.error);
   if (!valid) return <ScreenContainer><EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /></ScreenContainer>;
   const refresh = () => { onRefresh?.(); if (enabled) void query.refetch(); };
-  return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}><FlatList key={`${owner}:${JSON.stringify(collection)}`} data={!enabled || denied ? [] : mergePostPages(query.data?.pages ?? [])}
+  return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}><FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} key={`${owner}:${JSON.stringify(collection)}`} data={!enabled || denied ? [] : mergePostPages(query.data?.pages ?? [])}
     contentContainerStyle={flush ? { paddingTop: 12, paddingBottom: 18 + tab.space, gap: 22, flexGrow: 1 } : { padding: 18, paddingBottom: 18 + tab.space, gap: 16, flexGrow: 1 }} keyExtractor={post => String(post.post_id)}
     refreshControl={<RefreshControl refreshing={refreshing || (enabled && query.isRefetching && !query.isFetchingNextPage)} onRefresh={refresh} tintColor={c.primaryDark} />}
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
@@ -95,6 +97,7 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
     renderItem={({ item }) => collection.kind === "videos" ? <VideoPostRow post={item} active={visible.has(item.post_id!)} />
       : <PostCard key={`${owner}:${item.post_id}`} post={item} postId={item.post_id!} mediaActive={visible.has(item.post_id!)} />} />
     {children}
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
   </SafeAreaView>;
 }
 function VideoPostRow({ post, active }: { post: Post; active: boolean }) {

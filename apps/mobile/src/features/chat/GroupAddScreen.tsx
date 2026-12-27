@@ -31,7 +31,7 @@ function AddBody({ owner, id }: { owner: string; id: number }) {
         if (owner === questionBankScope() && done.kind === "add") setSelected(values => values.filter(value => done.data.failed_members?.some(member => member.user_id === value)));
       } })} />
   </View>;
-  return <ScreenContainer overlay={bar}>
+  return <ScreenContainer backToTop={{ bottom: 96 }} overlay={bar}>
     <Text style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }}>Bạn bè được thêm ngay; người khác sẽ nhận lời mời. Nếu ai đó không thêm được, lý do sẽ hiện bên dưới.</Text>
     <UserPicker conversationId={id} selected={selected} onChange={setSelected} disabled={disabled} excluded={query.data.flatMap(m => m.user_id != null ? [m.user_id] : [])} maximum={200} />
     <Feedback tone="error" message={mutation.error ? chatError(mutation.error) : null} />

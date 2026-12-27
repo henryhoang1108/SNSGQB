@@ -8,6 +8,7 @@ import { useRelationOwner } from "@/features/relationships/queries";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CosmeticDetails, CosmeticImage, CosmeticRow } from "./components";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 import {
   coinFormat, cosmeticType, expired, rarity, rarityLabels, typeLabels, type CosmeticType, type DisplayItem, type Rarity, type Sort,
 } from "./model";
@@ -110,8 +111,9 @@ function Catalog({ owner, shopping }: { owner: string; shopping: boolean }) {
       </>}
     </View>
   </View>;
+  const top = useBackToTop();
   return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: colors.background }}>
-    <FlatList
+    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32}
       style={{ flex: 1, width: "100%", maxWidth: 640, alignSelf: "center" }}
       contentContainerStyle={{ padding: 16, paddingBottom: spacing.xxl }}
       data={listFailure ? [] : items}
@@ -138,5 +140,6 @@ function Catalog({ owner, shopping }: { owner: string; shopping: boolean }) {
     {current && focused && <CosmeticDetails key={current.cosmetic_id} owner={owner} item={current} shopping={shopping}
       owned={isOwned(current)} balance={balance} equipped={equipped} canChange={query.isSuccess && !query.isFetching}
       onClose={() => setSelected(undefined)} onRefresh={() => refresh.current()} />}
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} />
   </SafeAreaView>;
 }

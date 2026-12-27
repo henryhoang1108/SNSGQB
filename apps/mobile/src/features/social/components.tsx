@@ -12,6 +12,7 @@ import { PostVideo } from "./PostVideo";
 import { formatDateTime, formatRelativeTime } from "@/utils/date-time";
 import type { ReactNode } from "react";
 import type { Media, Post } from "./model";
+import { plainWording } from "@/utils/wording";
 export function SocialImage({ uri, ratio }: { uri?: string | null; ratio?: number }) {
   const { colors: c } = useAppTheme(); const [aspect, setAspect] = useState(ratio && ratio > 0 ? ratio : 1); const [failed, setFailed] = useState(false);
   const saver = useDataSaver(); const [revealed, setRevealed] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function PostBody({ post, preview = false, collapse = true, mediaActive =
       <Icon name="book" size={13} color={c.primaryDark} />
       <Text numberOfLines={1} style={{ flexShrink: 1, color: c.textPrimary, fontSize: 12, fontWeight: "600" }}>{[post.subject_code, post.subject_name].filter(Boolean).join(" · ")}</Text>
     </View>}
-    {post.content != null && <SocialPostText key={`${post.post_id}:${post.content}`} content={post.content} collapse={collapse} />}
+    {post.content != null && <SocialPostText key={`${post.post_id}:${post.content}`} content={post.post_type === "QUESTION_APPROVED_NOTIFICATION" || post.post_type === "LEADERBOARD_HONOR" ? plainWording(post.content) : post.content} collapse={collapse} />}
     <PostMedia media={post.media_urls} active={!preview && mediaActive} lecture={post.post_type === "LEARNING_VIDEO"} />
     {post.lecturer_note != null && <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: c.primarySoft }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

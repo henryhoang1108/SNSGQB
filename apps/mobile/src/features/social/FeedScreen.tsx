@@ -5,13 +5,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { AppButton, AppCard, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, MotionView } from "@/components/design";
-import { FeedHeader, FeedTopBar, type FeedFilter } from "./FeedHeader";
+import { FeedHeader, FeedTopBar } from "./FeedHeader";
 import { CollapsingHeader, CollapsingList, FollowHeader, useCollapsingHeader } from "@/components/CollapsingHeader";
 import { useTabBarInset } from "@/components/TabBarInset";
 import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 import type { IconName } from "@/components/design";
 import { formatRelativeTime } from "@/utils/date-time";
-import { softSurface } from "@/theme/surfaces";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { prefetchPosts, useNewFeedCount, usePost, useSocialFeed } from "./queries";
 import { socialError } from "./service";
@@ -82,10 +81,9 @@ const Activity = memo(function Activity({ item, active, lecturer }: { item: Feed
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const saver = useDataSaver();
-  const { colors: c, isDark } = useAppTheme(); const query = useSocialFeed();
+  const { colors: c } = useAppTheme(); const query = useSocialFeed();
   const top = useBackToTop(); const tab = useTabBarInset();
   const header = useCollapsingHeader(top.onScroll);
-  const [filter, setFilter] = useState<FeedFilter>("ALL");
   const [visible, setVisible] = useState<Set<number>>(new Set());
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 20 }).current;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: { item: FeedItem; isViewable: boolean }[] }) => {
@@ -95,16 +93,15 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
   const items = useMemo(() => {
     const seen = new Set<number>();
     const rows = cached ? query.data?.pages.flatMap(p => p.items ?? []) ?? [] : [];
-    return rows.filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)))
-      .filter(item => filter === "ALL" || (filter === "POST" ? item.target_type === "POST" : item.target_type === "QUESTION" || item.target_type === "SESSION"));
-  }, [cached, query.data, filter]);
+    return rows.filter(item => item.feed_id == null || (!seen.has(item.feed_id) && !!seen.add(item.feed_id)));
+  }, [cached, query.data]);
   // The feed only lists ids, so every post of a newly loaded page is requested together instead of one by one as it scrolls in.
   useEffect(() => {
     const ids = (query.data?.pages ?? []).flatMap(p => p.items ?? []).flatMap(item => item.target_type === "POST" && item.target_id != null && item.target_id > 0 ? [item.target_id] : []);
     prefetchPosts(ids);
   }, [query.data]);
-  const renderItem = useCallback(({ item, index }: { item: FeedItem; index: number }) => <MotionView trigger={filter} animate={index < 5} delay={index * 50}>
-    <Activity item={item} lecturer={lecturer} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>, [filter, lecturer, visible]);
+  const renderItem = useCallback(({ item, index }: { item: FeedItem; index: number }) => <MotionView animate={index < 5} delay={index * 50}>
+    <Activity item={item} lecturer={lecturer} active={item.feed_id != null && visible.has(item.feed_id)} /></MotionView>, [lecturer, visible]);
   return <SafeAreaView edges={tab.edges(!embedded)} style={{ flex: 1, backgroundColor: c.background }}>
     <View style={{ flex: 1, overflow: "hidden" }}>
     <CollapsingList ref={top.ref as never} data={items} onScroll={header.onScroll} scrollEventThrottle={16}
@@ -115,8 +112,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     ListHeaderComponent={<View style={{ gap: 14 }}><FeedHeader />
       {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={query.isPending ? <PostSkeleton /> : query.error ? undefined : <EmptyState
-      title={filter === "ALL" ? "Chưa có hoạt động" : "Chưa thấy kết quả phù hợp"}
-      description={filter !== "ALL" && query.hasNextPage ? "Bộ lọc áp dụng cho các mục đã tải. Tải thêm để xem các mục cũ hơn." : undefined} />}
+      title="Chưa có hoạt động" description="Kết bạn hoặc theo dõi thêm người để bảng tin có thêm bài viết." />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />
       : items.length > 3 && !query.error ? <View style={{ alignItems: "center", gap: 6, paddingVertical: 18 }}>
         <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: c.primarySoft }}><Icon name="check" size={18} color={c.primaryDark} /></View>
@@ -124,12 +120,11 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
         <Text style={{ color: c.textMuted, fontSize: 12 }}>Kéo xuống ở đầu trang để làm mới</Text>
       </View> : undefined}
     initialNumToRender={4} maxToRenderPerBatch={4} windowSize={9} renderItem={renderItem} />
-    <CollapsingHeader translateY={header.translateY} onLayout={header.onHeaderLayout}><FeedTopBar filter={filter} onFilter={setFilter} /></CollapsingHeader>
+    <CollapsingHeader translateY={header.translateY} onLayout={header.onHeaderLayout}><FeedTopBar /></CollapsingHeader>
     {!query.error && query.data?.pages[0]?.checkedAt != null && <FollowHeader translateY={header.translateY} height={header.height}>
       <NewActivityButton since={query.data.pages[0].checkedAt} busy={query.isFetching} refresh={() => { top.scrollTop(); void query.refetch(); }} />
     </FollowHeader>}
     <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Tạo bài viết" onPress={() => router.push("/social/compose")} style={({ pressed }) => ({ ...softSurface(c, isDark), position: "absolute", right: 20, bottom: 18 + tab.space, width: 52, height: 52, borderRadius: 18, backgroundColor: c.hero, alignItems: "center", justifyContent: "center", shadowOpacity: 0.16, elevation: 5, opacity: pressed ? 0.8 : 1 })}><Icon name="plus" color={c.onHero} size={26} /></Pressable>
   </SafeAreaView>;
 }
