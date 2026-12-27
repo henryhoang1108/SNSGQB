@@ -7,7 +7,7 @@ import { AppButton, Avatar, Feedback } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { SocialImage } from "@/features/social/components";
 import { useChatConnection } from "./connection.store";
-import type { Message } from "./model";
+import { isMediaMessage, messageCaption, recalledText, type Message } from "./model";
 import { formatDateTime } from "@/utils/date-time";
 import { Icon } from "@/components/design";
 export function ConnectionStatus({ owner, compact = false, onReconnect, disabled = false }: { owner: string | null; compact?: boolean; onReconnect?: () => void; disabled?: boolean }) {
@@ -53,10 +53,12 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
   const corners = own
     ? { borderTopRightRadius: joinedAbove ? tight : radius, borderBottomRightRadius: joinedBelow ? tight : radius }
     : { borderTopLeftRadius: joinedAbove ? tight : radius, borderBottomLeftRadius: joinedBelow ? tight : radius };
-  const media = message.media_urls ?? [];
+  const media = (message.media_urls ?? []).filter(isVideoUrl);
+  const caption = messageCaption(message);
+  const missingMedia = !message.revoked && isMediaMessage(message) && media.length === 0;
   const fileOnly = message.message_type === "FILE" || (message.message_type !== "IMAGE" && message.message_type !== "VIDEO" && message.message_type !== "GIF" && media.length > 0);
-  const bare = !message.revoked && !message.content && media.length > 0 && !fileOnly; // photos, videos and GIFs stand on their own
-  const bigEmoji = !message.revoked && !media.length && isEmojiOnly(message.content);
+  const bare = !message.revoked && !caption && (media.length > 0 || missingMedia) && !fileOnly; // photos, videos and GIFs stand on their own
+  const bigEmoji = !message.revoked && !media.length && !missingMedia && isEmojiOnly(caption);
   const reply = message.reply_to_message;
   const replyLabel = reply && (own ? `Bạn đã trả lời ${reply.sender_id === viewerId ? "chính mình" : reply.sender_name ?? "tin nhắn"}` : `${message.sender_name ?? "Thành viên"} đã trả lời ${reply.sender_id === viewerId ? "bạn" : reply.sender_name ?? "tin nhắn"}`);
   const menuHint = onMenu ? "Giữ để trả lời, sao chép hoặc gỡ. Vuốt sang phải để trả lời." : undefined;
@@ -84,13 +86,14 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
     <View ref={bubbleRef} collapsable={false} style={bigEmoji || bare ? { gap: 4, opacity: highlighted ? 0 : 1 } : { paddingVertical: 8, paddingHorizontal: 12, gap: 4, borderRadius: radius, ...corners,
       backgroundColor: message.revoked ? "transparent" : own ? c.primaryDark : c.surfaceMuted, opacity: highlighted ? 0 : 1,
       borderWidth: message.revoked ? 1 : 0, borderColor: c.border }}>
-    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{own ? "Bạn đã thu hồi một tin nhắn" : `${message.sender_name ?? "Thành viên"} đã thu hồi một tin nhắn`}</Text> : <>
-      {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{message.content}</Text>
-        : message.content != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{message.content}</Text>}
+    {message.revoked ? <Text style={{ color: c.textMuted, fontStyle: "italic", fontSize: 14 }}>{recalledText(message, own)}</Text> : <>
+      {bigEmoji ? <Text style={{ fontSize: 40, lineHeight: 48 }}>{caption}</Text>
+        : caption != null && <Text selectable={!onMenu} style={{ color: own ? ownText : c.textPrimary, fontSize: 15.5, lineHeight: 21 }}>{caption}</Text>}
+      {missingMedia && <MissingMedia type={message.message_type} />}
       {media.map((uri, i) => {
         if (privateAccess && !privateAccess()) return null;
-        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ width: 220, maxWidth: "100%", borderRadius: 16, overflow: "hidden" }}>
-          <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" />
+        if (message.message_type === "VIDEO") return isVideoUrl(uri) ? <View key={i} style={{ borderRadius: 16, overflow: "hidden" }}>
+          <PostVideo media={{ url: uri }} active={mediaActive} canAccess={privateAccess} label="Video đính kèm" frame={{ width: 240, maxHeight: 320 }} />
         </View> : null;
         if (message.message_type === "GIF" || (message.message_type === "IMAGE" && privateAccess)) {
           return isVideoUrl(uri) ? <PrivateImage key={i} source={{ uri }} cachePolicy={privateAccess ? "none" : "memory"}
@@ -119,6 +122,15 @@ function useSwipeToReply(onReply?: () => void) {
     onPanResponderTerminate: () => { fired.current = false; Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start(); },
   })).current;
   return { offset, handlers: onReply ? responder.panHandlers : {} };
+}
+/** A photo, video or GIF whose file link did not come back: say so instead of printing a stand-in word. */
+function MissingMedia({ type }: { type?: string | null }) {
+  const { colors: c } = useAppTheme();
+  const label = type === "VIDEO" ? "Video" : type === "GIF" ? "GIF" : "Ảnh";
+  return <View accessible accessibilityLabel={`${label} không hiển thị được`} style={{ width: 200, height: 140, borderRadius: 16, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", gap: 6 }}>
+    <Icon name={type === "VIDEO" ? "play" : "image"} size={24} color={c.textMuted} />
+    <Text style={{ color: c.textMuted, fontSize: 12.5, fontWeight: "600" }}>{label} không hiển thị được</Text>
+  </View>;
 }
 export type MenuAnchor = { x: number; y: number; width: number; height: number };
 function MessageFile({ uri, canOpen, own = false, ownText }: { uri: string; canOpen?: () => boolean; own?: boolean; ownText?: string }) {

@@ -420,3 +420,23 @@ test("message search ignores accents, revoked and system messages, newest first"
   expect(searchMessages(rows, "HOP").map(m => m.message_id)).toEqual([2, 1]);
   expect(searchMessages(rows, "   ")).toEqual([]);
 });
+
+test("photos without a caption offer no copy action", () => {
+  const photo = { message_id: 3, sender_id: 1, content: null, message_type: "IMAGE", media_urls: ["https://cdn.example.com/a.png"] };
+  expect(messageActions(photo as never, 1)).not.toContain("copy");
+  expect(messageActions({ ...photo, content: "Ảnh" } as never, 1)).not.toContain("copy");
+  expect(messageActions({ ...photo, content: "Xem slide" } as never, 1)).toContain("copy");
+});
+
+
+test("recalled photos and videos show the same line as recalled text, with no stand-in word or tile", () => {
+  for (const message_type of ["IMAGE", "VIDEO", "GIF"] as const) {
+    const result = MessageBubble({ message: { message_id: 10, sender_id: 1, revoked: true, message_type, content: "Ảnh", media_urls: ["https://cdn.example.com/a.png"] }, viewerId: 1 });
+    expect(text(result)).toContain("Bạn đã thu hồi một tin nhắn");
+    expect(text(result)).not.toContain("Ảnh"); expect(text(result)).not.toContain("không hiển thị được");
+  }
+});
+test("a photo message hides a stand-in caption", () => {
+  const result = MessageBubble({ message: { message_id: 11, sender_id: 1, message_type: "IMAGE", content: "Ảnh", media_urls: ["https://cdn.example.com/a.png"] }, viewerId: 1 });
+  expect(text(result)).not.toContain("Ảnh");
+});

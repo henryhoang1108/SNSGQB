@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View, type ViewStyle } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Icon } from "@/components/design";
 
 /** Hook releases native resources on unmount (blur/background/offscreen/account change). */
-export function PostVideoPlayer({ uri, aspect, onClose, label = "Video bài giảng", framed = false }: { uri: string; aspect: number; onClose: () => void; label?: string; framed?: boolean }) {
+export function PostVideoPlayer({ uri, aspect, onClose, label = "Video bài giảng", framed = false, size, rounded = false }: { uri: string; aspect: number; onClose: () => void; label?: string; framed?: boolean; size?: ViewStyle; rounded?: boolean }) {
   const [attempt, setAttempt] = useState(0);
-  return <View style={{ width: "100%", ...(framed ? { aspectRatio: 16 / 9 } : { aspectRatio: aspect, maxHeight: 360, borderRadius: 12 }), backgroundColor: "#000000", overflow: "hidden" }}>
+  return <View style={{ ...(framed ? { width: "100%", aspectRatio: 16 / 9, borderRadius: rounded ? 12 : 0 } : size ?? { width: "100%", aspectRatio: aspect }), backgroundColor: "#000000", overflow: "hidden" }}>
     <Screen key={attempt} uri={uri} label={label} onRetry={() => setAttempt(value => value + 1)} />
     <Pressable accessibilityRole="button" accessibilityLabel="Đóng video" hitSlop={8} onPress={onClose}
       style={({ pressed }) => ({ position: "absolute", top: 8, right: 8, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)", opacity: pressed ? 0.6 : 1 })}>
