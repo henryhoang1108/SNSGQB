@@ -3,8 +3,13 @@ import { resolve } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const androidFile = process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
-  const iosFile = process.env.GOOGLE_SERVICE_INFO_PLIST ?? "./GoogleService-Info.plist";
+  const configuredAndroid = process.env.GOOGLE_SERVICES_JSON?.trim();
+  const configuredIos = process.env.GOOGLE_SERVICE_INFO_PLIST?.trim();
+  const androidFile = configuredAndroid || "./google-services.json";
+  const iosFile = configuredIos
+    || ["./GoogleService-Info.plist", "./GoogleService-Info_3910.plist"]
+      .find(file => existsSync(resolve(__dirname, file)))
+    || "./GoogleService-Info.plist";
   const enableFirebase = process.env.ENABLE_FIREBASE === "true";
   const hasAndroid = enableFirebase && existsSync(resolve(__dirname, androidFile));
   const hasIos = enableFirebase && existsSync(resolve(__dirname, iosFile));

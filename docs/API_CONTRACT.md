@@ -71,6 +71,8 @@ Ví dụ body để tắt một danh mục và bật giờ yên tĩnh qua đêm.
 
 Backend local hỗ trợ `SOCIAL`, `ACADEMIC`, `GAMIFICATION` và `SYSTEM`. Mặc định local bật push, âm thanh, rung và cả bốn danh mục. Giờ yên tĩnh ban đầu tắt, thời gian dùng định dạng 24 giờ `HH:mm`. Cài đặt được lưu theo tài khoản. Quyền nhận push và đăng ký Firebase thuộc từng thiết bị.
 
+Backend local có bộ gửi FCM HTTP v1 sau khi commit sự kiện `QUESTION_APPROVED`, đọc các token đang hoạt động trong `device_tokens.fcm_token` và tôn trọng `push_enabled`, danh mục, giờ yên tĩnh. Bộ gửi tắt mặc định; bật bằng `PUSH_ENABLED=true` và service account JSON qua `FIREBASE_SERVICE_ACCOUNT_PATH` hoặc `GOOGLE_APPLICATION_CREDENTIALS`. Hợp đồng API không đổi: chưa có endpoint nhận FCM registration token, và FID không thay thế được FCM registration token khi gửi HTTP v1.
+
 ## Module 13 · Dòng hoạt động
 
 | Method | Path | Dữ liệu trả về |

@@ -28,9 +28,13 @@ npm run mobile
 
 Lệnh đầu build và cài Android dev client lên emulator/máy kết nối; lệnh sau mở Metro với `--dev-client`. Với iOS trên macOS dùng `npm --workspace sqb-mobile run ios`. Expo Go không đáp ứng các native module của repo.
 
-Firebase config riêng đặt tại `apps/mobile/google-services.json` và/hoặc `GoogleService-Info.plist`, hoặc đặt biến đường dẫn tương ứng trong `.env`. Plugin Firebase chỉ bật khi config tồn tại; FID/push cần config đúng và native build mới. FID thuộc Installations, FCM token thuộc Messaging.
+Firebase client config đặt tại `apps/mobile/google-services.json` và `apps/mobile/GoogleService-Info.plist` (`GoogleService-Info_3910.plist` cũng được tự nhận), hoặc đặt biến đường dẫn tương ứng trong `.env`. Đặt `ENABLE_FIREBASE=true` trong `.env` cho native build local; `eas.json` đã bật cho cả ba profile. Plugin Firebase chỉ bật khi config tồn tại; FID/push cần config đúng và native build mới. FID thuộc Installations, FCM token thuộc Messaging. Backend gửi FCM bằng service account JSON riêng (`PUSH_ENABLED=true`, `FIREBASE_SERVICE_ACCOUNT_PATH`), không dùng 2 file client để gửi.
 
 `apps/mobile/eas.json` có profile `development`, `preview`, `production`. Sau khi có tài khoản EAS và liên kết project, có thể build cloud từ `apps/mobile` bằng `npx eas-cli build --profile development --platform android`. Cấu hình native và tài khoản build không nằm trong skeleton công khai.
+
+Workflow `.github/workflows/ios-ipa.yml` build Ad Hoc IPA có ký với Firebase/push (`ENABLE_FIREBASE=true`, `APNS_ENVIRONMENT=production`, `EXPO_PUBLIC_PUSH_DEBUG=true`). Cần GitHub secrets `GOOGLE_SERVICE_INFO_PLIST_BASE64`, `IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID`; provisioning profile phải là Ad Hoc cho App ID `vn.hust.sqb`, có Push Notifications và UDID máy thử, APNs key đã upload Firebase Console.
+
+Workflow `.github/workflows/android-apk.yml` build APK release có Firebase/push (`ENABLE_FIREBASE=true`, `EXPO_PUBLIC_PUSH_DEBUG=true`) bằng debug keystore của Expo để cài lên máy Android thật. Cần GitHub secret `GOOGLE_SERVICES_JSON_BASE64` (base64 của `google-services.json` có client `vn.hust.sqb`); workflow chạy khi push lên nhánh `build-android` hoặc chạy thủ công từ tab Actions.
 
 Kiểm tra cấu hình/bundle mà chưa build native:
 

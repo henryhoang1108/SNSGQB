@@ -340,10 +340,20 @@ POST /devices/fid; chưa xác minh backend ánh xạ FID tới nơi gửi thế 
 FCM token vào field fid hoặc tạo endpoint đăng ký token không có trong Swagger.
 Push end-to-end chưa được xác minh.
 
-Để thử native push: cung cấp config Firebase đúng project ở đường dẫn riêng trong
-`.env.example`, đặt ENABLE_FIREBASE=true, cấu hình APNs/signing tương ứng.
-APNS_ENVIRONMENT=development dành cho development profile; production cần profile
-phân phối tương ứng. Không commit config riêng. Sau đó tạo native build:
+Hai file client nằm đúng thư mục `apps/mobile/`:
+
+- `google-services.json` cho Android, package `vn.hust.sqb` phải khớp client trong file.
+- `GoogleService-Info.plist` cho iOS, bundle `vn.hust.sqb`; `app.config.ts` cũng tự
+  nhận `GoogleService-Info_3910.plist` nếu tên mặc định không có.
+
+Không commit hai file riêng tư này (`.gitignore` đã chặn `google-services*.json`,
+`GoogleService-Info*.plist`, `*service-account*.json`). Với build local, copy
+`.env.example` thành `.env` và đặt `ENABLE_FIREBASE=true`; profile EAS
+`development`, `preview`, `production` đã bật sẵn. Với EAS cloud, thêm secret file
+`GOOGLE_SERVICES_JSON` và/hoặc `GOOGLE_SERVICE_INFO_PLIST` để build có config.
+Cấu hình APNs/signing tương ứng: `APNS_ENVIRONMENT=development` cho development
+profile, `production` cho preview/production; upload APNs key trong Firebase Console.
+Sau đó tạo native build:
 
 ```powershell
 # Android: cần sẵn Android SDK/JDK
@@ -353,6 +363,58 @@ npm.cmd run android
 Trên macOS có Xcode/signing: `npm run ios`. Chạy development client bằng
 `npm run start:dev-client`. Không dùng các lệnh native này cho luồng Expo Go.
 Không nâng phiên bản Firebase hoặc SDK chỉ để bỏ qua vấn đề hợp đồng push.
+
+Để thử nhận push ngay từ Firebase Console: mở Cá nhân → Cài đặt thông báo đẩy, cấp
+quyền thông báo, rồi bấm **Sao chép mã FCM để thử** và dán token vào Firebase Console
+→ Cloud Messaging → Send test message. Nút này hiện khi `__DEV__` hoặc khi build có
+`EXPO_PUBLIC_PUSH_DEBUG=true`. Cách này kiểm chứng 2 file cấu hình, quyền và native
+messaging mà không cần backend.
+
+Workflow `.github/workflows/ios-ipa.yml` build **Ad Hoc IPA có ký** (không phải IPA
+unsigned) với `ENABLE_FIREBASE=true`, `APNS_ENVIRONMENT=production` và
+`EXPO_PUBLIC_PUSH_DEBUG=true`. Cần cấu hình GitHub secrets:
+
+- `GOOGLE_SERVICE_INFO_PLIST_BASE64`: base64 của `GoogleService-Info.plist`.
+- `IOS_CERT_P12_BASE64`: certificate Apple Distribution + private key, xuất dạng `.p12`.
+- `IOS_CERT_PASSWORD`: mật khẩu của file `.p12`.
+- `IOS_PROVISIONING_PROFILE_BASE64`: base64 của Ad Hoc provisioning profile cho App ID
+  `vn.hust.sqb`, đã bật Push Notifications và chứa UDID của máy thử.
+- `APPLE_TEAM_ID`: Team ID trên Apple Developer.
+
+Trên Apple Developer cần bật Push Notifications cho App ID `vn.hust.sqb` và upload APNs
+key vào Firebase Console. Sau khi cài IPA, cấp quyền thông báo, bấm sao chép mã FCM
+và gửi test từ Firebase Console. Máy thật phải có UDID trong profile Ad Hoc; tài
+khoản Apple ID miễn phí không bật được push.
+
+Workflow `.github/workflows/android-apk.yml` build **APK release** ký bằng debug keystore
+của Expo (cài trực tiếp lên máy Android thật, không dùng để phát hành Play Store) với
+`ENABLE_FIREBASE=true` và `EXPO_PUBLIC_PUSH_DEBUG=true`. Workflow tự chạy khi push lên
+nhánh `build-android` hoặc chạy thủ công từ tab Actions. Cần cấu hình GitHub secret:
+
+- `GOOGLE_SERVICES_JSON_BASE64`: base64 của `google-services.json`, phải có Android client
+  cho package `vn.hust.sqb`.
+
+Tạo secret bằng PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("apps/mobile/google-services.json")) | Set-Clipboard
+```
+
+Workflow kiểm tra `google-services.json`, quyền `POST_NOTIFICATIONS` và plugin Gradle
+`com.google.gms.google-services` trước khi build. Sau khi tải artifact
+`SQB-android-apk`, cài APK lên máy thật, mở Cá nhân → Cài đặt thông báo đẩy, cấp quyền,
+bấm **Sao chép mã FCM để thử** rồi dán token vào Firebase Console → Cloud Messaging →
+Send test message (đưa app ra nền để thấy thông báo hệ thống). Workflow in
+SHA-1/SHA-256 của chứng chỉ ký APK; nếu API key Android của Firebase bị giới hạn theo
+SHA-1, thêm fingerprint đó vào Android app trong Firebase Project settings rồi build lại.
+
+Muốn backend tự gửi push, cần thêm Firebase service account JSON phía server (không
+phải 2 file client trên): đặt `PUSH_ENABLED=true`,
+`FIREBASE_SERVICE_ACCOUNT_PATH=/duong/dan/service-account.json` (hoặc
+`GOOGLE_APPLICATION_CREDENTIALS`). Backend local đã có bộ gửi FCM HTTP v1 đọc token
+từ `device_tokens.fcm_token` và gửi sau khi duyệt câu hỏi; token này phải do backend
+ghi nhận qua hợp đồng API. Spec hiện chưa có endpoint đăng ký FCM token, nên cần
+thống nhất với chủ backend trước khi nối end-to-end.
 
 ## Giới hạn và kiểm thử
 
