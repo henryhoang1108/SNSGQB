@@ -28,7 +28,6 @@ export default function SettingsHubScreen() {
   return <ScreenContainer>
     <View style={{ gap: 6, paddingTop: 8 }}>
       <Text accessibilityRole="header" style={{ ...typography.title, color: c.textPrimary }}>Cài đặt</Text>
-      <Text style={{ color: c.textMuted, fontSize: 14 }}>Mọi tùy chọn của app ở cùng một chỗ.</Text>
     </View>
     <Group title="Chung">
       <Row icon="moon" title="Giao diện" value={themeLabel[theme] ?? ""} href="/settings/appearance" />

@@ -43,7 +43,7 @@ export function ProfileHighlights({ owner, lecturer, points, proposed, badges }:
 
   return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Text accessibilityRole="header" style={{ flex: 1, color: c.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: -0.2 }}>Hành trình học tập</Text>
+      <Text accessibilityRole="header" style={{ flex: 1, color: c.textPrimary, fontSize: 17, fontWeight: "800", letterSpacing: -0.2 }}>{lecturer ? "Hành trình giảng dạy" : "Hành trình học tập"}</Text>
       {streak != null && streak > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: c.accentSoft }}>
         <Icon name="flame" size={12} color={c.warning} /><Text style={{ color: c.warning, fontSize: 12, fontWeight: "800" }}>{streak} ngày liên tiếp</Text>
       </View>}

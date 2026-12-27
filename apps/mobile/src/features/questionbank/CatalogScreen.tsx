@@ -48,7 +48,6 @@ export default function CatalogScreen() {
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 28, lineHeight: 34, fontWeight: "800", letterSpacing: -0.8 }}>Câu hỏi</Text>
-        <Text style={{ color: c.textMuted, fontSize: 13 }}>Học · đóng góp · luyện tập mỗi ngày</Text>
       </View>
       <AppButton compact iconOnly icon="search" title="Tìm câu hỏi" variant="ghost" onPress={() => router.push("/search")} />
       <AppButton compact iconOnly icon="settings" title="Cài đặt" variant="ghost" onPress={() => router.push("/settings")} />
@@ -57,8 +56,10 @@ export default function CatalogScreen() {
     <SelectedSummary />
     <View style={{ gap: 10 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={featured.label} accessibilityHint={featured.hint} onPress={() => router.push(featured.route)}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 22, backgroundColor: c.accentSoft, overflow: "hidden",
-          opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+        style={({ pressed }) => ({
+          flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 22, backgroundColor: c.accentSoft, overflow: "hidden",
+          opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }]
+        })}>
         <View accessible={false} pointerEvents="none" style={{ position: "absolute", right: -18, bottom: -26, opacity: 0.12 }}><Icon name={feature.icon} size={120} color={c.accent} /></View>
         <View style={{ width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}>
           <Icon name={feature.icon} size={26} color={c.accent} />
@@ -73,8 +74,10 @@ export default function CatalogScreen() {
       </Pressable>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {rest.map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.label} accessibilityHint={item.hint} onPress={() => router.push(item.route)}
-          style={({ pressed }) => ({ ...softSurface(c, isDark), flexBasis: "46%", flexGrow: 1, minHeight: 104, padding: 14, gap: 10, borderRadius: 20, backgroundColor: c.surface, overflow: "hidden",
-            opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+          style={({ pressed }) => ({
+            ...softSurface(c, isDark), flexBasis: "46%", flexGrow: 1, minHeight: 104, padding: 14, gap: 10, borderRadius: 20, backgroundColor: c.surface, overflow: "hidden",
+            opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }]
+          })}>
           <View accessible={false} pointerEvents="none" style={{ position: "absolute", right: -14, bottom: -16, opacity: 0.08 }}><Icon name={item.icon} size={84} color={tones[item.tone][1]} /></View>
           <View style={{ width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: tones[item.tone][0] }}>
             <Icon name={item.icon} size={20} color={tones[item.tone][1]} />

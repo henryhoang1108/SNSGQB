@@ -18,12 +18,12 @@ export function CatalogHero({ lecturer }: { lecturer: boolean }) {
   const proposed = p?.total_proposed_questions;
   const points = p?.gamification_points;
 
-  const action = lecturer
-    ? { title: "Xét duyệt câu hỏi", hint: "Duyệt câu hỏi sinh viên vừa gửi", icon: "check" as const, go: () => router.push("/question/review") }
-    : selected?.course_class_id != null
-      ? { title: "Đề xuất câu hỏi", hint: `Cho lớp ${selected.class_code ?? "#" + selected.course_class_id}`, icon: "edit" as const,
-        go: () => router.push({ pathname: "/question/selected", params: { courseClassId: String(selected.course_class_id) } }) }
-      : { title: "Chọn lớp để đề xuất", hint: "Câu hỏi được gửi theo lớp học phần", icon: "people" as const, go: () => router.push("/question/classes") };
+  const action = !lecturer && selected?.course_class_id != null
+    ? {
+      title: "Đề xuất câu hỏi", hint: `Cho lớp ${selected.class_code ?? "#" + selected.course_class_id}`, icon: "edit" as const,
+      go: () => router.push({ pathname: "/question/selected", params: { courseClassId: String(selected.course_class_id) } })
+    }
+    : undefined;
 
   return <View style={{ borderRadius: 24, padding: 18, gap: 16, backgroundColor: c.hero, overflow: "hidden" }}>
     {/* Stacked "question cards" artwork. */}
@@ -54,7 +54,7 @@ export function CatalogHero({ lecturer }: { lecturer: boolean }) {
       </View>}
     </View>
 
-    <Pressable accessibilityRole="button" accessibilityLabel={action.title} accessibilityHint={action.hint} onPress={action.go}
+    {action && <Pressable accessibilityRole="button" accessibilityLabel={action.title} accessibilityHint={action.hint} onPress={action.go}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 6, paddingRight: 14, borderRadius: 18, backgroundColor: c.onHero, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
       <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.hero }}>
         <Icon name={action.icon} size={19} color={c.onHero} />
@@ -64,6 +64,6 @@ export function CatalogHero({ lecturer }: { lecturer: boolean }) {
         <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12 }}>{action.hint}</Text>
       </View>
       <Icon name="chevron" size={16} color={c.hero} />
-    </Pressable>
+    </Pressable>}
   </View>;
 }
