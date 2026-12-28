@@ -6,7 +6,7 @@ Source: [published OpenAPI JSON](https://hieudv.id.vn/api/v1/docs/openapi.json) 
 
 Snapshot: [full OpenAPI document](./openapi.live.json). It includes request and response schemas, parameters, and security declarations.
 
-OpenAPI 3.1.0 · API version 1.0.0 · 183 operations on 160 paths · 365 component schemas.
+OpenAPI 3.1.0 · API version 1.0.0 · 191 operations on 168 paths · 381 component schemas.
 
 Paths are relative to `/api/v1`. Each row is one documented HTTP method and path; inclusion does not imply live testing.
 
@@ -71,6 +71,7 @@ Paths are relative to `/api/v1`. Each row is one documented HTTP method and path
 | POST | `/comments` | Tạo bình luận mới hoặc trả lời bình luận |
 | DELETE | `/comments/{commentId}` | Xóa bình luận |
 | PUT | `/comments/{commentId}` | Chỉnh sửa bình luận |
+| GET | `/comments/{commentId}/context` | Xem ngữ cảnh bình luận |
 
 ## 06. Tương tác - Cảm xúc (Reactions)
 
@@ -146,12 +147,11 @@ Paths are relative to `/api/v1`. Each row is one documented HTTP method and path
 | Method | Path | Swagger summary |
 | --- | --- | --- |
 | GET | `/notifications` | Lấy danh sách thông báo của tôi |
+| GET | `/notifications/{id}` | Xem chi tiết thông báo |
 | POST | `/notifications/{id}/read` | Đánh dấu một thông báo đã đọc |
 | POST | `/notifications/read-all` | Đánh dấu tất cả thông báo đã đọc |
 | GET | `/settings/push` | Lấy cấu hình nhận thông báo đẩy |
 | PUT | `/settings/push` | Cập nhật cấu hình nhận thông báo đẩy |
-
-Local API behavior, pagination and a partial settings update are documented in the [API contract](../../docs/API_CONTRACT.md#module-12--thông-báo).
 
 ## 13. Dòng hoạt động (Activity Feed)
 
@@ -159,8 +159,6 @@ Local API behavior, pagination and a partial settings update are documented in t
 | --- | --- | --- |
 | GET | `/activity-feeds` | Lấy dòng hoạt động cá nhân hóa |
 | GET | `/activity-feeds/new-count` | Đếm số lượng hoạt động mới |
-
-The current feed author includes an optional `role`. The repository contract includes this addition from the published API. [OpenAPI contract](../../api/v1/docs/openapi.json)
 
 ## 14. Quản trị Học kỳ (Semesters)
 
@@ -194,8 +192,6 @@ The current feed author includes an optional `role`. The repository contract inc
 | POST | `/lecturer/subjects/{subjectId}/topics` | Tạo chủ đề cho môn học |
 | PUT | `/lecturer/subjects/{subjectId}/topics/{topicId}` | Cập nhật chủ đề của môn học |
 
-Trên mobile, chọn **Ngân hàng câu hỏi → Môn học → chọn môn** để xem chủ đề đang dùng. Giảng viên mở **Quản lý chủ đề** để tạo, đổi tên, ngừng sử dụng hoặc kích hoạt lại chủ đề. Khi có xung đột phiên bản, màn hình giữ bản đang sửa cho đến khi người dùng chọn tải bản mới nhất. [Hợp đồng API](../../docs/API_CONTRACT.md#module-15b-và-15c--danh-mục-môn-học-và-chủ-đề)
-
 ## 16a. Quản lý Lớp học phần (Course Classes)
 
 | Method | Path | Swagger summary |
@@ -207,8 +203,6 @@ Trên mobile, chọn **Ngân hàng câu hỏi → Môn học → chọn môn** �
 | POST | `/lecturer/course-classes/{courseClassId}/students` | Gán sinh viên vào lớp học phần |
 | GET | `/lecturer/course-classes/lecturers` | Lấy danh sách tất cả giảng viên đang hoạt động |
 | GET | `/lecturer/course-classes/my-classes` | Lấy danh sách lớp học phần do tôi phụ trách |
-
-Giảng viên mở **Ngân hàng câu hỏi → Quản lý lớp học phần**. Chọn **Lớp phụ trách → Mọi học kỳ** để xem lịch sử và lọc một kỳ. Trong lớp mình phụ trách, **Ghi danh sinh viên** nhận MSSV và ID tài khoản theo danh sách. [Hợp đồng lớp học phần](../../docs/API_CONTRACT.md#module-16a--quản-lý-lớp-học-phần)
 
 ## 16b. Quản trị Lớp học phần (Admin Course Classes)
 
@@ -228,8 +222,6 @@ Giảng viên mở **Ngân hàng câu hỏi → Quản lý lớp học phần**.
 | GET | `/sessions/practice-catalog` | Tìm bộ câu hỏi trong kho luyện tập |
 | POST | `/sessions/propose` | Đề xuất phiên câu hỏi mới |
 
-Trong **Ngân hàng câu hỏi → Đề xuất**, tác giả tìm phiên theo từ khóa, trạng thái hoặc môn học. **Luyện tập** mở danh mục các bộ đã chốt, hỗ trợ tìm theo tiêu đề hoặc mã phiên và lọc theo môn. [Hợp đồng phiên đề xuất](../../docs/API_CONTRACT.md#module-17--phiên-đề-xuất-câu-hỏi)
-
 ## 18. Giảng viên Duyệt Câu hỏi (Question Review)
 
 | Method | Path | Swagger summary |
@@ -239,11 +231,10 @@ Trong **Ngân hàng câu hỏi → Đề xuất**, tác giả tìm phiên theo t
 | GET | `/lecturer/sessions/{sessionId}` | Xem chi tiết phiên đề xuất để duyệt |
 | POST | `/lecturer/sessions/{sessionId}/complete-review` | Chốt hoàn tất duyệt phiên đề xuất |
 | GET | `/lecturer/sessions/{sessionId}/questions/{questionId}/duplicate-matches` | Xem chi tiết các câu đối sánh khi duyệt |
+| POST | `/lecturer/sessions/{sessionId}/questions/{questionId}/duplicate-matches/{matchId}/resolve` | Xử lý câu ngân hàng mâu thuẫn đáp án |
 | POST | `/lecturer/sessions/approve` | Ghi quyết định phê duyệt danh sách câu hỏi |
 | POST | `/lecturer/sessions/reject` | Từ chối danh sách câu hỏi |
 | GET | `/lecturer/sessions/reviewable` | Lấy danh sách phiên có thể kiểm duyệt |
-
-**Ngân hàng câu hỏi → Xét duyệt câu hỏi** dùng cả tám thao tác. Giảng viên tìm phiên theo từ khóa hoặc lớp phụ trách, chuyển trang bằng `before` và `after`, xem cảnh báo theo `question_id` và mở các câu đối sánh có đáp án. Chỉ câu có `can_retry_duplicate_check` và đang chờ duyệt mới có nút dò lại. Có thể sửa từng câu, đổi quyết định và ghi phản hồi đến khi chốt phiên. [Hợp đồng xét duyệt](../../docs/API_CONTRACT.md#module-18--giảng-viên-duyệt-câu-hỏi)
 
 ## 19. Luyện tập & Đánh giá Câu hỏi (Question Interaction)
 
@@ -257,8 +248,6 @@ Trong **Ngân hàng câu hỏi → Đề xuất**, tác giả tìm phiên theo t
 | GET | `/sessions/{sessionId}/questions` | Lấy danh sách câu hỏi trong phiên để luyện tập |
 | GET | `/users/{userId}/sessions` | Lấy danh sách phiên đề xuất của chính mình theo ID người dùng |
 
-**Ngân hàng câu hỏi → Luyện tập** dùng sáu API để mở phiên, nộp đáp án, đánh giá, báo lỗi và xem tương tác. API thứ bảy phục vụ client cũ. Ứng dụng hiện mở danh sách đề xuất của tác giả qua `/sessions/my-submissions`. [Hợp đồng luyện tập](../../docs/API_CONTRACT.md#module-19--luyện-tập-và-đánh-giá-câu-hỏi)
-
 ## 20. Đề thi & Xuất Đề (Exams)
 
 | Method | Path | Swagger summary |
@@ -270,8 +259,6 @@ Trong **Ngân hàng câu hỏi → Đề xuất**, tác giả tìm phiên theo t
 | GET | `/lecturer/exams/question-bank/{subjectId}/summary` | Thống kê ngân hàng câu hỏi có thể dùng để tạo đề |
 | GET | `/lecturer/questions/export` | Xuất tài liệu ôn tập theo môn |
 
-Tab **Đề thi** dùng cả sáu API. Chọn môn để xem ngân hàng hoặc xuất tài liệu ôn tập. Chọn một đề đã tạo để xem ma trận và xuất đúng bản chụp của đề đó. Cả hai luồng hỗ trợ PDF và XLSX. [Hợp đồng đề thi và xuất tài liệu](../../docs/API_CONTRACT.md#module-20--đề-thi-và-xuất-tài-liệu)
- (đã xong module 20)
 ## 21. Gamification & Minigames
 
 | Method | Path | Swagger summary |
@@ -281,6 +268,7 @@ Tab **Đề thi** dùng cả sáu API. Chọn môn để xem ngân hàng hoặc 
 | GET | `/games/check-in` | Lấy trạng thái điểm danh hôm nay của người dùng |
 | POST | `/games/check-in` | Điểm danh chuyên cần hàng ngày |
 | GET | `/games/leaderboard` | Xem Bảng xếp hạng vinh danh sinh viên |
+| GET | `/games/leaderboard/search` | Tìm người dùng trong bảng xếp hạng |
 | GET | `/games/my-predictions` | Lấy lịch sử các lượt dự đoán của tôi |
 | GET | `/games/prediction/active-session` | Lấy phiên Game 6 đang mở (Thứ 7 hàng tuần) |
 | POST | `/games/prediction/approved-questions` | Đặt dự đoán Game 2: Số câu hỏi LLM và Con người được duyệt |
@@ -288,7 +276,6 @@ Tab **Đề thi** dùng cả sáu API. Chọn môn để xem ngân hàng hoặc 
 | GET | `/games/prediction/game-1/classes` | Lấy danh sách lớp học phần để dự đoán Game 1 |
 | POST | `/games/prediction/participants` | Đặt dự đoán Game 1: Số sinh viên nộp bài ngày mai |
 | POST | `/games/prediction/submit` | Nộp dự đoán Game 6: Phán đoán câu hỏi do AI tạo |
-| POST | `/questions/{questionId}/ratings/{ratingUserId}/review-error` | Giảng viên thẩm định báo lỗi câu hỏi (Game 5) |
 
 ## 22. Huy hiệu & Danh hiệu (Badges)
 
@@ -368,6 +355,16 @@ Tab **Đề thi** dùng cả sáu API. Chọn môn để xem ngân hàng hoặc 
 | GET | `/admin/reports/{id}/evidence` | Cấp URL ngắn hạn xem bằng chứng riêng tư |
 | GET | `/admin/reports/{id}/related` | Xem các báo cáo khác cùng đối tượng |
 | POST | `/admin/reports/{id}/resolve` | Đóng báo cáo và áp dụng quyết định kiểm duyệt |
+
+## game-5-controller
+
+| Method | Path | Swagger summary |
+| --- | --- | --- |
+| GET | `/games/error-reports` | Tra cứu câu hỏi được báo lỗi |
+| GET | `/games/error-reports/{questionId}` | Xem nội dung câu hỏi và các phiếu |
+| POST | `/games/error-reports/{questionId}/review` | Xử lý phiếu báo lỗi |
+| GET | `/games/error-reports/counts` | Đếm phiếu theo trạng thái |
+| GET | `/games/error-reports/mine` | Xem các báo lỗi của tôi |
 
 ## Tải video bài giảng
 

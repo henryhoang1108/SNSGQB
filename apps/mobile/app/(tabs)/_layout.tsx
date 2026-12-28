@@ -10,14 +10,16 @@ import { useReducedMotionPreference, type IconName } from "@/components/design";
 import { TabBarFlux, type FluxTab } from "@/components/TabBarFlux";
 import { showTabBar } from "@/components/TabBarAutoHide";
 import { useUnreadTabBadge } from "@/features/chat/queries";
+import { useFriendRequestTabBadge } from "@/features/relationships/queries";
 import { haptics } from "@/utils/haptics";
 
 const TABS: { name: string; label: string; icon: IconName; lecturerOnly?: boolean }[] = [
   { name: "index", label: "Trang chủ", icon: "home" },
+  { name: "friends", label: "Bạn bè và lời mời", icon: "people" },
   { name: "questions", label: "Câu hỏi", icon: "book" },
   { name: "messages", label: "Tin nhắn", icon: "chat" },
   { name: "exams", label: "Đề thi", icon: "exam", lecturerOnly: true },
-  { name: "profile", label: "Cá nhân", icon: "person" },
+  { name: "profile", label: "Trang cá nhân", icon: "person" },
 ];
 
 export default function TabsLayout() {
@@ -26,14 +28,19 @@ export default function TabsLayout() {
   const auth = useAuthStore(); const { hydrated } = auth;
   const signedIn = hasSession(auth);
   const unread = useUnreadTabBadge(hydrated && signedIn);
+  const friendRequests = useFriendRequestTabBadge(hydrated && signedIn);
   if (!hydrated) return <LoadingState message="Đang khôi phục đăng nhập…" />;
   if (!signedIn) return <Redirect href="/(auth)/login" />;
   const lecturer = auth.user?.role === "LECTURER";
   const visibleTabs = TABS.filter(tab => !tab.lecturerOnly || lecturer);
   const fluxTabs: FluxTab[] = visibleTabs.map(tab => {
-    const badge = tab.name === "messages" ? unread : undefined;
-    return { key: tab.name, label: tab.label, icon: tab.icon, badge,
-      accessibilityLabel: badge ? `Tin nhắn, ${badge === "99+" ? "hơn 99" : badge} tin chưa đọc` : tab.name === "messages" ? "Tin nhắn" : undefined };
+    const badge = tab.name === "messages" ? unread : tab.name === "friends" ? friendRequests : undefined;
+    const accessibilityLabel = tab.name === "messages"
+      ? (badge ? `Tin nhắn, ${badge === "99+" ? "hơn 99" : badge} tin chưa đọc` : "Tin nhắn")
+      : tab.name === "friends"
+        ? (badge ? `Bạn bè và lời mời, ${badge === "99+" ? "hơn 99" : badge} lời mời kết bạn` : "Bạn bè và lời mời")
+        : undefined;
+    return { key: tab.name, label: tab.label, icon: tab.icon, badge, accessibilityLabel };
   });
   const tabBar = ({ state, insets, emitter, navigateToTab }: BottomTabBarProps) => {
     const active = state.routes[state.index];
@@ -66,6 +73,11 @@ export default function TabsLayout() {
         tabBarShowLabel: false,
       }}>
       <Tabs.Screen name="index" options={{ title: "Trang chủ" }} />
+      <Tabs.Screen name="friends" options={{
+        title: "Bạn bè và lời mời",
+        tabBarBadge: friendRequests,
+        tabBarAccessibilityLabel: friendRequests ? `Bạn bè và lời mời, ${friendRequests === "99+" ? "hơn 99" : friendRequests} lời mời kết bạn` : "Bạn bè và lời mời",
+      }} />
       <Tabs.Screen name="questions" options={{ title: "Ngân hàng câu hỏi", tabBarLabel: "Câu hỏi" }} />
       <Tabs.Screen name="messages" options={{
         title: "Tin nhắn",
@@ -73,7 +85,7 @@ export default function TabsLayout() {
         tabBarAccessibilityLabel: unread ? `Tin nhắn, ${unread === "99+" ? "hơn 99" : unread} tin chưa đọc` : "Tin nhắn",
       }} />
       <Tabs.Screen name="exams" options={{ title: "Đề thi", href: lecturer ? "/(tabs)/exams" : null }} />
-      <Tabs.Screen name="profile" options={{ title: "Cá nhân" }} />
+      <Tabs.Screen name="profile" options={{ title: "Trang cá nhân" }} />
     </Tabs>
   );
 }

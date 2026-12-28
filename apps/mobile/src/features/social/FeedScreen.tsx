@@ -1,4 +1,6 @@
 import { canDisplayCachedRead } from "@/api/cache-access";
+import { queryClient } from "@/api/query-client";
+import { questionBankScope } from "@/features/questionbank/selection.store";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,7 +10,7 @@ import { Icon, MotionView } from "@/components/design";
 import { FeedHeader, FeedTopBar } from "./FeedHeader";
 import { CollapsingHeader, CollapsingList, FollowHeader, useCollapsingHeader } from "@/components/CollapsingHeader";
 import { useTabBarInset } from "@/components/TabBarInset";
-import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
+import { useBackToTop } from "@/components/BackToTop";
 import type { IconName } from "@/components/design";
 import { formatRelativeTime } from "@/utils/date-time";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -19,6 +21,8 @@ import { PostSkeleton } from "./PostSkeleton";
 import type { FeedItem } from "./model";
 import { useDataSaver } from "@/store/data-saver.store";
 import { useAuthStore } from "@/store/auth.store";
+import { useNetworkStore } from "@/store/network.store";
+import { isOfflineError } from "@/utils/errors";
 type Tone = "primary" | "accent" | "warning" | "info";
 /** How each non-post activity reads in the feed: a sentence after the actor's name, plus an icon. */
 export const activityStyles = new Map<string, { text: string; icon: IconName; tone: Tone }>([
@@ -81,6 +85,7 @@ const Activity = memo(function Activity({ item, active, lecturer }: { item: Feed
 export default function FeedScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
   const saver = useDataSaver();
+  const online = useNetworkStore(state => state.online);
   const { colors: c } = useAppTheme(); const query = useSocialFeed();
   const top = useBackToTop(); const tab = useTabBarInset();
   const header = useCollapsingHeader(top.onScroll);
@@ -107,10 +112,18 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     <CollapsingList ref={top.ref as never} data={items} onScroll={header.onScroll} scrollEventThrottle={16}
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewabilityConfig}
     keyExtractor={(item, i) => `${item.feed_id ?? "missing"}:${i}`} contentContainerStyle={{ paddingHorizontal: 14, paddingTop: (header.height || 96) + 10, paddingBottom: 28 + tab.space, gap: 14, flexGrow: 1 }}
-    refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} progressViewOffset={header.height} />}
-    onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }} onEndReachedThreshold={saver ? 0.15 : 0.4}
+    refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => {
+      if (online === false) return;
+      void query.refetch();
+      const scope = questionBankScope();
+      if (scope) {
+        void queryClient.invalidateQueries({ queryKey: ["relationships", scope, "list", "received"] });
+        void queryClient.invalidateQueries({ queryKey: ["discovery", scope, "notifications"] });
+      }
+    }} tintColor={c.primaryDark} progressViewOffset={header.height} />}
+    onEndReached={() => { if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError && online !== false) void query.fetchNextPage(); }} onEndReachedThreshold={saver ? 0.15 : 0.4}
     ListHeaderComponent={<View style={{ gap: 14 }}><FeedHeader />
-      {query.error && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
+      {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={socialError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={query.isPending ? <PostSkeleton /> : query.error ? undefined : <EmptyState
       title="Chưa có hoạt động" description="Kết bạn hoặc theo dõi thêm người để bảng tin có thêm bài viết." />}
     ListFooterComponent={query.hasNextPage ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />
@@ -124,7 +137,6 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     {!query.error && query.data?.pages[0]?.checkedAt != null && <FollowHeader translateY={header.translateY} height={header.height}>
       <NewActivityButton since={query.data.pages[0].checkedAt} busy={query.isFetching} refresh={() => { top.scrollTop(); void query.refetch(); }} />
     </FollowHeader>}
-    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
     </View>
   </SafeAreaView>;
 }

@@ -6,6 +6,7 @@ jest.mock("react", () => {
     useState: (initial: any) => { const index = cell(initial); return [cells[index], (value: any) => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }]; } };
 });
 jest.mock("@/store/auth.store", () => ({ useAuthStore: { subscribe: jest.fn(() => jest.fn()) } }));
+jest.mock("@/api/query-client", () => ({ queryClient: { setQueryData: jest.fn() } }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "owner") }));
 jest.mock("../src/features/chat/queries", () => ({ invalidateChat: jest.fn() }));
 jest.mock("../src/features/chat/service", () => ({ chatError: (error: Error) => error.message }));
@@ -72,4 +73,18 @@ test("failed GIF upload prevents sending the draft until the user discards the f
   render().discardFailedUpload();
   await render().send();
   expect(sendChatMessage).toHaveBeenCalledTimes(1);
+});
+
+test("gallery attach narrows to existing image/video kind and rejects when a GIF is already attached", async () => {
+  jest.mocked(pickChatAttachments).mockResolvedValueOnce([image]);
+  await render().attach("MEDIA");
+  expect(pickChatAttachments).toHaveBeenLastCalledWith("owner", 4, "MEDIA", 10, expect.any(AbortSignal), expect.any(Object));
+  jest.mocked(pickChatAttachments).mockResolvedValueOnce([{ ...image, name: "b.jpg", url: "https://example.invalid/b.jpg" }]);
+  await render().attach("MEDIA");
+  expect(pickChatAttachments).toHaveBeenLastCalledWith("owner", 4, "IMAGE", 9, expect.any(AbortSignal), expect.any(Object));
+  render().remove(0); render().remove(0);
+  jest.mocked(pickChatAttachments).mockResolvedValueOnce([{ kind: "GIF", url: "https://example.invalid/g.gif", name: "g.gif", size: 5 }]);
+  await render().attach("GIF");
+  await render().attach("MEDIA");
+  expect(render().error).toContain("riêng");
 });

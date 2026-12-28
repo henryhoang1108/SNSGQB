@@ -18,6 +18,7 @@ import { useSubjects } from "@/features/questionbank/queries";
 import { mergePostPages, type Media, type Post } from "./model";
 import { usePost, usePostCollection, useSocialOwner } from "./queries";
 import { socialError, type PostCollection } from "./service";
+import { isOfflineError } from "@/utils/errors";
 import { PostCard } from "./PostCard";
 import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 
@@ -69,9 +70,9 @@ function VideoLibrary({ initialId, valid }: { initialId: number | null; valid: b
   </View>;
   return <PostList collection={{ kind: "videos", ...(subjectId == null ? {} : { subjectId }) }} title="Video bài giảng" header={header} valid={valid} hideTitle flush />;
 }
-export function PostList({ collection, title, header, valid = true, enabled = true, profileHeader, onRefresh, refreshing = false, fullSafeArea = false, children, hideTitle = false, flush = false }: {
+export function PostList({ collection, title, header, valid = true, enabled = true, profileHeader, onRefresh, refreshing = false, fullSafeArea = false, children, hideTitle = false, flush = false, showBackToTop = true }: {
   collection: PostCollection; title: string; header?: ReactNode; valid?: boolean; enabled?: boolean; profileHeader?: ReactNode; hideTitle?: boolean; flush?: boolean;
-  onRefresh?: () => void; refreshing?: boolean; fullSafeArea?: boolean; children?: ReactNode;
+  onRefresh?: () => void; refreshing?: boolean; fullSafeArea?: boolean; children?: ReactNode; showBackToTop?: boolean;
 }) {
   const owner = useSocialOwner(); const query = usePostCollection(collection, valid && enabled); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme(); const tab = useTabBarInset();
   const top = useBackToTop();
@@ -90,14 +91,14 @@ export function PostList({ collection, title, header, valid = true, enabled = tr
     onEndReachedThreshold={0.4} onEndReached={() => { if (enabled && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError && !denied) void query.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 16 }}>{profileHeader}{enabled && <View style={{ gap: 12 }}>{!hideTitle && <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: profileHeader ? 18 : 23, fontWeight: "700" }}>{title}</Text>}{header}
       {collection.kind === "mine" && <AppButton icon="edit" title="Viết bài mới" variant="secondary" onPress={() => router.push("/social/compose")} />}
-      {query.error && <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
+      {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />}
     </View>}</View>}
-    ListEmptyComponent={!enabled ? undefined : online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
+    ListEmptyComponent={!enabled ? undefined : (online === false || isOfflineError(query.error)) && !query.data ? undefined : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={collection.kind === "videos" ? "Chưa có video bài giảng" : "Chưa có bài viết"} />}
     ListFooterComponent={enabled && query.hasNextPage && !denied ? <AppButton icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined}
     renderItem={({ item }) => collection.kind === "videos" ? <VideoPostRow post={item} active={visible.has(item.post_id!)} />
       : <PostCard key={`${owner}:${item.post_id}`} post={item} postId={item.post_id!} mediaActive={visible.has(item.post_id!)} />} />
     {children}
-    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
+    {showBackToTop && <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />}
   </SafeAreaView>;
 }
 function VideoPostRow({ post, active }: { post: Post; active: boolean }) {

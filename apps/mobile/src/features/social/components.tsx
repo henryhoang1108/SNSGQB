@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import { AppButton, AppCard, Avatar } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -21,8 +22,8 @@ export function SocialImage({ uri, ratio }: { uri?: string | null; ratio?: numbe
     style={({ pressed }) => ({ width: "100%", aspectRatio: aspect, minHeight: 90, borderRadius: 12, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.8 : 1 })}>
     <Icon name="image" size={22} color={c.textMuted} /><Text style={{ color: c.textMuted, fontSize: 12, fontWeight: "600" }}>Chạm để tải ảnh</Text>
   </Pressable>;
-  return failed ? <Text style={{ color: c.textMuted }}>Không tải được ảnh</Text> : <Image accessibilityLabel="Ảnh đính kèm" source={{ uri }} resizeMode="contain"
-    onLoad={event => { const { width, height } = event.nativeEvent.source; if (width > 0 && height > 0) setAspect(width / height); }} onError={() => setFailed(true)} style={{ width: "100%", aspectRatio: aspect, backgroundColor: c.surfaceMuted, borderRadius: 12 }} />;
+  return failed ? <Text style={{ color: c.textMuted }}>Không tải được ảnh</Text> : <ExpoImage accessibilityLabel="Ảnh đính kèm" source={{ uri }} cachePolicy="memory-disk" contentFit="contain" transition={150}
+    onLoad={event => { const { width, height } = event.source; if (width > 0 && height > 0) setAspect(width / height); }} onError={() => setFailed(true)} style={{ width: "100%", aspectRatio: aspect, backgroundColor: c.surfaceMuted, borderRadius: 12 }} />;
 }
 export function PostMedia({ media, active = true, lecture = false }: { media?: Media[] | null; active?: boolean; lecture?: boolean }) {
   const { colors: c } = useAppTheme();

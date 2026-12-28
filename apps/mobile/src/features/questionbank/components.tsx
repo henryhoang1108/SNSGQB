@@ -6,6 +6,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { AppButton, AppCard, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
+import { useNetworkStore } from "@/store/network.store";
+import { isOfflineError } from "@/utils/errors";
 import { Icon, MotionView } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import type { CourseClass, Subject } from "./model";
@@ -21,13 +23,14 @@ export function CatalogList<T>({ query, items, header, renderItem, itemKey, empt
   const tab = useTabBarInset();
   const { colors: c } = useAppTheme();
   const top = useBackToTop();
+  const online = useNetworkStore(s => s.online);
   return <SafeAreaView edges={tab.edges(fullSafeArea)} style={{ flex: 1, backgroundColor: c.background }}>
     <View accessible={false} accessibilityElementsHidden pointerEvents="none" style={{ position: "absolute", top: -100, right: -100, width: 360, height: 260, borderRadius: 160, backgroundColor: c.primarySoft, opacity: 0.5, transform: [{ rotate: "25deg" }] }} />
     <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={items} keyExtractor={itemKey} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 + tab.space, gap: 10, flexGrow: 1 }}
-      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={onRefresh ?? (() => void query.refetch())} tintColor={c.primaryDark} colors={[c.primaryDark]} />}
+      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={onRefresh ?? (() => { if (online !== false) void query.refetch(); })} tintColor={c.primaryDark} colors={[c.primaryDark]} />}
       ListHeaderComponent={<View style={{ gap: 16, paddingBottom: 6 }}>{header}
-        {query.error && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
+        {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={catalogErrorMessage(query.error)} onRetry={() => void query.refetch()} />}
       </View>}
       ListEmptyComponent={query.isPending ? <LoadingState message="Đang tải danh sách…" /> : query.error ? undefined : <AppCard style={{ padding: 0, gap: 0 }}><EmptyState title={emptyTitle} description={emptyDescription} />
         {emptyAction && <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}><AppButton compact icon="close" title={emptyAction.title} variant="secondary" onPress={emptyAction.onPress} /></View>}</AppCard>}

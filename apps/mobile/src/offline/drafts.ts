@@ -57,14 +57,3 @@ export async function restoreDrafts(userId: number, scope: string) {
     usePracticeState.setState({ owner: scope, answers: { ...practice, ...mine } });
   }
 }
-
-export interface PostDraft { content: string; visibility: string; media: unknown[] }
-export async function loadPostDraft(): Promise<PostDraft | null> {
-  const user = currentUser(); return user ? read<PostDraft>(draftKey("post", user.id)) : null;
-}
-export function savePostDraft(draft: PostDraft) {
-  const user = currentUser(); if (!user) return;
-  if (!draft.content.trim() && !draft.media.length) drop(draftKey("post", user.id));
-  else write(draftKey("post", user.id), draft);
-}
-export function clearPostDraft() { const user = currentUser(); if (user) drop(draftKey("post", user.id)); }

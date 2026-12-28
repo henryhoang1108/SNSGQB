@@ -9,6 +9,8 @@ import { useChatConnection } from "./connection.store";
 import { sendChatMessage, UnconfirmedMessageError } from "./send";
 import { chatError } from "./service";
 import { invalidateChat } from "./queries";
+import { queryClient } from "@/api/query-client";
+import { prependSentMessage, type MessagePages } from "./message-cache";
 
 /**
  * Text messages written while offline wait here, are shown in the room as "Đang chờ mạng",
@@ -61,7 +63,8 @@ export async function flushOutbox(owner: string) {
       const next = useOutbox.getState().items.find(item => item.userId === id && !item.error);
       if (!next || owner !== questionBankScope() || useNetworkStore.getState().online === false) return;
       try {
-        await sendChatMessage(owner, next.conversationId, { content: next.content, message_type: "TEXT", ...(next.replyId == null ? {} : { reply_to_message_id: next.replyId }) });
+        const confirmed = await sendChatMessage(owner, next.conversationId, { content: next.content, message_type: "TEXT", ...(next.replyId == null ? {} : { reply_to_message_id: next.replyId }) });
+        queryClient.setQueryData<MessagePages>(["chat", owner, "messages", next.conversationId], data => prependSentMessage(data, confirmed));
         removeQueued(next.localId); void invalidateChat(owner, next.conversationId);
       } catch (error) {
         if (owner !== questionBankScope()) return;

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/api/query-client";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { getDuplicateMatches, getReview, getReviewable, writeReview } from "./service";
+import { getDuplicateMatches, getReview, getReviewable, resolveBankConflict, writeReview, type BankConflictInput } from "./service";
 import type { ReviewAction, ReviewFilters } from "./model";
 
 export function useReviewer() {
@@ -44,6 +44,18 @@ export async function invalidateReview(owner: string) {
     queryClient.invalidateQueries({ queryKey: ["exams", owner] }),
     queryClient.invalidateQueries({ queryKey: ["practice", owner, "catalog"] }),
   ]);
+}
+
+export function useResolveBankConflict() {
+  return useMutation({
+    retry: false,
+    mutationFn: (v: { owner: string; sessionId: number; questionId: number; matchId: number; input: BankConflictInput }) =>
+      resolveBankConflict(v.owner, v.sessionId, v.questionId, v.matchId, v.input),
+    onSettled: (_data, _error, v) => invalidateReview(v.owner),
+    onSuccess: (_data, v) => {
+      showToast(v.input.action === "WITHDRAW" ? "Đã thu hồi câu ngân hàng" : "Đã gửi đề nghị xem xét câu ngân hàng", "success");
+    },
+  });
 }
 
 export function useReviewWrite() {

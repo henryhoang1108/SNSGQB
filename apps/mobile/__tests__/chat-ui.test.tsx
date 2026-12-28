@@ -12,7 +12,13 @@ jest.mock("expo-image", () => ({ Image: "PrivateImage" }));
 jest.mock("../src/features/chat/hidden-vault", () => ({ useHiddenVault: () => mockVault, isHiddenVaultOpen: () => false, leaveHiddenRoom: jest.fn() }));
 const mockRoute: { conversationId: string; vault?: string } = { conversationId: "4" };
 const mockVault = { owner: null as string | null, knownHidden: {} as Record<number, true> };
-jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
+jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView", useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock("react-native-reanimated", () => ({
+  __esModule: true,
+  default: { View: "ReanimatedView" },
+  useAnimatedKeyboard: () => ({ height: { value: 0 }, state: { value: 0 } }),
+  useAnimatedStyle: (fn: () => unknown) => fn(),
+}));
 jest.mock("expo-router", () => ({ useScrollToTop: jest.fn(), Stack: { Screen: "StackScreen" }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) }, useLocalSearchParams: () => mockRoute, useIsFocused: () => true }));
 jest.mock("@/components/ui", () => ({ AppButton: "AppButton", AppCard: "AppCard", AppTextInput: "AppTextInput", Avatar: "Avatar", EmptyState: "EmptyState", ErrorState: "ErrorState", Feedback: "Feedback", LoadingState: "LoadingState", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPopover" }));
@@ -280,6 +286,11 @@ test("message menu waits for sheet dismissal before running an action, without d
   hooks.reset(); expect(elements(render()).map(node => node.props?.label).filter(Boolean)).toEqual(["Trả lời", "Sao chép", "Gỡ"]);
   elements(render()).find(node => node.props?.label === "Gỡ").props.onPress();
   const menu = render(); const recall = elements(menu.props.children).find(node => node.type?.name === "RemoveChoices");
+  const renderedChoices = recall.type(recall.props);
+  expect(text(renderedChoices)).toContain("Thu hồi tin nhắn");
+  expect(text(renderedChoices)).toContain("Gỡ ở phía bạn");
+  expect(text(renderedChoices)).not.toContain("Bạn muốn gỡ tin nhắn này ở phía ai?");
+  expect(text(renderedChoices)).not.toContain("Hủy");
   recall.props.onPick("recall"); recall.props.onPick("recall");
   expect(onAction).not.toHaveBeenCalled(); expect(onClose).not.toHaveBeenCalled(); menu.props.onClose(); menu.props.onClose();
   expect(onAction).toHaveBeenCalledTimes(1); expect(onAction).toHaveBeenCalledWith("recall");
@@ -295,17 +306,32 @@ test("revoked messages offer only local hiding; a changed server record cannot b
   await expect(jest.mocked(scheduleUndoable).mock.calls[0]![0].commit()).resolves.toBe(false); expect(mutate).not.toHaveBeenCalled();
 });
 
-test("composer uses one attachment picker and icon-only send, without the backend confirmation banner", () => {
+test("composer splits gallery (images/videos) and plus (other files like GIF) with icon-only send", () => {
   const attach = jest.fn(), send = jest.fn();
   const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], attach, send, confirmed: true } as any);
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [] }] } } as any);
   try {
     elements(expand(RoomScreen())).find(node => node.props?.title === "Hiện công cụ đính kèm").props.onPress();
-    const nodes = elements(expand(RoomScreen())); const picker = nodes.find(node => node.props?.title === "Đính kèm ảnh hoặc tệp"); expect(picker.props.iconOnly).toBe(true); picker.props.onPress();
-    const choices = jest.mocked(Alert.alert).mock.calls[0]![2]!;
-    choices.find(choice => choice.text === "Ảnh từ thư viện")!.onPress!(); expect(attach).toHaveBeenCalledWith("IMAGE");
-    choices.find(choice => choice.text === "Chọn video")!.onPress!(); expect(attach).toHaveBeenCalledWith("VIDEO");
-    choices.find(choice => choice.text === "Chọn GIF")!.onPress!(); expect(attach).toHaveBeenCalledWith("GIF");
+    const nodes = elements(expand(RoomScreen()));
+    const gallery = nodes.find(node => node.props?.title === "Chọn ảnh hoặc video");
+    expect(gallery.props.iconOnly).toBe(true);
+    expect(gallery.props.icon).toBe("image");
+    gallery.props.onPress();
+    expect(attach).toHaveBeenCalledWith("MEDIA");
+
+    const other = nodes.find(node => node.props?.title === "Đính kèm tệp khác");
+    expect(other.props.iconOnly).toBe(true);
+    expect(other.props.icon).toBe("plus");
+    other.props.onPress();
+    const withSheet = elements(expand(RoomScreen()));
+    const sheet = withSheet.find(node => node.type === "SocialSheet");
+    expect(sheet.props.compact).toBe(true);
+    const gifOption = withSheet.find(node => node.props?.accessibilityLabel === "Chọn GIF");
+    gifOption.props.onPress();
+    expect(attach).not.toHaveBeenCalledWith("GIF");
+    elements(expand(RoomScreen())).find(node => node.type === "SocialSheet").props.onClose();
+    expect(attach).toHaveBeenCalledWith("GIF");
+
     expect(nodes.find(node => node.props?.title === "Gửi tin nhắn").props.iconOnly).toBe(true);
     expect(nodes.some(node => node.props?.message === "Đã xác nhận tin nhắn trong lịch sử backend.")).toBe(false);
   } finally { spy.mockRestore(); }
@@ -450,4 +476,61 @@ test("photos sent together stay in one block while a single photo stands alone",
   expect(batch.filter(n => n === "MediaBatch")).toHaveLength(1); expect(batch).not.toContain("SinglePhoto");
   const single = names(MessageBubble({ message: { message_id: 21, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls.slice(0, 1) }, viewerId: 1 }));
   expect(single).toContain("SinglePhoto"); expect(single).not.toContain("MediaBatch");
+});
+
+test("long-pressing a sent photo or media batch forwards to the message menu so it can be recalled", () => {
+  const onMenu = jest.fn();
+  const urls = ["https://cdn.example.com/1.png", "https://cdn.example.com/2.png"];
+  const singleBubble = elements(MessageBubble({ message: { message_id: 30, sender_id: 1, message_type: "IMAGE", content: null, media_urls: [urls[0]!] }, viewerId: 1, onMenu }));
+  const singlePhoto = singleBubble.find(node => node.type?.name === "SinglePhoto");
+  singlePhoto.props.onLongPress();
+  expect(onMenu).toHaveBeenCalledTimes(1);
+
+  const batchBubble = elements(MessageBubble({ message: { message_id: 31, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls }, viewerId: 1, onMenu }));
+  const mediaBatch = batchBubble.find(node => node.type?.name === "MediaBatch");
+  mediaBatch.props.onLongPress();
+  expect(onMenu).toHaveBeenCalledTimes(2);
+
+  const videoBubble = elements(MessageBubble({ message: { message_id: 32, sender_id: 1, message_type: "VIDEO", content: null, media_urls: ["https://cdn.example.com/v.mp4"] }, viewerId: 1, onMenu }));
+  const video = videoBubble.find(node => node.type === PostVideo);
+  video.props.onLongPress();
+  expect(onMenu).toHaveBeenCalledTimes(3);
+});
+
+test("pending undo masking does not prevent recall or hide from committing to the server", async () => {
+  const { useUndoStore } = jest.requireMock<{ useUndoStore: { getState: () => { hidden: Record<string, true> } } }>("@/store/undo.store");
+  const mutateAsync = jest.fn(async () => ({}));
+  jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn(), mutateAsync } as any);
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 50, sender_id: 1, content: "Xin chào" }] }] } } as any);
+  try {
+    elements(expand(RoomScreen())).find(node => node.type === "FlatList").props.renderItem({ item: { message_id: 50, sender_id: 1, content: "Xin chào" } }).props.onMenu();
+    elements(expand(RoomScreen())).find(node => node.type === MessageMenu).props.onAction("recall");
+    useUndoStore.getState().hidden["message:50:EVERYONE"] = true;
+    expand(RoomScreen());
+    await expect(jest.mocked(scheduleUndoable).mock.calls.at(-1)![0].commit()).resolves.toBe(true);
+    expect(mutateAsync).toHaveBeenCalledWith({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 50, scope: "EVERYONE" } });
+
+    delete useUndoStore.getState().hidden["message:50:EVERYONE"];
+    elements(expand(RoomScreen())).find(node => node.type === "FlatList").props.renderItem({ item: { message_id: 50, sender_id: 1, content: "Xin chào" } }).props.onMenu();
+    elements(expand(RoomScreen())).find(node => node.type === MessageMenu).props.onAction("hide");
+    useUndoStore.getState().hidden["message:50:ME"] = true;
+    expand(RoomScreen());
+    await expect(jest.mocked(scheduleUndoable).mock.calls.at(-1)![0].commit()).resolves.toBe(true);
+    expect(mutateAsync).toHaveBeenCalledWith({ owner: "scope", action: { kind: "deleteMessage", conversationId: 4, messageId: 50, scope: "ME" } });
+  } finally {
+    delete useUndoStore.getState().hidden["message:50:EVERYONE"];
+    delete useUndoStore.getState().hidden["message:50:ME"];
+  }
+});
+
+test("pendingQueuedMessages hides queued bubbles already matched in server rows 1-to-1", () => {
+  const { pendingQueuedMessages } = jest.requireActual<typeof import("../src/features/chat/RoomScreen")>("../src/features/chat/RoomScreen");
+  const queued = [
+    { localId: "q1", userId: 1, conversationId: 4, content: "ok", createdAt: "2026-12-28T15:00:00Z" },
+    { localId: "q2", userId: 1, conversationId: 4, content: "ok", createdAt: "2026-12-28T15:00:05Z" },
+  ];
+  const rows = [
+    { message_id: 100, sender_id: 1, content: "ok", message_type: "TEXT" as const, created_at: "2026-12-28T15:00:10Z" },
+  ];
+  expect(pendingQueuedMessages(queued, rows, 1).map((item: { localId: string }) => item.localId)).toEqual(["q2"]);
 });

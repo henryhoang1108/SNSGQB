@@ -5,6 +5,7 @@ import { Icon } from "@/components/design";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useUndoStore } from "@/store/undo.store";
 import { tabBarOffset, useTabBarAutoHide } from "./TabBarAutoHide";
+import { dismissReactionPickers } from "@/features/social/reaction-dismiss";
 import { TAB_BAR_HEIGHT, useTabBarInset } from "./TabBarInset";
 
 type Scrollable = { scrollToOffset?: (options: { offset: number; animated?: boolean }) => void; scrollTo?: (options: { y: number; animated?: boolean }) => void };
@@ -25,6 +26,7 @@ export function useScrollTopState(threshold = 900) {
   const shown = useRef(false);
   const autoHide = useTabBarAutoHide();
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    dismissReactionPickers();
     autoHide(event);
     const next = event.nativeEvent.contentOffset.y > threshold;
     if (next !== shown.current) { shown.current = next; setShow(next); }

@@ -100,6 +100,7 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
   const { colors: c } = useAppTheme(); const query = useComments(target, parentId, sort, parent, !resolvingParent); const mutation = useSocialWrite();
   const me = useAuthStore(state => state.user);
   const [localContent, setLocalContent] = useState(""); const [error, setError] = useState<string | null>(null); const sending = useRef(false);
+  const [optimistic, setOptimistic] = useState<{ content: string; mediaUrl?: string } | null>(null);
   const content = draft ?? localContent;
   const setContent = (value: string) => { if (onDraftChange) onDraftChange(value); else setLocalContent(value); };
   const [localMedia, setLocalMedia] = useState("");
@@ -119,7 +120,20 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
     <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} keyExtractor={(comment, i) => comment.comment_id?.toString() ?? `missing:${i}`} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingTop: 4, paddingBottom: 14 }}
       refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
       ListHeaderComponent={query.error && !(offline && query.data) ? <ErrorState message={socialError(query.error)} onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} />
-        : <QueuedComments target={target} parentId={parentId} />}
+        : <>
+          {optimistic && <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 14, paddingVertical: 8, opacity: 0.68 }}>
+            <Avatar uri={me?.avatarUrl} name={me?.fullName} size={32} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ padding: 10, borderRadius: 16, backgroundColor: c.surfaceMuted, gap: 3 }}>
+                <Text style={{ color: c.textPrimary, fontWeight: "700", fontSize: 13 }}>{me?.fullName ?? "Bạn"}</Text>
+                {!!optimistic.content && <Text style={{ color: c.textPrimary, fontSize: 14.5, lineHeight: 20 }}>{optimistic.content}</Text>}
+                {!!optimistic.mediaUrl && <Text style={{ color: c.textMuted, fontSize: 12 }}>Kèm 1 ảnh</Text>}
+              </View>
+              <Text style={{ color: c.textMuted, fontSize: 11.5, paddingHorizontal: 4 }}>Đang gửi</Text>
+            </View>
+          </View>}
+          <QueuedComments target={target} parentId={parentId} />
+        </>}
       ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={parentId == null ? "Chưa có bình luận" : "Chưa có phản hồi"} description={canWrite ? (parentId == null ? "Hãy là người đầu tiên chia sẻ ý kiến." : "Viết phản hồi đầu tiên ở ô bên dưới.") : undefined} />}
       renderItem={({ item }) => <CommentRow owner={owner} target={target} comment={item} onReply={onReply} expandedIds={expandedIds} onToggleReplies={onToggleReplies} />}
       ListFooterComponent={query.hasNextPage ? <AppButton compact icon="plus" title="Tải thêm bình luận" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} /> : undefined} />
@@ -129,12 +143,12 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
         <Text numberOfLines={1} style={{ flex: 1, color: c.textMuted, fontSize: 12.5 }}>Đang trả lời <Text style={{ color: c.textPrimary, fontWeight: "700" }}>{replyTo.author?.full_name ?? "Thành viên"}</Text></Text>
         {onCancelReply && <TextAction title="Hủy" onPress={onCancelReply} />}
       </View>}
-      {canWrite && <CommentImagePreview uri={media} busy={busy} onRemove={() => setMedia("")} />}
+      {canWrite && !optimistic && <CommentImagePreview uri={media} busy={busy} onRemove={() => setMedia("")} />}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
         <Avatar uri={me?.avatarUrl} name={me?.fullName} size={34} />
         <View style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", minHeight: 40, paddingLeft: 14, paddingRight: 3, borderRadius: 20, backgroundColor: c.surfaceMuted }}>
           <View style={{ flex: 1 }}><AppTextInput bare label={writeParent == null ? "Viết bình luận" : "Viết phản hồi"} placeholder={!canWrite ? "Không thể bình luận lúc này" : writeParent == null ? "Viết bình luận…" : `Trả lời ${writeParent.author?.full_name ?? ""}…`.replace(" …", "…")}
-            multiline scrollEnabled style={{ fontSize: 15, lineHeight: 20, minHeight: 40, maxHeight: 110, paddingVertical: 10 }} value={content} editable={!busy && canWrite}
+            multiline scrollEnabled style={{ fontSize: 15, lineHeight: 20, minHeight: 40, maxHeight: 110, paddingVertical: 10 }} value={optimistic ? "" : content} editable={!busy && canWrite}
             onChangeText={value => { setContent(value); setError(null); mutation.reset(); }} /></View>
           {canWrite && <View style={{ paddingBottom: 3 }}><CommentImageButton uploading={upload.uploading} disabled={busy} hasImage={!!media} onChoose={upload.choose} /></View>}
         </View>
@@ -148,7 +162,12 @@ export function CommentThread({ owner, target, parentId, parent, resolvingParent
           }
           sending.current = true;
           const answered = replyTo;
-          mutation.mutate({ owner, action: { kind: "comment", target, parent: writeParent, content, ...(media ? { mediaUrl: media } : {}) } }, { onSuccess: () => { if (owner === questionBankScope()) { setContent(""); setMedia(""); if (answered) onReplied?.(answered); } }, onSettled: () => { sending.current = false; } });
+          setOptimistic({ content: content.trim(), ...(media ? { mediaUrl: media } : {}) });
+          setError(null);
+          mutation.mutate({ owner, action: { kind: "comment", target, parent: writeParent, content, ...(media ? { mediaUrl: media } : {}) } }, {
+            onSuccess: () => { if (owner === questionBankScope()) { setContent(""); setMedia(""); if (answered) onReplied?.(answered); } },
+            onSettled: () => { sending.current = false; setOptimistic(null); },
+          });
         }} />
       </View>
       {countWords(content) > 400 && <Text style={{ color: countWords(content) > 500 ? c.danger : c.warning, fontSize: 11, textAlign: "right" }}>{countWords(content)}/500 từ</Text>}

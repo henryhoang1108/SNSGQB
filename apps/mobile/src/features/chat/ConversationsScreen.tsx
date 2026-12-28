@@ -1,17 +1,22 @@
 import { useTabBarInset } from "@/components/TabBarInset";
 import { useUndoStore } from "@/store/undo.store";
 import { useNetworkStore } from "@/store/network.store";
-import { useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useDataSaver } from "@/store/data-saver.store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
 import { Chip, SearchField } from "@/components/Chip";
 import { searchText } from "@/features/questionbank/model";
+import { questionBankScope } from "@/features/questionbank/selection.store";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton, Avatar, EmptyState, ErrorState, LoadingState } from "@/components/ui";
 import { useAppTheme } from "@/theme/useAppTheme";
+import { queryClient } from "@/api/query-client";
 import { useHiddenVault } from "./hidden-vault";
 import { useChatOwner, useChatPresence, useConversations } from "./queries";
-import { chatError } from "./service";
+import { chatError, getMessages } from "./service";
+import { isOfflineError } from "@/utils/errors";
 import { ConnectionStatus } from "./components";
 import { Icon } from "@/components/design";
 import { ChatArtwork } from "@/components/ReferenceArtwork";
@@ -21,10 +26,36 @@ import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 export default function ConversationsScreen() {
   const tab = useTabBarInset();
   const top = useBackToTop();
-  const { colors: c } = useAppTheme(); const owner = useChatOwner(); const query = useConversations(); const vault = useHiddenVault(); const online = useNetworkStore(state => state.online);
+  const { colors: c } = useAppTheme(); const owner = useChatOwner(); const query = useConversations(); const vault = useHiddenVault(); const online = useNetworkStore(state => state.online); const saver = useDataSaver();
   const knownHidden = vault.owner === owner ? vault.knownHidden : undefined;
   const undoHidden = useUndoStore(st => st.hidden);
   const all = useMemo(() => visibleInbox(query.data, query.error, knownHidden).filter(row => !undoHidden[`conversation:${row.conversation_id}`]).sort(latestFirst), [query.data, query.error, knownHidden, undoHidden]);
+  // Pre-cache the latest page of recent already-read chats while online so opening them offline shows history.
+  // Never prefetch unread conversations because GET /messages marks them as read on the backend.
+  const prefetchIds = useMemo(() => all
+    .filter(row => row.conversation_id != null && !row.hidden_at && (row.unread_count ?? 0) === 0)
+    .slice(0, 6)
+    .map(row => row.conversation_id!)
+    .join(","), [all]);
+  useEffect(() => {
+    if (!owner || online !== true || saver || !prefetchIds || typeof queryClient.prefetchInfiniteQuery !== "function") return;
+    const ids = prefetchIds.split(",").map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+    let cancelled = false;
+    void (async () => {
+      for (const id of ids) {
+        if (cancelled || owner !== questionBankScope() || useNetworkStore.getState().online === false) return;
+        const key = ["chat", owner, "messages", id] as const;
+        if (queryClient.getQueryData(key)) continue;
+        await queryClient.prefetchInfiniteQuery({
+          queryKey: key,
+          initialPageParam: undefined as number | undefined,
+          queryFn: ({ pageParam, signal }) => getMessages(owner, id, pageParam, signal),
+          staleTime: 60_000,
+        }).catch(() => {});
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [owner, online, saver, prefetchIds]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "unread" | "group">("all");
   const unreadTotal = all.filter(row => (row.unread_count ?? 0) > 0).length;
@@ -38,8 +69,8 @@ export default function ConversationsScreen() {
   const presence = useChatPresence(directIds);
   const activePeers = new Set(presence?.filter(row => row.active).map(row => row.conversation_id));
   return <SafeAreaView edges={tab.edges(true)} style={{ flex: 1, backgroundColor: c.background }}>
-    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
-    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24 + tab.space, gap: 2, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primaryDark} />}
+    <FlashList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
+    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24 + tab.space }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (online !== false) void query.refetch(); }} tintColor={c.primaryDark} />}
     ListHeaderComponent={<View style={{ gap: 12, paddingHorizontal: 4, paddingBottom: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}><Text accessibilityRole="header" style={{ fontSize: 26, letterSpacing: -0.6, fontWeight: "800", color: c.textPrimary }}>Tin nhắn</Text><ConnectionStatus owner={owner} compact /></View>
@@ -51,8 +82,8 @@ export default function ConversationsScreen() {
         <Chip title="Chưa đọc" selected={filter === "unread"} count={unreadTotal || undefined} onPress={() => setFilter("unread")} />
         <Chip title="Nhóm" icon="people" selected={filter === "group"} onPress={() => setFilter("group")} />
       </ScrollView>
-      {query.error && <ErrorState message={chatError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
-    ListEmptyComponent={online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : all.length > 0 ? <EmptyState title={search.trim() ? "Không tìm thấy hội thoại" : filter === "unread" ? "Bạn đã đọc hết tin nhắn" : "Chưa có nhóm nào"} description={search.trim() ? "Thử tên khác." : undefined} />
+      {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={chatError(query.error)} onRetry={() => { void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
+    ListEmptyComponent={(online === false || isOfflineError(query.error)) && !query.data ? undefined : query.isPending ? <LoadingState rows={6} message="Đang tải hội thoại…" /> : query.error ? undefined : all.length > 0 ? <EmptyState title={search.trim() ? "Không tìm thấy hội thoại" : filter === "unread" ? "Bạn đã đọc hết tin nhắn" : "Chưa có nhóm nào"} description={search.trim() ? "Thử tên khác." : undefined} />
       : <EmptyState title="Chưa có hội thoại" description="Tìm bạn bè để bắt đầu trò chuyện hoặc tạo nhóm học tập." illustration={<ChatArtwork />} />}
     renderItem={({ item }) => {
       const id = item.conversation_id;

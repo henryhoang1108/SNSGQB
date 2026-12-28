@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { haptics } from "@/utils/haptics";
 export { scheduleSearch, useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useForeground } from "@/hooks/useForeground";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
@@ -55,7 +56,26 @@ export function useNotifications(poll = false) {
   }, [poll, owner, interval]);
   return query;
 }
-export function NotificationObserver() { useNotifications(true); return null; }
+export function NotificationObserver() {
+  const owner = useDiscoveryOwner();
+  const query = useNotifications(true);
+  const seen = useRef<{ owner: string | null; latestId: number | null }>({ owner: null, latestId: null });
+  const first = query.data?.pages[0]?.items?.[0];
+  const latestId = first?.notification_id ?? null;
+  const unread = !first?.read_at;
+  useEffect(() => {
+    if (!owner) { seen.current = { owner: null, latestId: null }; return; }
+    if (seen.current.owner !== owner) {
+      if (latestId != null || query.isSuccess) seen.current = { owner, latestId };
+      return;
+    }
+    if (latestId != null && (seen.current.latestId == null || latestId > seen.current.latestId)) {
+      seen.current.latestId = latestId;
+      if (unread) haptics.pop();
+    }
+  }, [owner, latestId, unread, query.isSuccess]);
+  return null;
+}
 export async function invalidateNotifications(owner: string) {
   if (owner !== questionBankScope()) return;
   await queryClient.cancelQueries({ queryKey: discoveryKeys.notifications(owner), exact: true });

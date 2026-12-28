@@ -40,6 +40,27 @@ export async function getDuplicateMatches(owner: string, sessionId: number, ques
   return parse(z.array(duplicateMatch), raw);
 }
 
+export const bankConflictRequest = z.object({
+  action: z.enum(["WITHDRAW", "REQUEST_REVIEW"]),
+  reason: z.string().trim().min(1, "Vui lòng nhập lý do xử lý mâu thuẫn.").max(500, "Lý do tối đa 500 ký tự."),
+});
+export type BankConflictInput = z.infer<typeof bankConflictRequest>;
+
+export async function resolveBankConflict(owner: string, sessionId: number, questionId: number, matchId: number, input: BankConflictInput) {
+  assertReviewer(owner);
+  const body = bankConflictRequest.parse(input);
+  const path = `/lecturer/sessions/${id.parse(sessionId)}/questions/${id.parse(questionId)}/duplicate-matches/${id.parse(matchId)}/resolve`;
+  const key = `conflict:${owner}:${sessionId}:${questionId}:${matchId}`;
+  if (locks.has(key)) throw new Error("Đang xử lý mâu thuẫn câu hỏi. Vui lòng chờ.");
+  locks.add(key);
+  try {
+    await api.post(path, body, noReplay);
+    assertReviewer(owner);
+  } finally {
+    locks.delete(key);
+  }
+}
+
 const locks = new Set<string>();
 const noReplay = { skipRefresh: true };
 export async function writeReview(owner: string, sessionId: number, input: ReviewAction) {

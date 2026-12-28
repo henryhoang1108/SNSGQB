@@ -106,7 +106,7 @@ test("only confirming preview posts the reviewed body once and navigation awaits
 
 test("returning to edit keeps the draft, and changes require a new preview", () => {
   input("Original"); button("Xem trước bài viết").props.onPress(); const oldSend = button("Đăng bài");
-  button("Tiếp tục chỉnh sửa").props.onPress(); expect(nodes().some(node => node.type === "SocialSheet")).toBe(false);
+  button("Chỉnh sửa").props.onPress(); expect(nodes().some(node => node.type === "SocialSheet")).toBe(false);
   expect(nodes().find(node => node.type === "AppTextInput").props.value).toBe("Original");
   input("Edited"); oldSend.props.onPress(); expect(mutate).not.toHaveBeenCalled();
   button("Xem trước bài viết").props.onPress(); expect(nodes().find(node => node.type === "PostBody").props.post.content).toBe("Edited");

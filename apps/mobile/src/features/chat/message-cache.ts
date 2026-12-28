@@ -1,11 +1,19 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import type { PageCursor } from "@/api/pagination";
 import type { z } from "zod";
-import { conversationsSchema, messagesSchema } from "./model";
+import { conversationsSchema, messagesSchema, type Message } from "./model";
 
 export type MessagePages = InfiniteData<z.infer<typeof messagesSchema>, number | undefined>;
 export type ConversationPages = InfiniteData<z.infer<typeof conversationsSchema>, PageCursor | undefined>;
 export const directPeerKey = (owner: string, id: number) => ["chat", owner, "direct-peer", id] as const;
+
+/** Inserts a freshly confirmed message into the cached first page so removing its queued bubble never flickers. */
+export function prependSentMessage(data: MessagePages | undefined, message: Message | null | undefined): MessagePages | undefined {
+  if (!data || !data.pages.length || message?.message_id == null) return data;
+  if (data.pages.some(page => page.messages?.some(item => item.message_id === message.message_id))) return data;
+  const [first, ...rest] = data.pages;
+  return { ...data, pages: [{ ...first!, messages: [message, ...(first!.messages ?? [])] }, ...rest] };
+}
 export function applyConversationDeletion(data: ConversationPages | undefined, conversationId: number, messageId: number, scope: "ME" | "EVERYONE") {
   if (!data) return data;
   return { ...data, pages: data.pages.map(page => ({ ...page, items: page.items?.map(item => item.conversation_id === conversationId && item.last_message?.message_id === messageId

@@ -14,6 +14,7 @@ jest.mock("@/components/design", () => ({ Brand: "Brand", Icon: "Icon" }));
 jest.mock("@/components/ExitApp", () => ({ ExitApp: "ExitApp" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {}, spacing: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: (selector: any) => selector(mockAuth) }));
+jest.mock("@/api/query-client", () => ({ queryClient: { invalidateQueries: jest.fn() } }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/queries", () => ({ useSocialOwner: jest.fn(() => "scope") }));
 jest.mock("../src/features/social/PostCollectionsScreen", () => ({ PostList: "PostList" }));
@@ -24,6 +25,7 @@ jest.mock("../src/features/profile/AccountDeletionStatus", () => ({ AccountDelet
 jest.mock("../src/features/relationships/queries", () => ({ useMyRelationshipStats: jest.fn() }));
 jest.mock("@/features/badges/components", () => ({ BadgePreview: "BadgePreview" }));
 jest.mock("../src/features/profile/ProfileHighlights", () => ({ ProfileHighlights: "ProfileHighlights" }));
+jest.mock("@/features/chat/MediaViewer", () => ({ PhotoViewer: "PhotoViewer" }));
 import { useMyRelationshipStats } from "../src/features/relationships/queries";
 import { Alert } from "react-native";
 import { router, useIsFocused, usePreventRemove } from "expo-router";
@@ -61,7 +63,8 @@ async function settle() { for (let index = 0; index < 6; index++) await Promise.
 test("main profile keeps the inline feed and hides biography/edit controls from its header", () => {
   const tree = render(); expect(tree.type).toBe("PostList"); expect(tree.props).toMatchObject({ collection: { kind: "mine" }, enabled: true, fullSafeArea: true });
   const main = nodes(tree.props.profileHeader); expect(main.some(node => node.props?.title === "Chỉnh sửa hồ sơ")).toBe(false);
-  expect(main.filter(node => node.type === "BadgePreview")).toHaveLength(1);
+  expect(main.filter(node => node.type === "ProfileHighlights")).toHaveLength(1);
+  expect(main.filter(node => node.type === "BadgePreview")).toHaveLength(0);
   for (const title of ["Bài viết của tôi", "Đổi avatar", "Đổi ảnh bìa", "Đăng xuất", "Cài đặt thông báo"]) expect(main.some(node => node.props?.title === title)).toBe(false);
   expect(text(tree.props.profileHeader)).toContain("Sinh viên"); expect(text(tree.props.profileHeader)).not.toContain(profile.email); expect(text(tree.props.profileHeader)).not.toContain(profile.timezone); expect(text(tree.props.profileHeader)).not.toContain(profile.bio);
   tree.props.onRefresh(); expect(refetch).toHaveBeenCalledTimes(1);
@@ -72,20 +75,33 @@ test("full personal details remain accessible from the menu, including localized
   expect(visible).toContain(profile.email); expect(visible).toContain("Mã sinh viên"); expect(visible).toContain("Giờ Việt Nam (UTC+7)"); expect(visible).toContain("02/01/2000"); expect(visible).toContain(profile.bio);
   expect(text(ProfileDetails({ profile: { ...profile, badges_count: 3 } }))).not.toContain("Huy hiệu");
 });
-test("profile opens the cosmetics inventory and passes the server-confirmed frame to Avatar", () => {
+test("profile passes the server-confirmed frame to Avatar and omits quick Túi đồ/Bạn bè buttons", () => {
   const frame = "https://example.invalid/frame.png";
   jest.mocked(useMyProfile).mockReturnValue({ data: { ...profile, frame_url: frame }, refetch } as any);
   const avatar = nodes(render()).find(node => node.type === "Avatar");
   expect(avatar.props.frameUri).toBe(frame);
-  button("Túi đồ").props.onPress();
-  expect(router.push).toHaveBeenCalledWith("/cosmetics/inventory");
+  expect(button("Túi đồ")).toBeUndefined();
+  expect(button("Bạn bè")).toBeUndefined();
 });
-test("profile menu opens edit, the single Settings screen and Help", () => {
+test("profile menu opens edit, the single Settings screen and Help (friends moved to tab bar)", () => {
   openMenu(); button("Chỉnh sửa hồ sơ").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/profile/edit");
   openMenu(); button("Cài đặt").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/settings");
   openMenu(); button("Trợ giúp").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/help");
   openMenu(); expect(button("Cài đặt thông báo")).toBeUndefined(); expect(button("Tiết kiệm dữ liệu")).toBeUndefined();
-  openMenu(); button("Bạn bè và lời mời").props.onPress(); expect(router.push).toHaveBeenLastCalledWith("/social/relationships");
+  expect(button("Bạn bè và lời mời")).toBeUndefined();
+});
+
+test("profile hides the verified check badge next to avatar and opens full-screen viewer on avatar/cover tap", () => {
+  const avatarUrl = "https://example.invalid/avatar.jpg";
+  const coverUrl = "https://example.invalid/cover.jpg";
+  jest.mocked(useMyProfile).mockReturnValue({ data: { ...profile, avatar_url: avatarUrl, cover_url: coverUrl, verified: true }, refetch } as any);
+  const tree = nodes(render());
+  expect(tree.some(node => node.props?.accessibilityLabel === "Tài khoản đã xác minh")).toBe(false);
+  tree.find(node => node.props?.accessibilityLabel === "Xem ảnh đại diện").props.onPress();
+  expect(nodes(render()).find(node => node.type === "PhotoViewer").props.uris).toEqual([avatarUrl]);
+  nodes(render()).find(node => node.type === "PhotoViewer").props.onClose();
+  nodes(render()).find(node => node.props?.accessibilityLabel === "Xem ảnh bìa").props.onPress();
+  expect(nodes(render()).find(node => node.type === "PhotoViewer").props.uris).toEqual([coverUrl]);
 });
 test("profile edits prevent leaving until discarded or saved", async () => {
   const save = jest.fn().mockResolvedValue({ ...profile, bio: "Saved biography" });

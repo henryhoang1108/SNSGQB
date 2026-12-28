@@ -80,7 +80,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ title: "Tìm kiếm" }} />
-        <Stack.Screen name="chat" options={{ headerShown: false }} />
+        <Stack.Screen name="chat" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="question" options={{ headerShown: false }} />
         <Stack.Screen name="social" options={{ headerShown: false }} />
         <Stack.Screen name="exam" options={{ title: "Đề thi" }} />

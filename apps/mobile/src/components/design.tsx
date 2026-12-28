@@ -44,10 +44,36 @@ const names = {
   play: { ios: "play.fill", android: "play_arrow" }, video: { ios: "video.badge.plus", android: "video_call" },
   logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
 } satisfies Record<string, SymbolViewProps["name"]>;
-export type IconName = keyof typeof names;
+export type IconName = keyof typeof names | "wow";
 const symbolWeight = { ios: "light", android: lightSymbolWeight } satisfies SymbolViewProps["weight"];
+
+/** Facebook-style surprised "Wow" face drawn with pure geometry so iOS and Android render identically. */
+export function WowFace({ size = 20, ring }: { size?: number; ring?: string }) {
+  const ink = "#2E1F0F";
+  const eyeW = Math.max(2, size * 0.12);
+  const eyeH = Math.max(2.5, size * 0.16);
+  const browW = Math.max(3, size * 0.19);
+  const browH = Math.max(1.2, size * 0.065);
+  const mouthW = Math.max(3.5, size * 0.24);
+  const mouthH = Math.max(4.5, size * 0.34);
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#F7B928", alignItems: "center", justifyContent: "center",
+      ...(ring ? { borderWidth: Math.max(1.5, size / 12), borderColor: ring } : {}) }}>
+    <View style={{ flexDirection: "row", gap: size * 0.16, marginBottom: size * 0.04 }}>
+      <View style={{ width: browW, height: browH, borderRadius: browH, backgroundColor: ink, transform: [{ rotate: "-14deg" }] }} />
+      <View style={{ width: browW, height: browH, borderRadius: browH, backgroundColor: ink, transform: [{ rotate: "14deg" }] }} />
+    </View>
+    <View style={{ flexDirection: "row", gap: size * 0.22, marginBottom: size * 0.07 }}>
+      <View style={{ width: eyeW, height: eyeH, borderRadius: eyeW, backgroundColor: ink }} />
+      <View style={{ width: eyeW, height: eyeH, borderRadius: eyeW, backgroundColor: ink }} />
+    </View>
+    <View style={{ width: mouthW, height: mouthH, borderRadius: mouthW, backgroundColor: ink }} />
+  </View>;
+}
+
 export function Icon({ name, color, size = 20 }: { name: IconName; color?: ColorValue | null; size?: number }) {
   const { colors: c } = useAppTheme();
+  if (name === "wow") return <WowFace size={size} />;
   return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}><SymbolView name={names[name]} tintColor={color ?? c.textPrimary} size={size} weight={symbolWeight} style={{ width: size, height: size }} /></View>;
 }
 /**

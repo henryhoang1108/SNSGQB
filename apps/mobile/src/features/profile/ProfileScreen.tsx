@@ -1,13 +1,16 @@
 import { canDisplayCachedRead } from "@/api/cache-access";
+import { queryClient } from "@/api/query-client";
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { router, useIsFocused } from "expo-router";
 import { AppButton, Avatar, ConfirmationDialog, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, type IconName } from "@/components/design";
 import { ExitApp } from "@/components/ExitApp";
 import { useAuthStore } from "@/store/auth.store";
+import { useNetworkStore } from "@/store/network.store";
 import { useAppTheme } from "@/theme/useAppTheme";
-import { errorMessage } from "@/utils/errors";
+import { errorMessage, isOfflineError } from "@/utils/errors";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { PostList } from "@/features/social/PostCollectionsScreen";
 import { SocialSheet } from "@/features/social/SocialSheet";
@@ -17,21 +20,22 @@ import { listLabels } from "@/features/relationships/model";
 import { useMyProfile } from "./hooks";
 import { useProfileImage } from "./image";
 import { ProfileDetails } from "./ProfileDetails";
-import { BadgePreview } from "@/features/badges/components";
 import { ProfileHighlights } from "./ProfileHighlights";
+import { PhotoViewer } from "@/features/chat/MediaViewer";
 
 export default function ProfileScreen() {
   const owner = useSocialOwner();
   return <PersonalProfile key={owner ?? "no-session"} owner={owner} />;
 }
 function PersonalProfile({ owner }: { owner: string | null }) {
-  const { colors: c } = useAppTheme(); const focused = useIsFocused();
+  const { colors: c } = useAppTheme(); const focused = useIsFocused(); const online = useNetworkStore(s => s.online);
   const user = useAuthStore(state => state.user); const logout = useAuthStore(state => state.logout);
   const query = useMyProfile(); const image = useProfileImage();
   const p = canDisplayCachedRead(query.error) && query.data?.user_id === user?.userId ? query.data : undefined;
   const needsStats = !!p && (p.friends_count == null || p.followers_count == null || p.following_count == null);
   const statsQuery = useMyRelationshipStats(needsStats);
   const [panel, setPanel] = useState<"menu" | "details" | null>(null);
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
   const [closingMenu, setClosingMenu] = useState(false);
   const [confirm, setConfirm] = useState(false); const [loggingOut, setLoggingOut] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null); const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -40,7 +44,7 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   const imageBusy = useRef(false); const logoutBusy = useRef(false);
   const queuedImage = useRef<"AVATAR" | "COVER" | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { if (!focused) { setPanel(null); setConfirm(false); setClosingMenu(false); queuedImage.current = null; imageBusy.current = false; } }, [focused]);
+  useEffect(() => { if (!focused) { setPanel(null); setViewerUri(null); setConfirm(false); setClosingMenu(false); queuedImage.current = null; imageBusy.current = false; } }, [focused]);
   const current = () => mounted.current && active.current && !!owner && owner === questionBankScope();
   const statsData = needsStats && canDisplayCachedRead(statsQuery.error) ? statsQuery.data : undefined;
   const stats = [
@@ -50,6 +54,8 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   ] as const;
   const coverUrl = p?.cover_url ?? user?.coverUrl;
   const cover = coverUrl && /^https:\/\//i.test(coverUrl) && coverUrl !== coverFailed ? coverUrl : null;
+  const avatarUrl = p?.avatar_url ?? user?.avatarUrl;
+  const avatar = avatarUrl && /^https:\/\//i.test(avatarUrl) ? avatarUrl : null;
   const name = p?.full_name ?? user?.fullName;
   const role = p?.role ?? user?.role;
   const roleName = role === "LECTURER" ? "Giảng viên" : role === "STUDENT" ? "Sinh viên" : null;
@@ -101,7 +107,9 @@ function PersonalProfile({ owner }: { owner: string | null }) {
   const profileHeader = <View style={{ gap: 18 }}>
     <View style={{ marginHorizontal: -18, marginTop: -18 }}>
       <View style={{ height: 196, backgroundColor: c.hero, overflow: "hidden" }}>
-        {cover ? <Image accessibilityLabel="Ảnh bìa" source={{ uri: cover }} resizeMode="cover" onError={() => setCoverFailed(cover)} style={{ width: "100%", height: "100%" }} />
+        {cover ? <Pressable accessibilityRole="imagebutton" accessibilityLabel="Xem ảnh bìa" disabled={busy} onPress={() => setViewerUri(cover)} style={{ width: "100%", height: "100%" }}>
+            <ExpoImage accessibilityLabel="Ảnh bìa" source={{ uri: cover }} cachePolicy="memory-disk" contentFit="cover" transition={150} onError={() => setCoverFailed(cover)} style={{ width: "100%", height: "100%" }} />
+          </Pressable>
           : <View accessible={false} pointerEvents="none" style={{ flex: 1 }}>
             <View style={{ position: "absolute", right: -60, top: -110, width: 300, height: 300, borderRadius: 150, backgroundColor: c.heroShape, opacity: 0.7 }} />
             <View style={{ position: "absolute", left: -70, bottom: -140, width: 280, height: 260, borderRadius: 140, backgroundColor: c.heroShape, opacity: 0.45 }} />
@@ -116,15 +124,12 @@ function PersonalProfile({ owner }: { owner: string | null }) {
         </View>
       </View>
       <View style={{ alignItems: "center", marginTop: -62, paddingHorizontal: 18, gap: 12 }}>
-        <View>
-          <View style={{ padding: 4, borderRadius: 64, backgroundColor: c.background }}>
-            <View style={{ padding: 3, borderRadius: 60, borderWidth: 3, borderColor: c.primary }}>
-              <Avatar uri={p?.avatar_url ?? user?.avatarUrl} frameUri={p?.frame_url} name={name} size={104} />
-            </View>
+        <Pressable accessibilityRole={avatar ? "imagebutton" : undefined} accessibilityLabel={avatar ? "Xem ảnh đại diện" : undefined} disabled={!avatar || busy} onPress={() => { if (avatar) setViewerUri(avatar); }}
+          style={({ pressed }) => ({ padding: 4, borderRadius: 64, backgroundColor: c.background, opacity: avatar && pressed ? 0.88 : 1 })}>
+          <View style={{ padding: 3, borderRadius: 60, borderWidth: 3, borderColor: c.primary }}>
+            <Avatar uri={avatarUrl} frameUri={p?.frame_url} name={name} size={104} />
           </View>
-          {p?.verified === true && <View accessible accessibilityLabel="Tài khoản đã xác minh" style={{ position: "absolute", right: 6, bottom: 8, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: c.background,
-            alignItems: "center", justifyContent: "center", backgroundColor: c.primaryDark }}><Icon name="check" size={13} color={c.onHero} /></View>}
-        </View>
+        </Pressable>
         <View style={{ alignItems: "center", gap: 6 }}>
           <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.7, textAlign: "center" }}>{name || "Hồ sơ cá nhân"}</Text>
           {!!subline && <Text style={{ color: c.textMuted, fontSize: 14, textAlign: "center" }}>{subline}</Text>}
@@ -137,10 +142,6 @@ function PersonalProfile({ owner }: { owner: string | null }) {
             <Text style={{ color: c.textPrimary, fontSize: 21, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{count}</Text>
             <Text style={{ color: c.textMuted, fontSize: 12 }}>{listLabels[kind]}</Text>
           </Pressable>)}
-        </View>}
-        {ready && <View style={{ flexDirection: "row", gap: 8, alignSelf: "stretch" }}>
-          {role !== "LECTURER" && <AppButton title="Túi đồ" icon="bag" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/cosmetics/inventory")} />}
-          <AppButton title="Bạn bè" icon="people" variant="secondary" compact style={{ flex: 1 }} disabled={busy} onPress={() => navigate("/social/relationships")} />
         </View>}
       </View>
     </View>
@@ -161,10 +162,9 @@ function PersonalProfile({ owner }: { owner: string | null }) {
       </View>
     </Pressable>}
     {ready && owner && <ProfileHighlights owner={owner} lecturer={role === "LECTURER"} points={p?.gamification_points} proposed={p?.total_proposed_questions} badges={p?.badges_count} />}
-    {ready && <BadgePreview />}
-    {needsStats && statsQuery.error && <ErrorState message="Chưa tải được số liệu quan hệ." onRetry={() => { void statsQuery.refetch(); }} />}
-    {query.isPending && <LoadingState message="Đang tải hồ sơ…" />}
-    {query.error && <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={() => void query.refetch()} />}
+    {needsStats && statsQuery.error && online !== false && !isOfflineError(statsQuery.error) && <ErrorState message="Chưa tải được số liệu quan hệ." onRetry={() => { void statsQuery.refetch(); }} />}
+    {query.isPending && online !== false && <LoadingState message="Đang tải hồ sơ…" />}
+    {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message="Chưa tải được hồ sơ. Vui lòng thử lại." onRetry={() => void query.refetch()} />}
     {image.isPending && <Feedback tone="info" message="Đang cập nhật ảnh…" />}
     {image.error && <Feedback message={errorMessage(image.error, "Không cập nhật được ảnh. Vui lòng thử lại.")} tone="error" />}
     <Feedback message={feedback} /><Feedback message={logoutError} tone="error" />
@@ -179,17 +179,17 @@ function PersonalProfile({ owner }: { owner: string | null }) {
           <ProfileOption icon="image" title="Đổi ảnh bìa" disabled={!p || busy} onPress={() => void changeImage("COVER")} />
 
         <View style={{ height: 0.5, backgroundColor: c.divider, marginVertical: 6 }} />
-        <ProfileOption icon="people" title="Bạn bè và lời mời" disabled={busy} onPress={() => navigate("/social/relationships")} />
         <ProfileOption icon="settings" title="Cài đặt" disabled={busy} onPress={() => navigate("/settings")} />
         <ProfileOption icon="info" title="Trợ giúp" disabled={busy} onPress={() => navigate("/help")} />
           <ProfileOption icon="logout" title="Đăng xuất" danger disabled={busy} onPress={requestLogout} />
         <ExitApp />
       </ScrollView>}
     </SocialSheet>}
+    {focused && viewerUri && <PhotoViewer uris={[viewerUri]} start={0} onClose={() => setViewerUri(null)} />}
     <ConfirmationDialog visible={confirm && focused} title="Đăng xuất?" message="Bạn cần đăng nhập lại để sử dụng tài khoản trên thiết bị này." confirmLabel="Đăng xuất" loading={loggingOut}
       onCancel={() => { if (!logoutBusy.current) setConfirm(false); }} onConfirm={() => void signOut()} />
   </>;
-  return <PostList fullSafeArea collection={{ kind: "mine" }} title="Bài viết" profileHeader={profileHeader} enabled={ready} refreshing={query.isRefetching || (needsStats && statsQuery.isRefetching)} onRefresh={() => { void query.refetch(); if (needsStats) void statsQuery.refetch(); }}>{overlays}</PostList>;
+  return <PostList fullSafeArea showBackToTop={false} collection={{ kind: "mine" }} title="Bài viết" profileHeader={profileHeader} enabled={ready} refreshing={query.isRefetching || (needsStats && statsQuery.isRefetching)} onRefresh={() => { void query.refetch(); if (needsStats) void statsQuery.refetch(); if (owner) void queryClient.invalidateQueries({ queryKey: ["relationships", owner, "list", "received"] }); }}>{overlays}</PostList>;
 }
 function ProfileOption({ icon, title, danger = false, disabled = false, onPress }: { icon: IconName; title: string; danger?: boolean; disabled?: boolean; onPress: () => void }) {
   const { colors: c } = useAppTheme();

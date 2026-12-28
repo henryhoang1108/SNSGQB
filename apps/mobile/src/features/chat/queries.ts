@@ -1,5 +1,6 @@
 import { showToast } from "@/components/Toast";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { haptics } from "@/utils/haptics";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { nextPageCursor, type PageCursor } from "@/api/pagination";
@@ -97,6 +98,16 @@ export function useUnreadTabBadge(enabled: boolean) {
   const knownHidden = useHiddenVault(s => s.owner === owner ? s.knownHidden : undefined);
   const { data, error, hasNextPage, isFetching, fetchNextPage } = useConversations(enabled);
   const count = useMemo(() => countUnreadMessages(visibleInbox(data, error, knownHidden)), [data, error, knownHidden]);
+  const prevUnread = useRef<{ owner: string | null; count: number | null }>({ owner: null, count: null });
+  useEffect(() => {
+    if (!enabled || !owner) { prevUnread.current = { owner: null, count: null }; return; }
+    if (prevUnread.current.owner !== owner) {
+      if (data) prevUnread.current = { owner, count };
+      return;
+    }
+    if (prevUnread.current.count != null && count > prevUnread.current.count && foreground) haptics.pop();
+    if (data) prevUnread.current.count = count;
+  }, [enabled, owner, count, data, foreground]);
   const loadMore = enabled && !!owner && focused && foreground && online !== false
     && !error && hasNextPage && !isFetching && count <= 99;
   useEffect(() => {

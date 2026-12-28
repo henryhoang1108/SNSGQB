@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
+import { dismissReactionPickers } from "@/features/social/reaction-dismiss";
 
 /** FlatList whose scroll position can drive a native-driver animation. */
 export const CollapsingList = Animated.FlatList as unknown as typeof FlatList;
@@ -18,7 +19,13 @@ export function useCollapsingHeader(listener?: (event: NativeSyntheticEvent<Nati
     const positive = scrollY.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolateLeft: "clamp" });
     return Animated.diffClamp(positive, 0, height).interpolate({ inputRange: [0, height], outputRange: [0, -height], extrapolate: "clamp" });
   }, [height, scrollY]);
-  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => latest.current?.(event) }), [scrollY]);
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+    useNativeDriver: true,
+    listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      dismissReactionPickers();
+      latest.current?.(event);
+    },
+  }), [scrollY]);
   const onHeaderLayout = (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
     if (next !== height) setHeight(next);

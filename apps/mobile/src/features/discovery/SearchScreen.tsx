@@ -130,7 +130,7 @@ function SearchBody({ initialType }: { initialType: SearchType }) {
     refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (term && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
     onEndReached={() => { if (!waiting && !grouped && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) void query.fetchNextPage(); }}
     ListHeaderComponent={<View style={{ gap: 12, paddingHorizontal: 16, paddingBottom: 4 }}><SearchFilter input={input} onInputChange={setInput} value={type} onChange={setType} onSubmit={() => confirm()} />
-      {online === false && <Feedback tone="info" message="Không có mạng. Kết quả đã tải có thể đã cũ; tìm kiếm sẽ tiếp tục khi có mạng." />}
+      {online === false && <Feedback tone="info" message="Không có kết nối mạng. Kết quả đã tải có thể đã cũ; tìm kiếm sẽ tiếp tục khi có kết nối mạng." />}
       {!grouped && !!input.trim() && !waiting && query.data?.pages[0]?.total_hits != null && <Text accessibilityLiveRegion="polite" style={{ color: c.textMuted, fontSize: 13 }}>Khoảng {query.data.pages[0].total_hits} kết quả</Text>}
       {!waiting && query.error && <ErrorState message={discoveryError(query.error)} onRetry={() => { if (!query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}</View>}
     ListEmptyComponent={!input.trim() ? <View style={{ gap: 8, paddingHorizontal: 16 }}>

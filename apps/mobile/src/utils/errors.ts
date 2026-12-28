@@ -27,6 +27,13 @@ export function validationMessage(issue: z.ZodIssue): string {
 /** The one sentence every screen shows when there is no network (same situation, same words). */
 export const OFFLINE_MESSAGE = "Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.";
 
+export function isOfflineError(error: unknown): boolean {
+  if (!error) return false;
+  if (isApiError(error) && (error.code === "NETWORK" || error.code === "TIMEOUT")) return true;
+  if (error instanceof Error && (error.name === "OfflineError" || error.message.includes("Không có kết nối mạng"))) return true;
+  return errorMessage(error, "") === OFFLINE_MESSAGE;
+}
+
 /** A plain-language message for any status the screen did not map itself. */
 type ApiLike = { code: string; status: number; message: string };
 /** Duck-typed so this file stays free of the network client (and its native imports). */

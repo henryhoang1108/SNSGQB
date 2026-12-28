@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { AppButton, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, type IconName } from "@/components/design";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SocialSheet } from "@/features/social/SocialSheet";
 import { questionBankScope } from "@/features/questionbank/selection.store";
+import { useNetworkStore } from "@/store/network.store";
+import { isOfflineError } from "@/utils/errors";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useRelationList, useRelationOwner } from "./queries";
 import { listLabels, type RelationList } from "./model";
@@ -13,6 +16,7 @@ import { relationRows, sortPeople, type PeopleOrder } from "./list.model";
 import { relationshipError } from "./service";
 import { PersonCard } from "./components";
 import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
+import { useTabBarInset } from "@/components/TabBarInset";
 
 const listIcons: Record<RelationList, IconName> = {
   friends: "people", received: "groupAdd", sent: "send", following: "person", followers: "heart", blocked: "lock",
@@ -23,10 +27,16 @@ const emptyTitles: Record<RelationList, string> = {
 };
 
 export default function RelationshipListsScreen() {
+  const tab = useTabBarInset();
   const top = useBackToTop();
   const params = useLocalSearchParams<{ kind?: string }>();
-  const kind: RelationList = params.kind && Object.hasOwn(listLabels, params.kind) ? params.kind as RelationList : "friends";
-  const query = useRelationList(kind); const owner = useRelationOwner(); const focused = useIsFocused();
+  const paramKind: RelationList | null = params.kind && Object.hasOwn(listLabels, params.kind) ? params.kind as RelationList : null;
+  const [selectedKind, setSelectedKind] = useState<RelationList | null>(null);
+  useEffect(() => { setSelectedKind(null); }, [paramKind]);
+  const kind: RelationList = selectedKind ?? paramKind ?? (tab.inTabs ? "received" : "friends");
+  const query = useRelationList(kind);
+  const receivedQuery = useRelationList("received", kind !== "received");
+  const owner = useRelationOwner(); const focused = useIsFocused(); const online = useNetworkStore(s => s.online);
   const { colors: c } = useAppTheme();
   const [menu, setMenu] = useState<string | null>(null);
   const [order, setOrder] = useState<PeopleOrder>("recent");
@@ -34,15 +44,46 @@ export default function RelationshipListsScreen() {
   useEffect(() => { setMenu(null); }, [owner, kind, focused]);
   const unavailable = [401, 403, 404].includes((query.error as { status?: number } | null)?.status ?? 0);
   const rows = owner && !unavailable ? sortPeople(relationRows(query.data?.pages ?? []), order, row => row.person.full_name) : [];
+  const receivedPages = kind === "received" ? query.data?.pages : receivedQuery.data?.pages;
+  const pendingCount = (() => {
+    if (!receivedPages?.length) return 0;
+    const total = receivedPages.find(page => page.kind === "received" && page.data.total_pending != null);
+    if (total && total.kind === "received" && total.data.total_pending != null) return Math.max(0, total.data.total_pending);
+    return relationRows(receivedPages).filter(row => row.actions.includes("accept")).length;
+  })();
   const showingMenu = focused && !!scope && menu === scope;
   const currentSession = () => focused && !!owner && owner === questionBankScope();
-  return <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: c.background }}>
+  const switchKind = (next: RelationList) => {
+    if (!currentSession() || kind === next) return;
+    setSelectedKind(next);
+    router.setParams({ kind: next });
+  };
+  return <SafeAreaView edges={tab.edges(tab.inTabs)} style={{ flex: 1, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: listLabels[kind] }} />
-    <FlatList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} key={scope ?? "no-session"} data={rows} showsVerticalScrollIndicator={false}
+    <FlashList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} key={scope ?? "no-session"} data={rows} showsVerticalScrollIndicator={false}
       keyExtractor={(row, index) => row.person.user_id != null ? String(row.person.user_id) : `missing:${index}`}
-      contentContainerStyle={{ padding: 20, paddingTop: 16, paddingBottom: 32, gap: 10, flexGrow: 1, width: "100%", maxWidth: 640, alignSelf: "center" }}
-      refreshControl={<RefreshControl refreshing={!!query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
+      contentContainerStyle={{ padding: 20, paddingTop: 16, paddingBottom: 32 + tab.space }}
+      refreshControl={<RefreshControl refreshing={!!query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (online !== false && currentSession() && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
       ListHeaderComponent={<View style={{ gap: 14, paddingBottom: 10 }}>
+        {tab.inTabs && <Text accessibilityRole="header" style={{ fontSize: 26, letterSpacing: -0.6, fontWeight: "800", color: c.textPrimary }}>Bạn bè và lời mời</Text>}
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", padding: 4, gap: 4, borderRadius: 14, backgroundColor: c.surfaceMuted }}>
+          {([["received", "Lời mời kết bạn"], ["friends", "Bạn bè"]] as const).map(([value, label]) => {
+            const activeTab = kind === value;
+            const badge = value === "received" && pendingCount > 0 ? (pendingCount > 99 ? "99+" : String(pendingCount)) : null;
+            return <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: activeTab }} accessibilityLabel={badge ? `${label}, ${badge} lời mời` : label}
+              onPress={() => switchKind(value)}
+              style={({ pressed }) => ({
+                flex: 1, minHeight: 40, paddingHorizontal: 10, borderRadius: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                backgroundColor: activeTab ? c.surface : "transparent", opacity: pressed && !activeTab ? 0.7 : 1,
+                ...(activeTab ? { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 } : {}),
+              })}>
+              <Text numberOfLines={1} style={{ color: activeTab ? c.primaryDark : c.textMuted, fontSize: 14, fontWeight: activeTab ? "700" : "600" }}>{label}</Text>
+              {badge && <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: c.danger, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{badge}</Text>
+              </View>}
+            </Pressable>;
+          })}
+        </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Tìm kiếm người dùng" onPress={() => { if (currentSession()) router.push("/social/people"); }}
             style={({ pressed }) => ({ flex: 1, minHeight: 50, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, borderWidth: 0.5, borderColor: c.border, backgroundColor: pressed ? c.surfaceMuted : c.surface })}>
@@ -59,17 +100,17 @@ export default function RelationshipListsScreen() {
           {([["recent", "Mới nhất"], ["name", "Tên A–Z"]] as const).map(([value, label]) => <AppButton key={value} compact title={label} selected={order === value}
             variant={order === value ? "primary" : "secondary"} onPress={() => setOrder(value)} />)}
         </View>
-        {query.blockListIncomplete && !query.error && <ErrorState message="Danh sách chặn chưa đầy đủ. Vui lòng tải lại." onRetry={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} />}
-        {query.error && <ErrorState message={relationshipError(query.error)} onRetry={() => { if (currentSession() && !query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
+        {query.blockListIncomplete && !query.error && online !== false && <ErrorState message="Danh sách chặn chưa đầy đủ. Vui lòng tải lại." onRetry={() => { if (currentSession() && !query.isFetching) void query.refetch(); }} />}
+        {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={relationshipError(query.error)} onRetry={() => { if (currentSession() && !query.isFetching) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch()); }} />}
       </View>}
-      ListEmptyComponent={query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={emptyTitles[kind]} illustration={<View style={{ width: 76, height: 76, borderRadius: 24, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 8 }}><Icon name={listIcons[kind]} size={32} color={c.primaryDark} /></View>} />}
-      renderItem={({ item }) => owner ? <PersonCard owner={owner} {...item} /> : null}
+      ListEmptyComponent={query.isPending ? <LoadingState rows={6} message="Đang tải danh sách…" /> : query.error ? undefined : <EmptyState title={emptyTitles[kind]} illustration={<View style={{ width: 76, height: 76, borderRadius: 24, backgroundColor: c.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 8 }}><Icon name={listIcons[kind]} size={32} color={c.primaryDark} /></View>} />}
+      renderItem={({ item }) => owner ? <View style={{ marginBottom: 10 }}><PersonCard owner={owner} {...item} /></View> : null}
       ListFooterComponent={!unavailable && query.hasNextPage ? <AppButton compact icon="plus" title="Tải thêm" variant="ghost" loading={query.isFetchingNextPage} disabled={query.isFetching} onPress={() => { if (currentSession() && !query.isFetching) void query.fetchNextPage(); }} /> : undefined}
     />
     {showingMenu && <SocialSheet title="Danh sách quan hệ" compact onClose={() => setMenu(null)}>
       <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
         {(Object.keys(listLabels) as RelationList[]).map(value => <Pressable key={value} accessibilityRole="button" accessibilityLabel={listLabels[value]} accessibilityState={{ selected: kind === value }}
-          onPress={() => { if (!currentSession()) return; setMenu(null); if (kind !== value) router.setParams({ kind: value }); }}
+          onPress={() => { if (!currentSession()) return; setMenu(null); switchKind(value); }}
           style={({ pressed }) => ({ minHeight: 54, padding: 14, marginBottom: 3, gap: 14, flexDirection: "row", alignItems: "center", borderRadius: 10, backgroundColor: kind === value ? c.primarySoft : pressed ? c.surfaceMuted : "transparent" })}>
           <Icon name={listIcons[value]} size={21} color={kind === value ? c.primaryDark : c.textMuted} />
           <Text style={{ flex: 1, color: kind === value ? c.primaryDark : c.textPrimary, fontSize: 15, fontWeight: kind === value ? "600" : "400" }}>{listLabels[value]}</Text>

@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputProps, ViewProps, ViewStyle } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import { Image as ExpoImage } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { useRef } from "react";
@@ -123,13 +124,13 @@ export function Avatar({ uri, frameUri, name, size = 88 }: { uri?: string | null
   const initials = name?.trim().split(/\s+/).slice(-2).map(word => word.charAt(0)).join("").toUpperCase() || "SQ";
   const portrait = <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primarySoft,
     borderWidth: size >= 72 ? 3 : 1, borderColor: c.surface, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-    {uri && !failed ? <Image accessibilityLabel="Ảnh đại diện" source={{ uri }} onError={() => setFailed(true)}
+    {uri && !failed ? <ExpoImage accessibilityLabel="Ảnh đại diện" source={{ uri }} cachePolicy="memory-disk" contentFit="cover" transition={120} onError={() => setFailed(true)}
       style={{ width: "100%", height: "100%" }} /> : <Text accessibilityLabel="Ảnh đại diện mặc định" style={{ fontSize: size / 3, fontWeight: "500", color: c.primaryDark }}>{initials}</Text>}
   </View>;
   const frame = frameUri?.trim();
   if (!frame || !/^https:\/\//i.test(frame) || frame === failedFrame) return portrait;
   return <View style={{ width: size, height: size }}>{portrait}
-    <Image source={{ uri: frame }} accessible={false} accessibilityElementsHidden pointerEvents="none" resizeMode="contain"
+    <ExpoImage source={{ uri: frame }} accessible={false} accessibilityElementsHidden pointerEvents="none" cachePolicy="memory-disk" contentFit="contain"
       onError={() => setFailedFrame(frame)} style={{ position: "absolute", width: size + 6, height: size + 6, left: -3, top: -3 }} />
   </View>;
 }

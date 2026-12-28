@@ -10,6 +10,7 @@ jest.mock("@/components/AnimatedPopover", () => ({ AnimatedPopover: "AnimatedPop
 jest.mock("@/features/social/PostImageGallery", () => ({ PostImageGallery: "PostImageGallery" }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {}, typography: {} }) }));
 jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn(() => ({ userId: 1, role: "STUDENT" })) }));
+jest.mock("@/store/network.store", () => ({ useNetworkStore: (selector: any) => selector({ online: true }) }));
 jest.mock("../src/features/questionbank/selection.store", () => ({ questionBankScope: () => "scope" }));
 jest.mock("../src/features/relationships/queries", () => ({ useRelationOwner: jest.fn(() => "scope"), usePublicUser: jest.fn(), useRelationList: jest.fn(), useRelationMutation: jest.fn() }));
 jest.mock("../src/features/relationships/service", () => ({ relationshipError: (error: Error) => error.message }));
@@ -240,7 +241,9 @@ test("relationship categories live in one selector and navigate using the existi
   expect(nodes.some(node => node.type === "SocialSheet")).toBe(false);
   const list = nodes.find(node => node.type === "FlatList");
   const header = elements(list.props.ListHeaderComponent);
-  expect(header.filter(node => node.type === "Pressable")).toHaveLength(2);
+  const tabs = header.filter(node => node.props?.accessibilityRole === "tab");
+  expect(tabs.map(node => node.props.accessibilityLabel)).toEqual(["Lời mời kết bạn", "Bạn bè"]);
+  expect(header.filter(node => node.props?.accessibilityRole === "button")).toHaveLength(2);
   header.find(node => node.props.accessibilityLabel === "Tìm kiếm người dùng").props.onPress();
   expect(router.push).toHaveBeenCalledWith("/social/people");
   header.find(node => node.props.accessibilityState?.expanded === false).props.onPress();

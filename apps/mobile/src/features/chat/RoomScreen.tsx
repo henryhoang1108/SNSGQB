@@ -1,7 +1,10 @@
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View, type TextInputInstance } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Alert, AppState, Image, PanResponder, Pressable, Text, View, type TextInputInstance } from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import Reanimated, { useAnimatedKeyboard, useAnimatedStyle } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { haptics } from "@/utils/haptics";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { AppButton, Avatar, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon } from "@/components/design";
@@ -9,7 +12,9 @@ import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { routeId } from "@/features/questionbank/model";
 import { questionBankScope } from "@/features/questionbank/selection.store";
-import { useChatMutation, useChatOwner, useChatPresence, useConversations, useMessages, useVisibleConversation } from "./queries";
+import { useChatMutation, useChatOwner, useChatPresence, useConversations, useMembers, useMessages, useVisibleConversation } from "./queries";
+import { queryClient } from "@/api/query-client";
+import { directPeerKey } from "./message-cache";
 import { queueMessage, removeQueued, retryQueued, useQueuedMessages, type QueuedMessage } from "./outbox";
 import { mergeMessages, messagesStackTogether, type Message } from "./model";
 import { scheduleUndoable, useUndoStore } from "@/store/undo.store";
@@ -19,6 +24,29 @@ import { showToast } from "@/components/Toast";
 export function withPendingRemovals(rows: Message[], hidden: Record<string, true>): Message[] {
   if (!Object.keys(hidden).length) return rows;
   return rows.flatMap(m => hidden[`message:${m.message_id}:ME`] ? [] : hidden[`message:${m.message_id}:EVERYONE`] ? [{ ...m, revoked: true }] : [m]);
+}
+export type PendingBubbleItem = QueuedMessage & { messageType?: "TEXT" | "IMAGE" | "VIDEO" | "GIF"; mediaUrls?: string[] };
+/** Drops queued bubbles that already appeared in the synced server list (1-to-1) so offline/optimistic sync never renders duplicates. */
+export function pendingQueuedMessages(queued: PendingBubbleItem[], rows: Message[], viewerId?: number): PendingBubbleItem[] {
+  if (!queued.length || !rows.length || viewerId == null) return queued;
+  const used = new Set<number>();
+  return queued.filter(item => {
+    if (item.error) return true;
+    const queuedAt = Date.parse(item.createdAt);
+    const kind = item.messageType ?? "TEXT";
+    const urls = item.mediaUrls ?? [];
+    const match = rows.find(m =>
+      m.message_id != null && !used.has(m.message_id) && m.sender_id === viewerId
+      && !m.revoked && (m.message_type ?? "TEXT") === kind
+      && (kind === "TEXT"
+        ? (m.content ?? "").trim() === item.content.trim()
+        : (m.media_urls ?? []).length === urls.length && urls.every((u, i) => (m.media_urls ?? [])[i] === u))
+      && (m.reply_to_message?.message_id ?? undefined) === item.replyId
+      && (!Number.isFinite(queuedAt) || !m.created_at || Date.parse(m.created_at) >= queuedAt - 60_000)
+    );
+    if (match?.message_id != null) { used.add(match.message_id); return false; }
+    return true;
+  });
 }
 /** Hide a conversation with a few seconds to undo; the request goes out when the time is up. */
 export function scheduleHideConversation(id: number, hide: () => Promise<unknown>) {
@@ -30,6 +58,7 @@ import { ConnectionDot, ConnectionStatus, MessageBubble, type MenuAnchor } from 
 import { MessageMenu, messageActions, type MessageAction } from "./MessageMenu";
 import { ComposerBar } from "./ComposerBar";
 import { chatError } from "./service";
+import { isOfflineError } from "@/utils/errors";
 import { useNetworkStore } from "@/store/network.store";
 import { useRoomComposer } from "./useRoomComposer";
 import { useRoomActivity } from "./useRoomActivity";
@@ -61,7 +90,7 @@ function RoomAccess({ owner, id, vault }: { owner: string; id: number | null; va
     return <Room key={state.epoch} owner={owner} id={id} vaultEpoch={state.epoch} />;
   }
   // Offline: a conversation already in the saved inbox opens from saved history; new messages wait in the outbox.
-  if (!vault && !known && online === false && cached) return <Room owner={owner} id={id} />;
+  if (!vault && !known && (online === false || isOfflineError(access.error)) && cached) return <Room owner={owner} id={id} />;
   if (!vault && !known && !access.error && access.data === true && access.isFetchedAfterMount) return <Room owner={owner} id={id}
     hidePending={visibilityMutation.isPending} hideError={visibilityMutation.error} onHide={() => {
       if (owner !== questionBankScope()) return;
@@ -84,7 +113,8 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const denied = !canDisplayCachedRead(query.error);
   const history = denied ? undefined : query.data?.pages[0];
   const undoHidden = useUndoStore(s => s.hidden);
-  const rows = denied ? [] : withPendingRemovals(mergeMessages(query.data?.pages ?? []), undoHidden);
+  const serverRows = denied ? [] : mergeMessages(query.data?.pages ?? []);
+  const rows = withPendingRemovals(serverRows, undoHidden);
   const online = useNetworkStore(s => s.online);
   const active = focused && foreground && online !== false && !query.error && id != null;
   const connected = useChatConnection(state => state.owner === owner && state.state === "connected");
@@ -93,15 +123,20 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const activity = useRoomActivity(owner, id, active, viewerId, () => !query.error && (!privateAccess || privateAccess()));
   const reply = rows.find(message => message.message_id === composer.replyId);
   const replyUnavailable = composer.replyId != null && (!reply || !!reply.revoked);
-  const list = useRef<FlatList<Message>>(null); const input = useRef<TextInputInstance>(null);
-  const nearBottom = useRef(true); const latest = useRef<number | null>(null); const deleting = useRef(false);
-  const state = useRef({ active, rows, viewerId, busy: mutation.isPending, composer }); state.current = { active, rows, viewerId, busy: mutation.isPending, composer };
+  const list = useRef<FlashListRef<Message>>(null); const input = useRef<TextInputInstance>(null);
+  const nearBottom = useRef(true); const [showScrollBottom, setShowScrollBottom] = useState(false); const latest = useRef<number | null>(null); const deleting = useRef(false);
+  const state = useRef({ active, rows, serverRows, viewerId, busy: mutation.isPending, composer }); state.current = { active, rows, serverRows, viewerId, busy: mutation.isPending, composer };
   useEffect(() => {
     if (!active) setMenuId(null);
   }, [active]);
   useEffect(() => {
     const first = rows[0]?.message_id ?? null;
-    if (first != null && first !== latest.current && nearBottom.current) list.current?.scrollToOffset({ offset: 0, animated: latest.current != null });
+    if (first != null && first !== latest.current) {
+      if (latest.current != null && first > latest.current && rows[0]?.sender_id != null && rows[0].sender_id !== viewerId) {
+        haptics.pop();
+      }
+      if (nearBottom.current) list.current?.scrollToOffset({ offset: 0, animated: latest.current != null });
+    }
     latest.current = first;
   }, [rows[0]?.message_id]);
   const currentMessage = (messageId: number) => state.current.active && owner === questionBankScope() && !state.current.busy && !deleting.current
@@ -120,7 +155,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
     const conversationId = id;
     scheduleUndoable({ key: `message:${messageId}:${scope}`, label: scope === "EVERYONE" ? "Đã thu hồi tin nhắn" : "Đã gỡ tin nhắn ở phía bạn",
       commit: () => {
-        const current = state.current.rows.find(message => message.message_id === messageId);
+        const current = state.current.serverRows.find(message => message.message_id === messageId);
         if (!current || owner !== questionBankScope() || !messageActions(current, state.current.viewerId).includes(action)) return Promise.resolve(false);
         return mutation.mutateAsync({ owner, action: { kind: "deleteMessage", conversationId, messageId, scope } }).then(() => true, () => false);
       },
@@ -132,23 +167,48 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const type = history?.conversation_type ?? summary?.type ?? undefined;
   const presence = useChatPresence(type === "DIRECT" && vaultEpoch === undefined && id != null ? [id] : []);
   const peerActive = !!presence?.some(row => row.conversation_id === id && row.active);
-  const queued = useQueuedMessages(vaultEpoch === undefined ? id : null);
+  const outboxQueued = useQueuedMessages(vaultEpoch === undefined ? id : null);
+  const optimistic: PendingBubbleItem[] = composer.pendingOutgoing && viewerId != null && id != null
+    ? [{ localId: composer.pendingOutgoing.localId, userId: viewerId, conversationId: id, content: composer.pendingOutgoing.content,
+      messageType: composer.pendingOutgoing.messageType, mediaUrls: composer.pendingOutgoing.mediaUrls,
+      ...(composer.pendingOutgoing.replyId == null ? {} : { replyId: composer.pendingOutgoing.replyId }), createdAt: composer.pendingOutgoing.createdAt }]
+    : [];
+  const queued = pendingQueuedMessages([...outboxQueued, ...optimistic], rows, viewerId);
   const queueOffline = online === false && focused && foreground && id != null && vaultEpoch === undefined && !composer.uncertain && !composer.busy;
   const canSend = active && connected && !query.isPending;
   if (vaultEpoch !== undefined && !foreground) return <ScreenContainer>{null}</ScreenContainer>;
   // One header for the whole room: who you are talking to, plus the room actions.
   const peer = type === "DIRECT" ? rows.find(m => m.sender_id != null && m.sender_id !== viewerId && m.message_type !== "SYSTEM") : undefined;
+  const needDirectPeer = type === "DIRECT" && vaultEpoch === undefined && id != null && (!peer?.sender_name || !peer?.avatar_url) && (!summary?.display_name || !summary?.display_avatar_url);
+  const directMembers = useMembers(needDirectPeer && active ? id : null);
+  const memberPeer = directMembers?.data?.find(m => m.user_id != null && m.user_id !== viewerId);
+  const directPeerId = type === "DIRECT" && id != null ? queryClient.getQueryData<number>(directPeerKey(owner, id)) : undefined;
+  const cachedPeerProfile = directPeerId != null ? queryClient.getQueryData<{ full_name?: string | null; avatar_url?: string | null }>(["relationships", owner, "profile", directPeerId]) : undefined;
   // The inbox row already knows who this conversation is with, even before they have written anything.
   const roomName = type === "GROUP" ? history?.group_name || summary?.display_name || "Nhóm trò chuyện"
-    : peer?.sender_name || summary?.display_name || (type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn");
-  const roomAvatar = type === "GROUP" ? history?.group_avatar_url ?? summary?.display_avatar_url : peer?.avatar_url ?? summary?.display_avatar_url;
+    : peer?.sender_name || summary?.display_name || memberPeer?.full_name || cachedPeerProfile?.full_name || (type === "DIRECT" ? "Trò chuyện riêng" : "Tin nhắn");
+  const roomAvatar = type === "GROUP" ? history?.group_avatar_url ?? summary?.display_avatar_url
+    : peer?.avatar_url ?? summary?.display_avatar_url ?? memberPeer?.avatar_url ?? cachedPeerProfile?.avatar_url;
   // Like Messenger, tapping the name opens the conversation's info page (profile, members, media, privacy).
   const openPeer = vaultEpoch !== undefined || id == null ? undefined : () => router.push({ pathname: "/chat/options", params: { conversationId: String(id) } });
   const goBack = () => { if (vaultEpoch !== undefined && id != null) returnToHiddenList(owner, id); if (router.canGoBack()) router.back(); else router.replace(vaultEpoch === undefined ? "/chat" : "/chat/hidden"); };
+  const goBackRef = useRef(goBack); goBackRef.current = goBack;
+  const edgeBack = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (evt, g) => {
+      const startX = evt.nativeEvent.pageX - g.dx;
+      return startX <= 32 && g.dx > 18 && Math.abs(g.dy) < 24 && g.dx > Math.abs(g.dy) * 1.4;
+    },
+    onPanResponderRelease: (_, g) => { if (g.dx > 60 && Math.abs(g.dy) < 60) goBackRef.current(); },
+  })).current;
   const backButton = <AppButton compact iconOnly icon="back" title="Quay lại" variant="ghost" onPress={goBack} />;
-  return <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: c.surface }}>
-    <Stack.Screen options={{ headerShown: false, title: roomName, headerLeft: () => backButton }} />
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={0}>
+  const insets = useSafeAreaInsets();
+  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
+  const keyboardStyle = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(insets.bottom, keyboard.height.value),
+  }), [insets.bottom]);
+  return <SafeAreaView edges={online === false ? [] : ["top"]} style={{ flex: 1, backgroundColor: c.surface }} {...edgeBack.panHandlers}>
+    <Stack.Screen options={{ headerShown: false, gestureEnabled: false, title: roomName, headerLeft: () => backButton }} />
+    <Reanimated.View style={[{ flex: 1 }, keyboardStyle]}>
       <View style={{ paddingHorizontal: 4, paddingBottom: 6, gap: 6, backgroundColor: c.surface, borderBottomWidth: 0.5, borderBottomColor: c.divider }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           {backButton}
@@ -162,7 +222,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
             <View style={{ flex: 1, gap: 1 }}>
               <Text numberOfLines={1} accessibilityRole="header" style={{ color: c.textPrimary, fontWeight: "700", fontSize: 16 }}>{roomName}</Text>
               {(() => {
-                const line = vaultEpoch !== undefined ? "Hội thoại ẩn" : online === false ? "Mất mạng · đang xem tin đã lưu" : peerActive ? "Đang hoạt động" : type === "GROUP" ? "Nhóm" : null;
+                const line = vaultEpoch !== undefined ? "Hội thoại ẩn" : peerActive ? "Đang hoạt động" : type === "GROUP" ? "Nhóm" : null;
                 return line ? <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   {!peerActive && !connected && <ConnectionDot owner={owner} />}
                   <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12 }}>{line}</Text>
@@ -181,13 +241,14 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
             ]);
           }} />
         </View>
-        <View style={{ paddingHorizontal: 6 }}><ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} /></View>
-        {query.error && <ErrorState message={chatError(query.error)} onRetry={() => {
+        {online !== false && <ConnectionStatus owner={owner} disabled={!active} onReconnect={() => { if (active) chatRealtimeAdapter.reconnect(); }} />}
+        {query.error && online !== false && !isOfflineError(query.error) && <ErrorState message={chatError(query.error)} onRetry={() => {
           if (focused && foreground) void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
         }} />}
-        {(mutation.error || hideError) && <Feedback tone="error" message={chatError(mutation.error ?? hideError)} />}
+        {(mutation.error || hideError) && online !== false && !isOfflineError(mutation.error ?? hideError) && <Feedback tone="error" message={chatError(mutation.error ?? hideError)} />}
       </View>
-      {id == null ? <EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /> : <FlatList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, flexGrow: 1, ...(rows.length ? {} : { justifyContent: "center" }) }}
+      {id == null ? <EmptyState title="Đường dẫn không hợp lệ. Hãy mở lại từ danh sách." /> : <View style={{ flex: 1 }}>
+        <FlashList ref={list} data={rows} inverted={rows.length > 0} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10 }}
         keyExtractor={item => String(item.message_id)} renderItem={({ item, index }) => {
           const day = formatDate(item.created_at);
           // Inverted history is newest first. Put the divider above the oldest loaded message of each day.
@@ -206,15 +267,28 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
             joinedBelow={messagesStackTogether(newer, item) && day === formatDate(newer?.created_at) && !(newer?.created_at && item.created_at && Date.parse(newer.created_at) - Date.parse(item.created_at) >= 30 * 60_000)}
             onMenu={active && !mutation.isPending ? anchor => { if (item.message_id != null && currentMessage(item.message_id)) { setMenuAnchor(anchor); setMenuId(item.message_id); } } : undefined} />;
         }}
-        onScroll={event => { nearBottom.current = event.nativeEvent.contentOffset.y < 80; }} scrollEventThrottle={100}
+        onScroll={event => {
+          const offset = event.nativeEvent.contentOffset.y;
+          nearBottom.current = offset < 80;
+          setShowScrollBottom(prev => (offset > 240) !== prev ? offset > 240 : prev);
+        }} scrollEventThrottle={100}
         onViewableItemsChanged={activity.onViewableItemsChanged} viewabilityConfig={activity.viewabilityConfig}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        ListEmptyComponent={online === false && !query.data ? <EmptyState title="Không có kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại." /> : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
+        maintainVisibleContentPosition={{ autoscrollToTopThreshold: 80 }}
+        ListEmptyComponent={(online === false || isOfflineError(query.error)) && !query.data ? undefined : query.isPending ? <LoadingState /> : query.error ? undefined : <EmptyState title={roomName} illustration={<Avatar uri={roomAvatar} name={roomName} size={84} />}
           description={type === "GROUP" ? "Nhóm chưa có tin nhắn nào. Hãy mở đầu cuộc trò chuyện!" : "Hai bạn chưa nhắn tin với nhau. Gửi lời chào để bắt đầu nhé."} />}
         onEndReachedThreshold={0.3} onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError && focused && foreground) void query.fetchNextPage(); }}
-        ListHeaderComponent={queued.length ? <View style={{ gap: 2, paddingTop: 4 }}>{queued.map(item => <QueuedBubble key={item.localId} item={item} />)}</View> : undefined}
+        ListHeaderComponent={queued.length ? <View style={{ paddingTop: 2 }}>
+          {queued.map((item, index) => <QueuedBubble key={item.localId} item={item} joinedAbove={index > 0 && !queued[index - 1]?.error && !item.error} joinedBelow={index < queued.length - 1 && !queued[index + 1]?.error && !item.error} />)}
+          {queued.some(item => !item.error) && <Text style={{ color: c.textMuted, fontSize: 11, marginTop: 3, marginHorizontal: 4, textAlign: "right" }}>Đang gửi</Text>}
+        </View> : undefined}
         ListFooterComponent={query.hasNextPage ? <View style={{ paddingVertical: 10, alignItems: "center" }}>{query.isFetchingNextPage ? <ActivityIndicator color={c.primaryDark} />
-          : <AppButton compact title="Tải tin cũ hơn" variant="ghost" disabled={!focused || !foreground} onPress={() => void query.fetchNextPage()} />}</View> : undefined} />}
+          : <AppButton compact title="Tải tin cũ hơn" variant="ghost" disabled={!focused || !foreground} onPress={() => void query.fetchNextPage()} />}</View> : undefined} />
+        {showScrollBottom && rows.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Xuống tin nhắn mới nhất" onPress={() => { haptics.tap(); list.current?.scrollToOffset({ offset: 0, animated: true }); setShowScrollBottom(false); }}
+          style={({ pressed }) => ({ position: "absolute", right: 14, bottom: 12, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center",
+            backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, shadowColor: "#000", shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 5, opacity: pressed ? 0.75 : 1 })}>
+          <View style={{ transform: [{ rotate: "90deg" }] }}><Icon name="chevron" size={18} color={c.textPrimary} /></View>
+        </Pressable>}
+      </View>}
       {rows.length === 0 && !query.isPending && canSend && !composer.draft && <View style={{ alignItems: "center", paddingBottom: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Gửi lời chào" onPress={() => { composer.change("Xin chào! 👋"); input.current?.focus(); }} style={({ pressed }) => ({ alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
           <Text style={{ fontSize: 44 }}>👋</Text><Text style={{ color: c.textMuted, fontSize: 13 }}>Chạm để vẫy tay chào</Text>
@@ -231,7 +305,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
             queueMessage(id, composer.draft, composer.replyId ?? undefined); composer.change(""); composer.reply(null);
           }
         }} />
-    </KeyboardAvoidingView>
+    </Reanimated.View>
     {selected && <MessageMenu key={selected.message_id} message={selected} viewerId={viewerId} replyDisabled={composer.busy || composer.uncertain} busy={mutation.isPending} anchor={menuAnchor}
       onClose={() => setMenuId(null)} onAction={action => chooseAction(selected.message_id!, action)} />}
   </SafeAreaView>;
@@ -241,20 +315,38 @@ function useRoomSummary(id: number | null) {
   const list = useConversations(false);
   return id == null ? undefined : list?.data?.pages?.flatMap(page => page.items ?? []).find(item => item.conversation_id === id);
 }
-function QueuedBubble({ item }: { item: QueuedMessage }) {
-  const { colors: c, isDark } = useAppTheme(); const ownText = c.onPrimaryDark;
-  return <View style={{ alignItems: "flex-end", paddingVertical: 3 }}>
-    <View style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 13, gap: 4, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: c.primaryDark, opacity: item.error ? 1 : 0.6 }}>
-      <Text style={{ color: ownText, fontSize: 15, lineHeight: 21 }}>{item.content}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
-        <Icon name={item.error ? "warning" : "clock"} size={11} color={ownText} />
-        <Text style={{ color: ownText, fontSize: 10, opacity: 0.85 }}>{item.error ? "Chưa gửi được" : "Đang chờ mạng · sẽ tự gửi"}</Text>
+function QueuedBubble({ item, joinedAbove = false, joinedBelow = false }: { item: PendingBubbleItem; joinedAbove?: boolean; joinedBelow?: boolean }) {
+  const { colors: c } = useAppTheme(); const ownText = c.onPrimaryDark;
+  const radius = 18, tight = 4;
+  const media = item.mediaUrls ?? [];
+  const isVideo = item.messageType === "VIDEO";
+  const isGif = item.messageType === "GIF";
+  return <View style={{ alignItems: "flex-end", paddingTop: joinedAbove ? 1 : 4, paddingBottom: joinedBelow ? 1 : 2, gap: 4 }}>
+    {!!item.content.trim() && <View style={{ maxWidth: "80%", paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius,
+      borderTopRightRadius: joinedAbove ? tight : radius, borderBottomRightRadius: joinedBelow ? tight : radius,
+      backgroundColor: c.primaryDark, opacity: item.error ? 1 : 0.68 }}>
+      <Text style={{ color: ownText, fontSize: 15.5, lineHeight: 21 }}>{item.content}</Text>
+    </View>}
+    {media.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 3, maxWidth: 244, opacity: 0.78 }}>
+      {media.map((uri, i) => {
+        const size = media.length === 1 ? 200 : media.length === 2 || media.length === 4 ? 118 : 78;
+        return <View key={`${uri}-${i}`} style={{ width: size, height: media.length === 1 ? 180 : size, borderRadius: 16, overflow: "hidden", backgroundColor: isVideo ? "#16201C" : c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+          {!isVideo && <Image source={{ uri }} resizeMode="cover" style={{ position: "absolute", width: "100%", height: "100%" }} />}
+          {isVideo && <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" }}><Icon name="play" size={18} color="#FFFFFF" /></View>}
+          {isGif && <Text style={{ position: "absolute", left: 8, bottom: 6, color: "#FFFFFF", fontSize: 11, fontWeight: "800" }}>GIF</Text>}
+        </View>;
+      })}
+    </View>}
+    {item.error && <View style={{ alignItems: "flex-end", marginTop: 3, gap: 2 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginHorizontal: 4 }}>
+        <Icon name="warning" size={11} color={c.danger} />
+        <Text style={{ color: c.danger, fontSize: 11 }}>Chưa gửi được</Text>
       </View>
-    </View>
-    {item.error && <View style={{ flexDirection: "row", gap: 4, marginTop: 2 }}>
-      <AppButton compact title="Thử lại" variant="ghost" onPress={() => retryQueued(item.localId)} />
-      <AppButton compact title="Xóa" variant="ghost" onPress={() => Alert.alert("Xóa tin chưa gửi?", "Tin này sẽ không được gửi nữa.", [
-        { text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => removeQueued(item.localId) }])} />
+      <View style={{ flexDirection: "row", gap: 4 }}>
+        <AppButton compact title="Thử lại" variant="ghost" onPress={() => retryQueued(item.localId)} />
+        <AppButton compact title="Xóa" variant="ghost" onPress={() => Alert.alert("Xóa tin chưa gửi?", "Tin này sẽ không được gửi nữa.", [
+          { text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: () => removeQueued(item.localId) }])} />
+      </View>
     </View>}
   </View>;
 }

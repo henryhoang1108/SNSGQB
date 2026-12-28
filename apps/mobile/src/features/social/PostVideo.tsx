@@ -26,8 +26,8 @@ function naturalSize(aspect: number, frame?: { width: number; maxHeight: number 
   if (frame) { const width = Math.min(frame.width, frame.maxHeight * aspect); return { width, height: width / aspect }; }
   return aspect >= 1 ? { width: "100%", aspectRatio: aspect } : { height: 420, aspectRatio: aspect, maxWidth: "100%", alignSelf: "center" };
 }
-export function PostVideo({ media, active = true, canAccess, label, cover = false, rounded = false, frame }: { media: Media; active?: boolean; canAccess?: () => boolean; label?: string;
-  /** Lecture videos only: a fixed 16:9 frame like a video site. Chat and post videos keep their own shape. */ cover?: boolean; rounded?: boolean; frame?: { width: number; maxHeight: number } }) {
+export function PostVideo({ media, active = true, canAccess, label, cover = false, rounded = false, frame, onLongPress }: { media: Media; active?: boolean; canAccess?: () => boolean; label?: string;
+  /** Lecture videos only: a fixed 16:9 frame like a video site. Chat and post videos keep their own shape. */ cover?: boolean; rounded?: boolean; frame?: { width: number; maxHeight: number }; onLongPress?: () => void }) {
   useAuthStore(state => state.user); const owner = questionBankScope();
   const focused = useIsFocused(); const online = useNetworkStore(state => state.online); const { colors: c } = useAppTheme();
   const saver = useDataSaver();
@@ -76,7 +76,7 @@ export function PostVideo({ media, active = true, canAccess, label, cover = fals
   // Like a feed or chat video elsewhere: the whole frame is the play target, with only a soft round play icon on top.
   const length = formatDuration(media.duration);
   return <View style={{ gap: 8 }}><Pressable accessibilityRole="button" accessibilityLabel={`Phát ${label ?? "video"}${length ? `, dài ${length}` : ""}${saver && sizeLabel ? `, ${sizeLabel}` : ""}`}
-    accessibilityState={{ disabled: !playable }} disabled={!playable} onPress={play}
+    accessibilityState={{ disabled: !playable }} disabled={!playable} onPress={play} onLongPress={onLongPress} delayLongPress={300}
     style={({ pressed }) => ({ ...size, borderRadius: frame ? 0 : 12, overflow: "hidden", backgroundColor: thumb ? "#000" : "#16201C", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.9 : 1 })}>
     {thumb && <Image accessibilityLabel="Ảnh xem trước video" source={{ uri: thumb }} resizeMode="cover" onLoad={learnShape} onError={() => { if (thumb === serverThumb) setThumbnailFailed(true); }} style={{ position: "absolute", width: "100%", height: "100%" }} />}
     <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)", opacity: playable ? 1 : 0.5 }}>

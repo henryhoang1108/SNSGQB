@@ -39,7 +39,7 @@ export function OfflineBanner({ online }: { online: boolean | null }) {
     <Animated.View style={{ height: height.interpolate({ inputRange: [0, 1], outputRange: [0, 34] }), overflow: "hidden", justifyContent: "center" }}>
       <Pressable accessibilityRole={pending ? "button" : undefined} disabled={!pending} onPress={() => router.push("/settings/sync")} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
         <Icon name={offline ? "warning" : "check"} size={13} color={c.surface} />
-        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: c.surface, fontSize: 13, fontWeight: "600" }}>{offline ? "Mất kết nối"
+        <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ color: c.surface, fontSize: 13, fontWeight: "600" }}>{offline ? (pending ? `Mất kết nối · ${pending} thao tác chờ đồng bộ ›` : "Mất kết nối")
           : pending ? `Đã kết nối lại · đang đồng bộ ${pending} thao tác` : "Đã kết nối lại"}</Text>
       </Pressable>
     </Animated.View>

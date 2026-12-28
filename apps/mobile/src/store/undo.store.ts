@@ -78,6 +78,12 @@ export function flushUndo() {
   send(pending);
 }
 
+/** Dismiss the bar immediately: finalizes a pending action or clears the redo prompt. */
+export function dismissUndo() {
+  if (useUndoStore.getState().pending) flushUndo();
+  clearRedo();
+}
+
 /** Cancel the pending request and show the item again. Returns false when there was nothing to undo. */
 export function undoPending(windowMs = UNDO_WINDOW_MS) {
   const pending = useUndoStore.getState().pending;

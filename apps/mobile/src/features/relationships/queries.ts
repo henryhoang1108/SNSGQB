@@ -1,10 +1,12 @@
 import { showToast } from "@/components/Toast";
 import { useSystemSearch } from "@/features/discovery/queries";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { queryClient } from "@/api/query-client";
 import { getAuthSessionVersion, useAuthStore } from "@/store/auth.store";
+import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { retryCatalog } from "@/features/questionbank/queries";
 import { blockPageProgress, nextRelationCursor, type RelationPageParam } from "./pagination";
@@ -51,11 +53,14 @@ export function useMyRelationshipStats(enabled = true) {
 export function nextRelationPage(last: Awaited<ReturnType<typeof getRelationList>>, previous?: RelationPageParam, used: (RelationPageParam | undefined)[] = []) {
   return nextRelationCursor(last.data, previous, used);
 }
-export function useRelationList(kind: RelationList, enabled = true) {
+export function useRelationList(kind: RelationList, enabled = true, options?: { refetchInterval?: number | false }) {
   const owner = useRelationOwner();
   const query = useInfiniteQuery({ queryKey: relationKeys.list(owner, kind), enabled: enabled && !!owner,
     initialPageParam: undefined as RelationPageParam | undefined, queryFn: ({ pageParam, signal }) => getRelationList(owner!, kind, pageParam, signal),
-    getNextPageParam: (last, _pages, previous, cursors) => nextRelationPage(last, previous, cursors), staleTime: kind === "blocked" ? 0 : 20_000, retry: retryCatalog, networkMode: "always" });
+    getNextPageParam: (last, _pages, previous, cursors) => nextRelationPage(last, previous, cursors),
+    staleTime: kind === "blocked" ? 0 : options?.refetchInterval ? 0 : 20_000,
+    refetchInterval: options?.refetchInterval ?? false, refetchIntervalInBackground: false,
+    retry: retryCatalog, networkMode: "always" });
   const last = query.data?.pages.at(-1);
   const pageParams = query.data?.pageParams;
   const blockProgress = last?.kind === "blocked" ? blockPageProgress(last.data, pageParams?.at(-1), pageParams) : undefined;
@@ -70,6 +75,40 @@ export function useRelationList(kind: RelationList, enabled = true) {
   }, [owner, completeBlockList, query.data, query.isFetching, query.error]);
   return { ...query, blockListIncomplete };
 }
+export function countPendingRequests(pages?: Awaited<ReturnType<typeof getRelationList>>[]) {
+  if (!pages?.length) return 0;
+  for (const page of pages) {
+    if (page.kind === "received" && page.data.total_pending != null) {
+      return Math.max(0, page.data.total_pending);
+    }
+  }
+  const seen = new Set<number>();
+  let count = 0;
+  for (const page of pages) {
+    if (page.kind !== "received") continue;
+    for (const item of page.data.items ?? []) {
+      const id = item.requester?.user_id;
+      if ((item.status == null || item.status === "PENDING") && (id == null || (!seen.has(id) && !!seen.add(id)))) count += 1;
+    }
+  }
+  return count;
+}
+
+export function useFriendRequestTabBadge(enabled: boolean) {
+  const online = useNetworkStore(s => s.online);
+  const [foreground, setForeground] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", state => setForeground(state === "active"));
+    return () => sub.remove();
+  }, []);
+  const poll = enabled && foreground && online !== false;
+  const { data, error } = useRelationList("received", enabled, { refetchInterval: poll ? 15_000 : false });
+  if (!enabled || error) return undefined;
+  const count = countPendingRequests(data?.pages);
+  if (count <= 0) return undefined;
+  return count > 99 ? "99+" : String(count);
+}
+
 export async function invalidateRelationships(owner: string) {
   if (owner !== questionBankScope()) return;
   await Promise.all([queryClient.cancelQueries({ queryKey: ["chat", owner] }), queryClient.cancelQueries({ queryKey: relationKeys.root(owner) })]);

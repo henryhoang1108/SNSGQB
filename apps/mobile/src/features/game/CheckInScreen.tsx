@@ -22,12 +22,13 @@ const shortcuts = [
   { route: "/game/game-1", icon: "people", label: "Sinh viên nộp câu hỏi", surface: "primarySoft", ink: "primaryDark" },
   { route: "/game/game-2", icon: "exam", label: "Câu hỏi được duyệt", surface: "accentSoft", ink: "accent" },
   { route: "/game/game-4", icon: "book", label: "Ngân hàng đề", surface: "surfaceMuted", ink: "info" },
+  { route: "/game/error-reports", icon: "warning", label: "Thợ săn lỗi", surface: "accentSoft", ink: "accent" },
   { route: "/game/game-6", icon: "sparkle", label: "Nhận diện câu hỏi AI", surface: "primarySoft", ink: "primaryDark" },
-] as const satisfies readonly { route: Href; icon: IconName; label: string; surface: "accentSoft" | "primarySoft" | "surfaceMuted";
+] as const satisfies readonly { route: string; icon: IconName; label: string; surface: "accentSoft" | "primarySoft" | "surfaceMuted";
   ink: "accent" | "primaryDark" | "info" }[];
 
-/** Lecturers do not play the prediction games, check in for coins or shop: they only see badges and the leaderboard. */
-const LECTURER_SHORTCUTS: readonly string[] = ["/badges", "/game/leaderboard"];
+/** Lecturers do not play the prediction games, check in for coins or shop: they see badges, leaderboard and error reports. */
+const LECTURER_SHORTCUTS: readonly string[] = ["/badges", "/game/leaderboard", "/game/error-reports"];
 
 export default function CheckInScreen() {
   const lecturer = useAuthStore(state => state.user?.role) === "LECTURER";
@@ -148,7 +149,7 @@ function GameShortcuts({ lecturer }: { lecturer: boolean }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 }}>
     {shortcuts.filter(item => !lecturer || LECTURER_SHORTCUTS.includes(item.route)).map(item => <Pressable key={item.route} accessibilityRole="button" accessibilityLabel={item.label}
       style={({ pressed }) => ({ width: twoColumns ? "48%" : "31%", alignItems: "center", gap: 6, paddingVertical: 6, opacity: pressed ? 0.65 : 1 })}
-      onPress={() => router.push(item.route)}>
+      onPress={() => router.push(item.route as Href)}>
       <View style={{ width: 72, height: 72, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors[item.surface] }}>
         <Icon name={item.icon} color={colors[item.ink]} size={34} />
       </View>

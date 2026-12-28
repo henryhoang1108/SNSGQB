@@ -34,10 +34,14 @@ export default function SyncQueueScreen() {
   const confirmRemove = (what: string, remove: () => void) => Alert.alert(`Xóa ${what}?`, "Thao tác này sẽ không được gửi nữa.", [
     { text: "Hủy", style: "cancel" }, { text: "Xóa", style: "destructive", onPress: remove }]);
   const rows: Row[] = [
-    ...items.map(item => ({ id: item.id, ...describe(item), at: item.createdAt, error: item.error,
-      retry: () => retrySyncItem(item.id), remove: () => confirmRemove(describe(item).title.toLowerCase(), () => removeSyncItem(item.id)) })),
-    ...messages.map(item => ({ id: item.localId, icon: "send" as IconName, title: "Tin nhắn", detail: item.content, at: item.createdAt, error: item.error,
-      retry: () => retryQueued(item.localId), remove: () => confirmRemove("tin nhắn", () => removeQueued(item.localId)) })),
+    ...items.map(item => ({
+      id: item.id, ...describe(item), at: item.createdAt, error: item.error,
+      retry: () => retrySyncItem(item.id), remove: () => confirmRemove(describe(item).title.toLowerCase(), () => removeSyncItem(item.id))
+    })),
+    ...messages.map(item => ({
+      id: item.localId, icon: "send" as IconName, title: "Tin nhắn", detail: item.content, at: item.createdAt, error: item.error,
+      retry: () => retryQueued(item.localId), remove: () => confirmRemove("tin nhắn", () => removeQueued(item.localId))
+    })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const failed = rows.filter(row => row.error);
   const waiting = rows.filter(row => !row.error);
@@ -49,13 +53,13 @@ export default function SyncQueueScreen() {
         <Icon name={online === false ? "warning" : running ? "refresh" : "check"} size={20} color={c.surface} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{online === false ? "Mất mạng" : running ? "Đang đồng bộ…" : rows.length ? "Đã có mạng" : "Đã đồng bộ"}</Text>
-        <Text style={{ color: c.textSecondary, fontSize: 13 }}>{online === false ? "Các thao tác dưới đây sẽ tự gửi khi có mạng lại." : waiting.length ? `${waiting.length} thao tác đang được gửi lần lượt.` : failed.length ? "Một số thao tác chưa gửi được, xem bên dưới." : "Mọi thay đổi của bạn đã lên hệ thống."}</Text>
+        <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: "700" }}>{online === false ? "Mất kết nối" : running ? "Đang đồng bộ…" : rows.length ? "Đã kết nối lại" : "Đã đồng bộ"}</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 13 }}>{online === false ? "Các thao tác dưới đây sẽ tự gửi khi kết nối lại." : waiting.length ? `${waiting.length} thao tác đang được gửi lần lượt.` : failed.length ? "Một số thao tác chưa gửi được, xem bên dưới." : "Mọi thay đổi của bạn đã lên hệ thống."}</Text>
       </View>
     </View>
     {online !== false && waiting.length > 0 && !running && <AppButton compact icon="refresh" title="Đồng bộ ngay" variant="secondary" onPress={() => { const owner = questionBankScope(); if (owner) void flushSyncQueue(owner); }} />}
 
-    {!rows.length ? <EmptyState title="Không có gì đang chờ" description="Khi mất mạng, bình luận, cảm xúc, bài viết, tin nhắn và thay đổi hồ sơ sẽ được giữ ở đây rồi tự gửi khi có mạng." /> : <>
+    {!rows.length ? <EmptyState title="Không có gì đang chờ" description="Khi mất kết nối, bình luận, cảm xúc, bài viết, tin nhắn và thay đổi hồ sơ sẽ được giữ ở đây rồi tự gửi khi kết nối lại." /> : <>
       {failed.length > 0 && <Group title={`Chưa gửi được · ${failed.length}`} rows={failed} />}
       {waiting.length > 0 && <Group title={`Đang chờ · ${waiting.length}`} rows={waiting} />}
     </>}

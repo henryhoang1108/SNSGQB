@@ -71,6 +71,37 @@ test("styling every option alike does not pick an answer, and fixing the answer 
   expect(importWarnings(fixed)).toEqual([]);
 });
 
+test("multi-line and multi-paragraph explanations stay attached to the question instead of becoming new questions", () => {
+  const pdfResult = parseQuestions([
+    { text: "Câu 1: Giao thức nào bảo mật HTTP?" },
+    { text: "A. FTP" }, { text: "B. HTTPS" },
+    { text: "Đáp án: B" },
+    { text: "Giải thích: HTTPS sử dụng TLS/SSL để mã hóa" },
+    { text: "dữ liệu truyền giữa trình duyệt và máy chủ," },
+    { text: "giúp chống nghe lén và giả mạo." },
+    { text: "Câu 2: Cổng mặc định của HTTPS là gì?" },
+    { text: "A. 80" }, { text: "B. 443" },
+    { text: "Đáp án: B" },
+  ], { wrapped: true });
+  expect(pdfResult.questions).toHaveLength(2);
+  expect(pdfResult.questions[0]!.question.explanation).toBe("HTTPS sử dụng TLS/SSL để mã hóa dữ liệu truyền giữa trình duyệt và máy chủ, giúp chống nghe lén và giả mạo.");
+
+  const docxResult = parseQuestions([
+    { text: "Câu 1: Khóa chính có tính chất gì?" },
+    { text: "A. Duy nhất và không null" }, { text: "B. Có thể trùng" },
+    { text: "Đáp án: A" },
+    { text: "Giải thích: Khóa chính cần thỏa mãn 2 điều kiện:" },
+    { text: "- Giá trị là duy nhất trên toàn bảng." },
+    { text: "- Không được chứa giá trị NULL." },
+    { text: "Từ khóa nào tạo bảng trong SQL?" },
+    { text: "A. CREATE TABLE" }, { text: "B. MAKE TABLE" },
+    { text: "Đáp án: A" },
+  ]);
+  expect(docxResult.questions).toHaveLength(2);
+  expect(docxResult.questions[0]!.question.explanation).toBe("Khóa chính cần thỏa mãn 2 điều kiện:\n- Giá trị là duy nhất trên toàn bảng.\n- Không được chứa giá trị NULL.");
+  expect(docxResult.questions[1]!.question.content).toBe("Từ khóa nào tạo bảng trong SQL?");
+});
+
 test("damaged or unsupported files fail with a readable message", () => {
   expect(() => extractPdfLines(strToU8("hello"))).toThrow("File PDF không hợp lệ.");
   expect(() => extractDocxLines(strToU8("PK not a zip"))).toThrow("File DOCX bị hỏng hoặc không đọc được.");

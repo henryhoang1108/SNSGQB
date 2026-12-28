@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from "react-native";
-import { Icon, type IconName } from "@/components/design";
+import { Icon, WowFace, type IconName } from "@/components/design";
 import { softSurface } from "@/theme/surfaces";
 import type { AppColors } from "@/theme/colors";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -8,7 +8,7 @@ import type { ReactionResponse, ReactionType } from "./model";
 export const reactionOptions = [
   { value: "LIKE", label: "Thích", icon: "likeFill" },
   { value: "LOVE", label: "Yêu thích", icon: "heartFill" },
-  { value: "WOW", label: "Wow", icon: "sparkle" },
+  { value: "WOW", label: "Wow", icon: "wow" },
 ] as const satisfies readonly { value: ReactionType; label: string; icon: IconName }[];
 
 /** Each reaction has its own colour, like the coloured reaction badges of common social apps. */
@@ -19,6 +19,7 @@ export function reactionTone(value: ReactionType, c: AppColors) {
 /** A filled circle in the reaction's colour with a vector glyph, used instead of emoji. */
 export function ReactionBadge({ value, size = 18, ring }: { value: ReactionType; size?: number; ring?: string }) {
   const { colors: c, isDark } = useAppTheme();
+  if (value === "WOW") return <WowFace size={size} ring={ring} />;
   const option = reactionOptions.find(item => item.value === value)!;
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: reactionTone(value, c),
     alignItems: "center", justifyContent: "center", ...(ring ? { borderWidth: Math.max(1.5, size / 12), borderColor: ring } : {}) }}>

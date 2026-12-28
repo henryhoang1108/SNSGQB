@@ -13,6 +13,7 @@ import { socialError } from "./service";
 import type { ReactionResponse, ReactionTarget, ReactionType } from "./model";
 
 import { ReactionPicker, ReactionTotals, reactionOptions, reactionTone } from "./ReactionPicker";
+import { dismissReactionPickers, onDismissReactionPickers } from "./reaction-dismiss";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { Icon, type IconName } from "@/components/design";
 
@@ -24,6 +25,10 @@ export function useReactionControls(owner: string | null, target: ReactionTarget
   const lock = useRef(false);
   const active = useRef(enabled); active.current = enabled;
   useEffect(() => { active.current = enabled; if (!enabled) setChoosing(false); return () => { active.current = false; }; }, [enabled, owner, target.type, target.id]);
+  useEffect(() => {
+    if (!choosing) return;
+    return onDismissReactionPickers(() => setChoosing(false));
+  }, [choosing]);
   useEffect(() => {
     if (!choosing || !enabled) return;
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { setChoosing(false); return true; });
@@ -58,8 +63,20 @@ export function useReactionControls(owner: string | null, target: ReactionTarget
     selected, label: option?.label ?? (selected === undefined && reactedByMe ? "Cảm xúc" : "Thích"), icon: (option?.icon ?? "like") as IconName, tint: option ? reactionTone(option.value, colors) : undefined,
     total: response?.total_count ?? initial.total_count, counts: response?.reaction_counts ?? initial.reaction_counts,
     pending: mutation.isPending, close: () => setChoosing(false),
-    togglePicker: () => { if (current()) setChoosing(value => !value); },
-    toggle: () => { if (selected === undefined && reactedByMe) { if (current()) setChoosing(true); } else choose(selected ?? "LIKE"); },
+    togglePicker: () => {
+      if (!current()) return;
+      setChoosing(value => {
+        if (!value) dismissReactionPickers();
+        return !value;
+      });
+    },
+    toggle: () => {
+      if (selected === undefined && reactedByMe) {
+        if (current()) { dismissReactionPickers(); setChoosing(true); }
+      } else {
+        choose(selected ?? "LIKE");
+      }
+    },
     picker: choosing && enabled ? <ReactionPicker selected={selected} pending={mutation.isPending} onSelect={choose} /> : undefined,
     error: error instanceof ApiError && error.status === 400 ? "Cảm xúc hoặc đối tượng không hợp lệ."
       : error instanceof ApiError && error.status === 401 ? "Bạn đã bị đăng xuất. Hãy đăng nhập lại."

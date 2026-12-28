@@ -196,7 +196,10 @@ export async function writeChat(owner: string, action: ExtendedChatAction) {
           (action.kind === "rename" && data.conversation_id != null && data.conversation_id !== action.conversationId)) {
         throw new ApiError("INVALID_RESPONSE", "Phản hồi không khớp hội thoại.", 200);
       }
-      if (action.kind === "direct" && data.conversation_id != null) queryClient.setQueryData(directPeerKey(owner, data.conversation_id), action.targetUserId);
+      if (action.kind === "direct" && data.conversation_id != null) {
+        queryClient.setQueryData(directPeerKey(owner, data.conversation_id), action.targetUserId);
+        if (data.members?.length) queryClient.setQueryData(["chat", owner, "members", data.conversation_id], data.members);
+      }
       return { kind: action.kind, data };
     }
     if (action.kind === "acceptInvitation") return { kind: action.kind, data: parse(acceptedGroupInvitationSchema, raw) };

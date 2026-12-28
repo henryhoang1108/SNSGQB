@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { showToast } from "@/components/Toast";
-import { clearPostDraft, loadPostDraft, savePostDraft } from "@/offline/drafts";
 import { enqueue } from "@/offline/sync-queue";
 import { useNetworkStore } from "@/store/network.store";
 import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
@@ -49,25 +48,9 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
     const unsub = useAuthStore.subscribe(() => { if (owner !== questionBankScope()) { reviewed.current = null; controller.current?.abort(); } });
     return () => { active.current = false; reviewed.current = null; unsub(); controller.current?.abort(); };
   }, [owner, focused]);
-  // A new post is kept as a draft on this device, so closing the app or losing the network loses nothing.
-  const keepsDraft = id == null && subjectId == null;
-  useEffect(() => {
-    if (!keepsDraft) return;
-    let live = true;
-    void loadPostDraft().then(saved => {
-      if (!live || !saved || owner !== questionBankScope()) return;
-      setContent(v => v || saved.content);
-      if (saved.visibility === "PUBLIC" || saved.visibility === "FRIENDS" || saved.visibility === "ONLY_ME") setVisibility(saved.visibility as PostWrite["visibility"]);
-      setMedia(v => v.length ? v : saved.media as Media[]);
-      showToast("Đã mở lại bản nháp bài viết", "info", "edit");
-    });
-    return () => { live = false; };
-  }, [keepsDraft, owner]);
-  useEffect(() => { if (keepsDraft && dirty && !mutation.isSuccess) savePostDraft({ content, visibility, media }); }, [keepsDraft, dirty, content, visibility, media, mutation.isSuccess]);
-  useEffect(() => { if (keepsDraft && mutation.isSuccess) clearPostDraft(); }, [keepsDraft, mutation.isSuccess]);
   usePreventRemove(dirty && !leaving && !mutation.isSuccess, ({ repeat }) => {
     if (owner !== questionBankScope()) { setLeaving(true); repeat(); return; }
-    Alert.alert("Bài viết chưa đăng", keepsDraft ? "Nội dung đang soạn được giữ làm bản nháp trên máy, lần sau mở lại vẫn còn." : "Rời màn hình sẽ bỏ nội dung đang soạn.", [{ text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setLeaving(true); repeat(); } }]);
+    Alert.alert("Bài viết chưa đăng", "Rời màn hình sẽ bỏ nội dung đang soạn.", [{ text: "Ở lại", style: "cancel" }, { text: "Rời màn hình", onPress: () => { setLeaving(true); repeat(); } }]);
   });
   const disabled = uploading || mutation.isPending || mutation.isSuccess;
   const current = () => active.current && owner === questionBankScope();
@@ -120,14 +103,14 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
   };
   // A new ordinary post can wait for the network; edits and lecture videos still need to be online.
   const offline = useNetworkStore(state => state.online) === false;
-  const canQueue = offline && keepsDraft;
+  const canQueue = offline && id == null && subjectId == null;
   const submit = () => {
     if (!current() || disabled || busy.current || submitting.current || !preview || reviewed.current !== preview) return;
     const parsed = postWriteSchema.safeParse(preview);
     if (!parsed.success) { setError(socialError(parsed.error)); return; }
     if (canQueue) {
       enqueue({ kind: "post", body: createBody(parsed.data) });
-      clearPostDraft(); setDirty(false); setLeaving(true); closePreview();
+      setDirty(false); setLeaving(true); closePreview();
       showToast("Đã lưu bài viết · sẽ tự đăng khi có mạng", "info");
       // Leave after the "not dirty" state has rendered, so the unsaved-changes guard does not ask.
       setTimeout(() => { if (router.canGoBack()) router.back(); else router.replace("/"); }, 50);
@@ -224,8 +207,8 @@ function Composer({ owner, id, subjectId, post }: { owner: string; id: number | 
           <Feedback tone="error" message={error || mutationError} />
         </ScrollView>
         <View style={{ padding: 16, gap: 8, borderTopWidth: 0.5, borderTopColor: c.divider }}>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <AppButton icon="edit" title="Tiếp tục chỉnh sửa" variant="secondary" style={{ flex: 1 }} disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "stretch" }}>
+            <AppButton icon="edit" title="Chỉnh sửa" variant="secondary" style={{ flex: 1 }} disabled={mutation.isPending} onPress={() => { if (!submitting.current) closePreview(); }} />
             <AppButton requiresNetwork={!canQueue} icon="send" title={canQueue ? "Đăng khi có mạng" : id == null ? "Đăng bài" : "Lưu bài viết"} style={{ flex: 1 }} loading={mutation.isPending} disabled={disabled} onPress={submit} />
           </View>
         </View>

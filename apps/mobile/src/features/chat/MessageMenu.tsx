@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { MenuAnchor } from "./components";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
@@ -34,7 +35,7 @@ export function MessageMenu({ message, viewerId, replyDisabled, busy = false, an
   return <PressOverlay closing={closing} busy={busy} onClose={() => {
     const action = pending.current; pending.current = null; onClose(); if (action) onAction(action);
   }} message={message} anchor={anchor} own={viewerId != null && message.sender_id === viewerId}>
-    {removing ? <RemoveChoices canRecall={actions.includes("recall")} onPick={pick} onBack={() => setRemoving(false)} />
+    {removing ? <RemoveChoices canRecall={actions.includes("recall")} onPick={pick} />
       : <ActionRow>
         {actions.includes("reply") && <ActionButton icon="reply" label="Trả lời" disabled={busy || replyDisabled} onPress={() => pick("reply")} />}
         {actions.includes("copy") && <ActionButton icon="exam" label="Sao chép" disabled={busy} onPress={() => {
@@ -85,10 +86,43 @@ function PressOverlay({ message, own, anchor, closing, busy, onClose, children }
       <Pressable accessibilityRole="button" accessibilityLabel="Đóng tùy chọn tin nhắn" onPress={close} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: isDark ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.4)" }} />
       <View pointerEvents="none" style={{ position: "absolute", top: bubbleTop, ...side }}>{bubble}</View>
       <Animated.View accessibilityViewIsModal onLayout={event => setPanel(event.nativeEvent.layout.height)}
-        style={{ position: "absolute", top: panelTop, ...side, maxWidth: width - 24, backgroundColor: c.surface, borderRadius: 14, paddingVertical: 4,
-          shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8, transform: [{ scale }] }}>{children}</Animated.View>
+        style={{ position: "absolute", top: panelTop, ...side, maxWidth: width - 24, borderRadius: 20,
+          shadowColor: "#000", shadowOpacity: isDark ? 0.42 : 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 10, transform: [{ scale }] }}>
+        <GlassPanel>{children}</GlassPanel>
+      </Animated.View>
     </Animated.View>
   </Modal>;
+}
+
+function liquidGlassAvailable() {
+  if (Platform.OS !== "ios") return false;
+  try {
+    return isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/** Native iOS Liquid Glass when available; a softly translucent layered glass frame elsewhere. */
+function GlassPanel({ children }: { children: ReactNode }) {
+  const { isDark } = useAppTheme();
+  const [nativeGlass] = useState(() => liquidGlassAvailable());
+  const radius = 20;
+  if (nativeGlass) {
+    return <GlassView glassEffectStyle="regular" colorScheme={isDark ? "dark" : "light"} isInteractive
+      style={{ borderRadius: radius, overflow: "hidden", borderWidth: 1, borderColor: isDark ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.72)" }}>
+      {children}
+    </GlassView>;
+  }
+  return <View style={{
+    borderRadius: radius, overflow: "hidden", borderWidth: 1,
+    backgroundColor: isDark ? "rgba(32,38,44,0.84)" : "rgba(255,255,255,0.84)",
+    borderColor: isDark ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.9)",
+    boxShadow: isDark
+      ? "0 12px 30px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.16)"
+      : "0 12px 30px rgba(23,57,44,0.18), inset 0 1px 0 rgba(255,255,255,0.82)",
+    ...(!isDark ? { backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.5), rgba(255,255,255,0.1))" } : {}),
+  }}>{children}</View>;
 }
 /** The lifted copy shows the photo itself, as Messenger does, never a word standing in for it. */
 function LiftedMedia({ uri, type, width, height }: { uri: string; type?: string | null; width: number; height?: number }) {
@@ -102,7 +136,7 @@ function LiftedMedia({ uri, type, width, height }: { uri: string; type?: string 
   </View>;
 }
 function ActionRow({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: "row", paddingHorizontal: 4 }}>{children}</View>;
+  return <View style={{ flexDirection: "row", padding: 4 }}>{children}</View>;
 }
 function ActionButton({ icon, label, disabled, onPress }: { icon: IconName; label: string; disabled?: boolean; onPress: () => void }) {
   const { colors: c } = useAppTheme();
@@ -112,19 +146,21 @@ function ActionButton({ icon, label, disabled, onPress }: { icon: IconName; labe
     <Text style={{ color: c.textPrimary, fontSize: 12 }}>{label}</Text>
   </Pressable>;
 }
-function RemoveChoices({ canRecall, onPick, onBack }: { canRecall: boolean; onPick: (action: MessageAction) => void; onBack: () => void }) {
-  const { colors: c } = useAppTheme();
+function RemoveChoices({ canRecall, onPick }: { canRecall: boolean; onPick: (action: MessageAction) => void }) {
+  const { colors: c, isDark } = useAppTheme();
+  const cardBorder = isDark ? "rgba(255,255,255,0.14)" : "rgba(23,57,44,0.1)";
+  const cardBg = isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.62)";
+  const cardPressed = isDark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.92)";
   const row = (action: MessageAction, title: string, body: string) => <Pressable key={action} accessibilityRole="button" accessibilityLabel={title} onPress={() => onPick(action)}
-    style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 10, gap: 2, backgroundColor: pressed ? c.surfaceMuted : "transparent" })}>
+    style={({ pressed }) => ({
+      paddingHorizontal: 14, paddingVertical: 11, gap: 3, borderRadius: 14, borderWidth: 1,
+      borderColor: cardBorder, backgroundColor: pressed ? cardPressed : cardBg,
+    })}>
     <Text style={{ color: action === "recall" ? c.danger : c.textPrimary, fontSize: 15.5, fontWeight: "600" }}>{title}</Text>
     <Text style={{ color: c.textMuted, fontSize: 13, lineHeight: 18 }}>{body}</Text>
   </Pressable>;
-  return <View style={{ width: 300, maxWidth: "100%", paddingTop: 8 }}>
-    <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 15, fontWeight: "700", textAlign: "center", paddingHorizontal: 16, paddingBottom: 6 }}>Bạn muốn gỡ tin nhắn này ở phía ai?</Text>
+  return <View style={{ width: 300, maxWidth: "100%", padding: 8, gap: 8 }}>
     {canRecall && row("recall", "Thu hồi tin nhắn", "Tin nhắn sẽ bị thu hồi với mọi người trong đoạn chat. Mọi người sẽ thấy là bạn đã thu hồi.")}
     {row("hide", "Gỡ ở phía bạn", "Tin nhắn chỉ bị gỡ khỏi phía bạn, những người khác vẫn thấy.")}
-    <Pressable accessibilityRole="button" accessibilityLabel="Hủy" onPress={onBack} style={({ pressed }) => ({ alignItems: "center", paddingVertical: 12, borderTopWidth: 0.5, borderTopColor: c.divider, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={{ color: c.textMuted, fontSize: 15, fontWeight: "600" }}>Hủy</Text>
-    </Pressable>
   </View>;
 }

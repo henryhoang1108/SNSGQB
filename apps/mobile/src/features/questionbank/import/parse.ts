@@ -52,7 +52,8 @@ export function parseQuestions(source: SourceLine[], { wrapped = false }: { wrap
   let current: Draft | null = null;
   const start = (text: string) => { current = { content: text ? [text] : [], options: [], explanation: [], section: "content" }; drafts.push(current); };
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
     const text = line.text;
     const question = QUESTION.exec(text) ?? (!current || (current as Draft).options.length >= 2 ? NUMBERED.exec(text) : null);
     if (question) { start(clean(question[2] ?? "")); continue; }
@@ -84,8 +85,9 @@ export function parseQuestions(source: SourceLine[], { wrapped = false }: { wrap
     }
     const d = current as Draft;
     if (d.section === "explanation") {
-      // Auto-numbered documents: a plain paragraph after a finished question starts the next one.
-      if (d.options.length >= 2 && (d.answer || d.explanation.length)) { start(text); continue; }
+      // Only treat a plain paragraph as a new unnumbered question when option A actually follows it;
+      // otherwise keep wrapped PDF lines and multi-paragraph DOCX explanations together.
+      if (d.options.length >= 2 && (d.answer || d.explanation.length) && startsUnnumberedQuestion(lines, i)) { start(text); continue; }
       d.explanation.push(text); continue;
     }
     if (d.section === "option") {
@@ -103,6 +105,21 @@ export function parseQuestions(source: SourceLine[], { wrapped = false }: { wrap
 
 function looksLikeNewQuestion(text: string) {
   return /[?？:]$/u.test(text) && text.length > 12;
+}
+
+function startsUnnumberedQuestion(lines: { text: string }[], index: number) {
+  const next = lines[index + 1]?.text;
+  if (!next) return false;
+  const nextOption = OPTION.exec(next);
+  if (nextOption && nextOption[2]!.toUpperCase() === "A") return true;
+  if (!looksLikeNewQuestion(lines[index]!.text)) return false;
+  for (let j = index + 1; j < Math.min(lines.length, index + 4); j++) {
+    const candidate = lines[j]!.text;
+    if (QUESTION.test(candidate) || NUMBERED.test(candidate) || ANSWER.test(candidate) || EXPLAIN.test(candidate) || DIFFICULTY.test(candidate)) return false;
+    const opt = OPTION.exec(candidate);
+    if (opt && opt[2]!.toUpperCase() === "A") return true;
+  }
+  return false;
 }
 
 function toQuestion(d: Draft, join: string): ImportedQuestion {

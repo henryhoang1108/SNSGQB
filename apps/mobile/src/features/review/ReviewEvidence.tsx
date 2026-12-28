@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { AppButton, AppCard, EmptyState, ErrorState, Feedback, LoadingState } from "@/components/ui";
+import { AppButton, AppCard, AppTextInput, EmptyState, ErrorState, Feedback, LoadingState } from "@/components/ui";
 import { canDisplayCachedRead } from "@/api/cache-access";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { SocialImage } from "@/features/social/components";
@@ -8,7 +8,7 @@ import { SubmissionQuestions } from "@/features/questionbank/submissions.compone
 import { difficultyLabels } from "@/features/questionbank/proposal.model";
 import { errorMessage } from "@/utils/errors";
 import { formatDateTime } from "@/utils/date-time";
-import { useDuplicateMatches } from "./queries";
+import { useDuplicateMatches, useResolveBankConflict, useReviewer } from "./queries";
 import type { DuplicateWarning, ReviewQuestion } from "./model";
 
 const kinds = { EXACT: "Trùng hoàn toàn", ANSWER_CONFLICT: "Trùng nội dung, khác đáp án", SIMILAR: "Tương tự" };
@@ -17,8 +17,23 @@ export function ReviewWarnings({ warnings, sessionId, questionId }: {
   warnings: DuplicateWarning[]; sessionId: number; questionId: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [conflictMatchId, setConflictMatchId] = useState<number | null>(null);
+  const [reason, setReason] = useState("");
+  const [conflictError, setConflictError] = useState<string | null>(null);
   const matches = useDuplicateMatches(sessionId, open ? questionId : null);
+  const resolveConflict = useResolveBankConflict();
+  const { owner } = useReviewer();
   const { colors } = useAppTheme();
+  const submitConflict = (matchId: number, action: "WITHDRAW" | "REQUEST_REVIEW") => {
+    if (!owner || resolveConflict.isPending) return;
+    const trimmed = reason.trim();
+    if (!trimmed) { setConflictError("Vui lòng nhập lý do xử lý mâu thuẫn."); return; }
+    setConflictError(null);
+    resolveConflict.mutate({ owner, sessionId, questionId, matchId, input: { action, reason: trimmed } }, {
+      onSuccess: () => { setConflictMatchId(null); setReason(""); },
+      onError: err => setConflictError(errorMessage(err, "Chưa xử lý được câu ngân hàng.")),
+    });
+  };
   return <View style={{ gap: 8 }}>
     {warnings.map((w, i) => <View key={w.similar_question_id ?? i}>
       <Feedback tone="info" message={[w.kind ? kinds[w.kind] : "Có cảnh báo trùng",
@@ -32,8 +47,23 @@ export function ReviewWarnings({ warnings, sessionId, questionId }: {
       {matches.error && <ErrorState message={errorMessage(matches.error)} onRetry={() => void matches.refetch()} />}
       {matches.isPending && <LoadingState />}
       {canDisplayCachedRead(matches.error) && matches.data?.map((q, i) => <View key={q.question_id ?? i} style={{ gap: 6 }}>
-        <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Câu đối sánh {q.question_id != null ? `#${q.question_id}` : i + 1}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Câu đối sánh {q.question_id != null ? `#${q.question_id}` : i + 1}</Text>
+          {q.question_id != null && <AppButton compact variant="ghost" title={conflictMatchId === q.question_id ? "Đóng" : "Xử lý mâu thuẫn"}
+            onPress={() => { setConflictError(null); setConflictMatchId(prev => prev === q.question_id ? null : q.question_id!); }} />}
+        </View>
         <SubmissionQuestions item={{ questions: [q] }} startIndex={i} showInteractions={false} />
+        {q.question_id != null && conflictMatchId === q.question_id && <AppCard style={{ gap: 8 }}>
+          <AppTextInput label="Lý do xử lý câu ngân hàng" value={reason} onChangeText={text => { setReason(text); setConflictError(null); }}
+            placeholder="Ví dụ: Đáp án đúng chưa tính trường hợp khóa ghép..." multiline maxLength={500} editable={!resolveConflict.isPending} />
+          <Feedback tone="error" message={conflictError} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <AppButton compact variant="secondary" title="Đề nghị xem xét" style={{ flex: 1 }} loading={resolveConflict.isPending} disabled={resolveConflict.isPending}
+              onPress={() => submitConflict(q.question_id!, "REQUEST_REVIEW")} />
+            <AppButton compact title="Thu hồi câu ngân hàng" style={{ flex: 1 }} loading={resolveConflict.isPending} disabled={resolveConflict.isPending}
+              onPress={() => submitConflict(q.question_id!, "WITHDRAW")} />
+          </View>
+        </AppCard>}
       </View>)}
       {!matches.isPending && !matches.error && !matches.data?.length && <EmptyState title="Chưa có câu đối sánh đã lưu" />}
     </>}

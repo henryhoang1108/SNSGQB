@@ -150,3 +150,15 @@ test("a video whose size the phone did not report is still caught as too heavy",
   const result = await pickChatAttachments("owner", 4, "VIDEO", 10, undefined, { onNotice: text => notes.push(text) });
   expect(result.map(file => file.name)).toEqual(["w.mp4"]); expect(notes[0]).toContain("Bỏ qua 1 video quá nặng");
 });
+
+test("MEDIA gallery opens both images and videos, resolves kind, and rejects mixed selection", async () => {
+  const video = { uri: "file:///library/v.mp4", fileName: "v.mp4", fileSize: 1000, mimeType: "video/mp4", type: "video" };
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [video] } as any);
+  fetchMock.mockResolvedValueOnce({ blob: async () => new Blob(["video"], { type: "video/mp4" }) });
+  const result = await pickChatAttachments("owner", 4, "MEDIA", 5);
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ["images", "videos"], allowsMultipleSelection: true, selectionLimit: 5 }));
+  expect(result[0]).toMatchObject({ kind: "VIDEO", name: "v.mp4" });
+
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [asset, video] } as any);
+  await expect(pickChatAttachments("owner", 4, "MEDIA", 5)).rejects.toThrow("tin nhắn riêng");
+});
