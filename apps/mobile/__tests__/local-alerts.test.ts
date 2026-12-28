@@ -2,6 +2,7 @@ const mockStore = new Map<string, string>();
 const mockScheduled: { title: string; body: string; url: string }[] = [];
 const mockNotes = { items: [] as unknown[] };
 const mockChats = { items: [] as unknown[] };
+const mockService = { isRunning: jest.fn(() => false), start: jest.fn(async () => {}), stop: jest.fn(async () => {}) };
 
 jest.mock("expo-secure-store", () => ({
   getItemAsync: jest.fn(async (key: string) => mockStore.get(key) ?? null),
@@ -16,7 +17,8 @@ jest.mock("expo-notifications", () => ({
   setNotificationChannelAsync: jest.fn(async () => null),
   addNotificationResponseReceivedListener: jest.fn(),
   getLastNotificationResponseAsync: jest.fn(async () => null),
-  AndroidImportance: { MIN: 1, HIGH: 4, MAX: 5 },
+  AndroidImportance: { NONE: 0, MIN: 1, HIGH: 4, MAX: 5 },
+  AndroidNotificationVisibility: { SECRET: 3 },
   AndroidNotificationPriority: { MAX: "max" },
   setBadgeCountAsync: jest.fn(async () => true),
   dismissAllNotificationsAsync: jest.fn(async () => {}),
@@ -38,7 +40,9 @@ jest.mock("@/features/chat/service", () => ({ getConversations: jest.fn(async ()
 import * as Notifications from "expo-notifications";
 import * as BackgroundTask from "expo-background-task";
 import { getNotifications } from "@/features/discovery/service";
-import { checkForNews, stopLocalAlerts } from "@/features/push/local-alerts";
+import { checkForNews, startLiveAlerts, stopLocalAlerts } from "@/features/push/local-alerts";
+import { NativeModules, Platform } from "react-native";
+jest.mock("react-native-background-actions", () => ({ __esModule: true, default: mockService }), { virtual: true });
 
 const note = (id: number, read = false) => ({ notification_id: id, title: `Thông báo ${id}`, body: "Nội dung", read_at: read ? "2026-12-28T00:00:00Z" : null });
 const chat = (id: number, last: number, extra: Record<string, unknown> = {}) => ({
@@ -94,4 +98,35 @@ test("signing out, even with no connection, stops the checks and clears alerts w
   expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalled();
   expect(Notifications.setBadgeCountAsync).toHaveBeenLastCalledWith(0);
   expect(getNotifications).not.toHaveBeenCalled();
+});
+
+describe("background service note", () => {
+  const channel = () => jest.mocked(Notifications.setNotificationChannelAsync);
+  const serviceChannel = () => channel().mock.calls.filter(([id]) => id === "RN_BACKGROUND_ACTIONS_CHANNEL");
+  const os = Platform.OS;
+  beforeEach(() => {
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    (NativeModules as Record<string, unknown>).RNBackgroundActions = {};
+    channel().mockReset(); mockService.start.mockClear();
+  });
+  afterEach(() => {
+    Object.defineProperty(Platform, "OS", { value: os, configurable: true });
+    delete (NativeModules as Record<string, unknown>).RNBackgroundActions;
+    channel().mockReset(); channel().mockResolvedValue(null as never);
+  });
+
+  test("the service channel starts switched off and silent, so nothing shows while it runs", async () => {
+    channel().mockResolvedValue(null as never);
+    await startLiveAlerts();
+    expect(serviceChannel()).toHaveLength(1);
+    expect(serviceChannel()[0]![1]).toMatchObject({ importance: 0, lockscreenVisibility: 3, showBadge: false, sound: null });
+    expect(mockService.start).toHaveBeenCalledTimes(1);
+  });
+
+  test("a phone that refuses a switched-off channel gets the quietest visible level and the service still starts", async () => {
+    channel().mockRejectedValueOnce(new Error("refused")).mockResolvedValue(null as never);
+    await startLiveAlerts();
+    expect(serviceChannel().map(([, c]) => c.importance)).toEqual([0, 1]);
+    expect(mockService.start).toHaveBeenCalledTimes(1);
+  });
 });
