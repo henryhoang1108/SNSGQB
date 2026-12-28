@@ -30,7 +30,8 @@ export function ComposerBar({ composer, active, canSend, queueOffline = false, r
     ], { cancelable: true });
   };
   const progress = composer.uploadProgress;
-  const progressLabel = progress?.step === "upload" ? `Đang tải tệp ${progress.completed + 1}/${progress.total}…`
+  const progressLabel = progress?.step === "upload"
+    ? `Đang tải ${progress.noun ?? "tệp"} ${progress.completed + 1}/${progress.total}…`
     : progress?.step === "verify" ? "Đang xác minh tệp…" : "Đang chuẩn bị tải lên…";
   const hasContent = !!composer.draft.trim() || !!composer.attachments.length;
   const queueing = queueOffline && !composer.attachments.length;

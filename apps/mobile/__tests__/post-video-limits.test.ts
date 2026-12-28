@@ -9,8 +9,13 @@ test("post videos may reach the 100 MiB ceiling from the API, but not exceed it"
   expect(mediaFileSchema.safeParse(file("POST", "video/mp4", 100 * MB + 1)).success).toBe(false);
 });
 
+test("chat files stop at the server's 5 MB", () => {
+  expect(mediaFileSchema.safeParse(file("CHAT", "video/mp4", 5 * MB)).success).toBe(true);
+  expect(mediaFileSchema.safeParse(file("CHAT", "video/mp4", 5 * MB + 1)).success).toBe(false);
+});
 test("other uploads keep their existing limits", () => {
-  expect(mediaFileSchema.safeParse(file("CHAT", "video/mp4", 20 * MB)).success).toBe(false);
+  expect(mediaFileSchema.safeParse(file("CHAT", "application/pdf", 20 * MB)).success).toBe(false);
+  expect(mediaFileSchema.safeParse(file("COMMENT", "video/mp4", 20 * MB)).success).toBe(false);
   expect(mediaFileSchema.safeParse(file("POST", "image/png", 5 * MB)).success).toBe(false);
   expect(mediaFileSchema.safeParse(file("COMMENT", "image/png", 3 * MB)).success).toBe(true);
 });

@@ -7,9 +7,12 @@ export const loginSchema = z.object({
 export const positiveIdSchema = z.coerce.number().int().positive("ID phải là số nguyên dương.");
 export const mediaPurposeSchema = z.enum(["AVATAR", "COVER", "QUESTION", "POST", "COMMENT", "CHAT", "DOCUMENT"]);
 export const POST_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+/** The live server rejects CHAT files over 5.0 MB ("vượt quá dung lượng tối đa cho phép (5.0 MB) đối với mục đích CHAT"). */
+export const CHAT_MAX_BYTES = 5 * 1024 * 1024;
+export const CHAT_VIDEO_MAX_BYTES = CHAT_MAX_BYTES;
 export const mediaFileSchema = z.object({
   file_name: z.string().trim().min(1),
-  // Swagger caps POST videos at 100 MiB; every other file keeps the 15 MB client limit.
+  // Swagger caps POST videos at 100 MiB; chat files stop at the server's 5 MB; every other file keeps the 15 MB client limit.
   file_size: z.number().int().positive().max(POST_VIDEO_MAX_BYTES, "Tệp vượt quá 100 MB."),
   content_type: z.string().trim().min(1),
   purpose: mediaPurposeSchema,
@@ -22,8 +25,11 @@ export const mediaFileSchema = z.object({
   if (isImage && file.file_size > 4 * 1024 * 1024) {
     ctx.addIssue({ code: "custom", message: "Ảnh vượt quá 4 MB." });
   }
-  const postVideo = file.purpose === "POST" && mime.startsWith("video/");
-  if (!postVideo && file.file_size > 15 * 1024 * 1024) {
+  if (file.purpose === "CHAT" && file.file_size > CHAT_MAX_BYTES) {
+    ctx.addIssue({ code: "custom", message: "Tệp gửi qua tin nhắn tối đa 5 MB." });
+  }
+  const largeVideo = file.purpose === "POST" && mime.startsWith("video/");
+  if (!largeVideo && file.file_size > 15 * 1024 * 1024) {
     ctx.addIssue({ code: "custom", message: "Tệp vượt quá 15 MB." });
   }
 });

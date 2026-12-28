@@ -11,7 +11,8 @@ const responseSchema = z.object({ presigned_urls: z.array(z.object({
   expires_in_seconds: z.number().positive(),
 })) });
 
-export type UploadMediaProgress = { step: "presign" | "upload" | "verify"; completed: number; total: number };
+/** `skipped`: files left out before uploading (too heavy), so the count can say "2 of 3, 2 skipped" instead of hiding them. */
+export type UploadMediaProgress = { step: "presign" | "upload" | "verify"; completed: number; total: number; skipped?: number; noun?: string };
 type UploadOptions = { signal?: AbortSignal; existingPostImages?: number; verify?: boolean; onProgress?: (progress: UploadMediaProgress) => void };
 
 export async function uploadMedia(files: UploadFile[], options?: UploadOptions): Promise<string[]> {
