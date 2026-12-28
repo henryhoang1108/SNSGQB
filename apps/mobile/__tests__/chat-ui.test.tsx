@@ -55,6 +55,7 @@ import GroupScreen from "../src/features/chat/GroupScreen";
 import { ConnectionStatus, MessageBubble } from "../src/features/chat/components";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 import * as roomComposer from "../src/features/chat/useRoomComposer";
+import * as outbox from "../src/features/chat/outbox";
 import { DirectChatButton } from "../src/features/chat/DirectChatButton";
 import { ComposerBar } from "../src/features/chat/ComposerBar";
 import { MessageMenu, messageActions } from "../src/features/chat/MessageMenu";
@@ -238,7 +239,9 @@ test("empty/loading states remain upright while actual chat rows keep newest mes
 });
 
 test("send waits for the current owner's connected socket while preserving an editable draft", () => {
-  const send = jest.fn(); const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], send } as any);
+  const send = jest.fn(), change = jest.fn(), reply = jest.fn();
+  const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], send, change, reply } as any);
+  const queue = jest.spyOn(outbox, "queueMessage").mockImplementation(() => {});
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
   try {
     for (const state of ["connecting", "disconnected", "error"]) {
@@ -250,8 +253,10 @@ test("send waits for the current owner's connected socket while preserving an ed
     mockConnection.state = "connected"; mockConnection.owner = "other-session";
     expect(elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn").props.disabled).toBe(true);
     mockConnection.owner = "scope";
-    const button = elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(false); button.props.onPress(); expect(send).toHaveBeenCalledTimes(1);
-  } finally { spy.mockRestore(); }
+    const button = elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(false); button.props.onPress();
+    // Text shows at once (queued and confirmed in the background) and the box is cleared for the next message.
+    expect(queue).toHaveBeenCalledWith(expect.any(Number), "Hello", undefined); expect(change).toHaveBeenCalledWith(""); expect(send).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); queue.mockRestore(); }
 });
 
 test("reconnect is explicit and never submits or clears a draft", () => {

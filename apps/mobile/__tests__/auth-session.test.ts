@@ -5,6 +5,7 @@ jest.mock("@/store/network.store", () => ({ assertOnline: jest.fn() }));
 jest.mock("@/api/query-client", () => ({ queryClient: { clear: jest.fn(), setQueryData: jest.fn() } }));
 
 import * as SecureStore from "expo-secure-store";
+import * as offlineStorage from "@/offline/storage";
 import { api, captureHiddenVaultLock } from "@/api/client";
 import { isKnownExpiredToken, isPublicApi } from "@/features/auth/access-policy";
 import { queryClient } from "@/api/query-client";
@@ -320,4 +321,17 @@ test("an empty cursor restored from the offline cache is left out of the URL", a
   await api.get("/sessions/practice-catalog", { after: null as unknown as undefined, limit: 10 });
   const url = String(fetchMock.mock.calls[0]![0]);
   expect(url).toContain("limit=10"); expect(url).not.toContain("after");
+});
+
+test("restart opens straight into the saved account while the session renews behind it", async () => {
+  const saved = jest.spyOn(offlineStorage, "loadOfflineUser").mockResolvedValueOnce({ userId: 12, role: "STUDENT", fullName: "An" } as never);
+  let finishRefresh!: (value: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finishRefresh = resolve; })).mockResolvedValueOnce(reply(profile));
+  const restore = useAuthStore.getState().hydrate();
+  for (let i = 0; i < 5 && !useAuthStore.getState().hydrated; i++) await tick();
+  expect(useAuthStore.getState()).toMatchObject({ hydrated: true, restoring: true, user: { userId: 12 } });
+  expect(useAuthStore.getState().accessToken).toBeNull();
+  finishRefresh(reply(renewed)); await restore;
+  expect(useAuthStore.getState()).toMatchObject({ restoring: false, accessToken: "test-access-b", offline: false });
+  saved.mockRestore();
 });

@@ -18,6 +18,18 @@ const RULES: [RegExp, string][] = [
 export function plainWording(text: string): string;
 export function plainWording(text: string | null | undefined): string | null | undefined;
 export function plainWording(text: string | null | undefined) {
-  if (!text || !/hiên/.test(text)) return text;
-  return RULES.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+  if (!text) return text;
+  const sized = plainSizeError(text);
+  if (!/hiên/.test(sized)) return sized;
+  return RULES.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), sized);
+}
+
+/**
+ * The server's size error names the stored file and an internal purpose code:
+ * "Tệp 'v1004….mp4' vượt quá dung lượng tối đa cho phép (5.0 MB) đối với mục đích CHAT".
+ * Keep only what the person needs: the file is too heavy, and the limit.
+ */
+function plainSizeError(text: string) {
+  return text.replace(/Tệp\s+'[^']*'\s+vượt quá dung lượng tối đa cho phép\s*\(([\d.,]+)\s*MB\)(?:\s*đối với mục đích\s+[A-Z_]+)?\.?/g,
+    (_match, size: string) => `Tệp quá nặng. Mỗi tệp được gửi tối đa ${Number(size.replace(",", ".")).toString()} MB, hãy chọn tệp nhỏ hơn.`);
 }

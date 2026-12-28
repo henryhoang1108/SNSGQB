@@ -6,15 +6,15 @@ import { useNetworkStore } from "@/store/network.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { draftKey } from "@/offline/storage";
 import { useChatConnection } from "./connection.store";
-import { sendChatMessage, UnconfirmedMessageError } from "./send";
+import { announceUnconfirmed, confirmMessageAttempt, sendChatMessage, storedMessageAttempt, UnconfirmedMessageError } from "./send";
 import { chatError } from "./service";
 import { invalidateChat } from "./queries";
 import { queryClient } from "@/api/query-client";
 import { prependSentMessage, type MessagePages } from "./message-cache";
 
 /**
- * Text messages written while offline wait here, are shown in the room as "Đang chờ mạng",
- * and go out through the normal send path (realtime + history check) once the chat is connected.
+ * Text messages wait here and show in the room at once ("Đang gửi…", or "Đang chờ mạng" offline),
+ * then go out one by one through the normal send path (realtime + history check) while the chat is connected.
  * Saved per account so they survive the app being closed; removed on logout with other drafts.
  */
 export type QueuedMessage = { localId: string; userId: number; conversationId: number; content: string; replyId?: number; createdAt: string; error?: string };
@@ -62,14 +62,20 @@ export async function flushOutbox(owner: string) {
       const id = userId();
       const next = useOutbox.getState().items.find(item => item.userId === id && !item.error);
       if (!next || owner !== questionBankScope() || useNetworkStore.getState().online === false) return;
+      const earlier = storedMessageAttempt(owner, next.conversationId);
+      if (earlier && !(await confirmMessageAttempt(earlier).catch(() => null))) {
+        // An earlier message is not confirmed yet: keep this one instead of losing it, and let the user decide.
+        update(items => items.map(item => item.localId === next.localId ? { ...item, error: "Tin trước chưa xác nhận được. Hãy kiểm tra tin trước rồi thử lại." } : item));
+        continue;
+      }
       try {
         const confirmed = await sendChatMessage(owner, next.conversationId, { content: next.content, message_type: "TEXT", ...(next.replyId == null ? {} : { reply_to_message_id: next.replyId }) });
         queryClient.setQueryData<MessagePages>(["chat", owner, "messages", next.conversationId], data => prependSentMessage(data, confirmed));
         removeQueued(next.localId); void invalidateChat(owner, next.conversationId);
       } catch (error) {
         if (owner !== questionBankScope()) return;
-        // Already handed to the server: the room shows "Kiểm tra trạng thái gửi" instead of sending twice.
-        if (error instanceof UnconfirmedMessageError) { removeQueued(next.localId); void invalidateChat(owner, next.conversationId); continue; }
+        // Already handed to the server: the room shows "Kiểm tra lại" instead of sending twice.
+        if (error instanceof UnconfirmedMessageError) { removeQueued(next.localId); announceUnconfirmed(error.attempt); void invalidateChat(owner, next.conversationId); continue; }
         update(items => items.map(item => item.localId === next.localId ? { ...item, error: chatError(error) } : item));
       }
     }

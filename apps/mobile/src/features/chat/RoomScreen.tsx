@@ -113,6 +113,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const denied = !canDisplayCachedRead(query.error);
   const history = denied ? undefined : query.data?.pages[0];
   const undoHidden = useUndoStore(s => s.hidden);
+  // `serverRows` is the history as the server has it; `rows` also shows removals still waiting out the undo window.
   const serverRows = denied ? [] : mergeMessages(query.data?.pages ?? []);
   const rows = withPendingRemovals(serverRows, undoHidden);
   const online = useNetworkStore(s => s.online);
@@ -120,6 +121,23 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const connected = useChatConnection(state => state.owner === owner && state.state === "connected");
   const privateAccess = vaultEpoch === undefined || id == null ? undefined : () => canUseHiddenRoom(owner, id, vaultEpoch);
   const composer = useRoomComposer(owner, id, active, privateAccess);
+  const [jumpId, setJumpId] = useState<number | null>(null); const [flashId, setFlashId] = useState<number | null>(null);
+  const jumpPages = useRef(0); const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+  useEffect(() => {
+    if (jumpId == null) return;
+    const index = rows.findIndex(message => message.message_id === jumpId);
+    if (index >= 0) {
+      setJumpId(null); list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      setFlashId(jumpId); clearTimeout(flashTimer.current); flashTimer.current = setTimeout(() => setFlashId(null), 1600);
+      return;
+    }
+    if (query.isFetchingNextPage) return;
+    // The original may be on an older page: load a few more, then stop rather than pulling the whole history.
+    if (query.hasNextPage && !query.isFetchNextPageError && jumpPages.current < 10 && focused && foreground) { jumpPages.current++; void query.fetchNextPage(); return; }
+    setJumpId(null); showToast("Không tìm thấy tin nhắn gốc trong lịch sử đã tải.", "error");
+  }, [jumpId, rows, query.isFetchingNextPage, query.hasNextPage]);
+  const openOriginal = (messageId: number) => { jumpPages.current = 0; setJumpId(messageId); };
   const activity = useRoomActivity(owner, id, active, viewerId, () => !query.error && (!privateAccess || privateAccess()));
   const reply = rows.find(message => message.message_id === composer.replyId);
   const replyUnavailable = composer.replyId != null && (!reply || !!reply.revoked);
@@ -155,6 +173,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
     const conversationId = id;
     scheduleUndoable({ key: `message:${messageId}:${scope}`, label: scope === "EVERYONE" ? "Đã thu hồi tin nhắn" : "Đã gỡ tin nhắn ở phía bạn",
       commit: () => {
+        // Check against the server's copy: on screen the message already looks recalled or removed while undo is possible.
         const current = state.current.serverRows.find(message => message.message_id === messageId);
         if (!current || owner !== questionBankScope() || !messageActions(current, state.current.viewerId).includes(action)) return Promise.resolve(false);
         return mutation.mutateAsync({ owner, action: { kind: "deleteMessage", conversationId, messageId, scope } }).then(() => true, () => false);
@@ -176,6 +195,7 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
   const queued = pendingQueuedMessages([...outboxQueued, ...optimistic], rows, viewerId);
   const queueOffline = online === false && focused && foreground && id != null && vaultEpoch === undefined && !composer.uncertain && !composer.busy;
   const canSend = active && connected && !query.isPending;
+  const quickText = vaultEpoch === undefined && !composer.busy && !composer.uncertain;
   if (vaultEpoch !== undefined && !foreground) return <ScreenContainer>{null}</ScreenContainer>;
   // One header for the whole room: who you are talking to, plus the room actions.
   const peer = type === "DIRECT" ? rows.find(m => m.sender_id != null && m.sender_id !== viewerId && m.message_type !== "SYSTEM") : undefined;
@@ -261,7 +281,8 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
           const label = day !== olderDay ? [chatDayLabel(item.created_at), time].filter(Boolean).join(" lúc ") || undefined : gap >= 30 * 60_000 ? time : undefined;
           const lastOwn = item.sender_id === viewerId && rows.findIndex(m => m.sender_id === viewerId && m.message_type !== "SYSTEM") === index;
           return <MessageBubble message={item} viewerId={viewerId} showSender={type === "GROUP"} privateAccess={privateAccess} mediaActive={active}
-            dayLabel={label} status={lastOwn && !item.revoked ? "Đã gửi" : undefined} highlighted={menuId === item.message_id}
+            dayLabel={label} status={lastOwn && !item.revoked ? "Đã gửi" : undefined} highlighted={menuId === item.message_id} flash={flashId === item.message_id}
+            onOpenReply={item.reply_to_message?.message_id != null ? () => openOriginal(item.reply_to_message!.message_id!) : undefined}
             onReply={active && !item.revoked && item.message_id != null && item.message_type !== "SYSTEM" ? () => replyTo(item.message_id!) : undefined}
             joinedAbove={day === olderDay && !label && messagesStackTogether(item, rows[index + 1])}
             joinedBelow={messagesStackTogether(newer, item) && day === formatDate(newer?.created_at) && !(newer?.created_at && item.created_at && Date.parse(newer.created_at) - Date.parse(item.created_at) >= 30 * 60_000)}
@@ -297,13 +318,14 @@ function Room({ owner, id, vaultEpoch, hidePending, hideError, onHide }: { owner
       <ComposerBar composer={composer} active={active} canSend={canSend} queueOffline={queueOffline} inputRef={input} reply={reply} replyUnavailable={replyUnavailable}
         onChange={value => { composer.change(value); activity.typing(!!value.trim()); }} onBlur={activity.stop}
         onLike={() => {
-          if (canSend) { activity.stop(); void composer.send("👍"); return; }
-          if (queueOffline && id != null && !replyUnavailable) { queueMessage(id, "👍", composer.replyId ?? undefined); composer.reply(null); }
+          if ((canSend || queueOffline) && quickText && id != null && !replyUnavailable) { activity.stop(); queueMessage(id, "👍", composer.replyId ?? undefined); composer.reply(null); return; }
+          if (canSend) { activity.stop(); void composer.send("👍"); }
         }} onSend={() => {
-          if (canSend) { activity.stop(); void composer.send(); return; }
-          if (queueOffline && id != null && composer.draft.trim() && !composer.attachments.length && !replyUnavailable) {
-            queueMessage(id, composer.draft, composer.replyId ?? undefined); composer.change(""); composer.reply(null);
+          // Text shows at once like Messenger and is confirmed in the background; files still go through the composer.
+          if ((canSend || queueOffline) && quickText && id != null && composer.draft.trim() && !composer.attachments.length && !replyUnavailable) {
+            activity.stop(); queueMessage(id, composer.draft, composer.replyId ?? undefined); composer.change(""); composer.reply(null); return;
           }
+          if (canSend) { activity.stop(); void composer.send(); }
         }} />
     </Reanimated.View>
     {selected && <MessageMenu key={selected.message_id} message={selected} viewerId={viewerId} replyDisabled={composer.busy || composer.uncertain} busy={mutation.isPending} anchor={menuAnchor}

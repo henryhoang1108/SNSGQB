@@ -32,6 +32,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       ...(config.plugins ?? []),
       ...((hasAndroid || hasIos) ? ["@react-native-firebase/app", "@react-native-firebase/messaging"] : []),
+      "expo-notifications",
+      "expo-background-task",
+      "./plugins/with-live-alerts-service",
     ],
     extra: {
       ...config.extra,

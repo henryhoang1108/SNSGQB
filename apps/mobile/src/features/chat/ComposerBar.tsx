@@ -56,7 +56,8 @@ export function ComposerBar({ composer, active, canSend, queueOffline = false, r
     void composer.attach("MEDIA");
   };
   const progress = composer.uploadProgress;
-  const progressLabel = progress?.step === "upload" ? `Đang tải tệp ${progress.completed + 1}/${progress.total}…`
+  const progressLabel = progress?.step === "upload"
+    ? `Đang tải ${progress.noun ?? "tệp"} ${progress.completed + 1}/${progress.total}…`
     : progress?.step === "verify" ? "Đang xác minh tệp…" : "Đang chuẩn bị tải lên…";
   const sendingMedia = !!composer.pendingOutgoing?.mediaUrls?.length;
   const visibleAttachments = sendingMedia ? [] : composer.attachments;

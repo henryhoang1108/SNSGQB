@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "@/store/auth.store";
 import { questionBankScope } from "@/features/questionbank/selection.store";
 import { pickChatAttachments, MAX_CHAT_ATTACHMENTS, type ChatAttachment, type ChatAttachmentPickKind, type ChatPendingAttachment } from "./attachments";
-import { confirmMessageAttempt, sendChatMessage, storedMessageAttempt, UnconfirmedMessageError, type MessageAttempt } from "./send";
+import { confirmMessageAttempt, sendChatMessage, storedMessageAttempt, UnconfirmedMessageError, watchUnconfirmed, type MessageAttempt } from "./send";
 import { chatError } from "./service";
 import { invalidateChat } from "./queries";
 import { prependSentMessage, type MessagePages } from "./message-cache";
@@ -42,6 +42,9 @@ export function useRoomComposer(owner: string, id: number | null, active: boolea
   const current = () => available.current && owner === questionBankScope() && (!canAccess || canAccess());
   useEffect(() => { if (!active) abort.current?.abort(); return () => abort.current?.abort(); }, [active]);
   useEffect(() => useAuthStore.subscribe(() => { if (owner !== questionBankScope()) abort.current?.abort(); }), [owner]);
+  useEffect(() => id == null ? undefined : watchUnconfirmed(owner, id, left => {
+    if (attempt.current || lock.current) return; attempt.current = left; setUncertain(true);
+  }), [owner, id]);
   const clear = () => { setNotice(null); attempt.current = null; setUncertain(false); setDraft(""); setAttachments([]); setPendingAttachments([]); setPendingOutgoing(null); setReplyId(null); setError(null); setConfirmed(true); };
   const start = () => { lock.current = true; setBusy(true); setError(null); setConfirmed(false); const controller = new AbortController(); abort.current = controller; return controller; };
   const finish = () => { lock.current = false; setBusy(false); setUploading(false); setUploadProgress(null); setPendingAttachments([]); };

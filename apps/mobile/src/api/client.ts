@@ -52,6 +52,7 @@ let getAccessToken: TokenProvider = () => null;
 let refreshAccessToken: RefreshHandler = async () => null;
 let onUnauthorized: UnauthorizedHandler = () => { };
 let getSessionVersion = () => 0;
+let isRestoring = () => false;
 
 export function configureAuth(deps: {
   getAccessToken: TokenProvider;
@@ -59,12 +60,15 @@ export function configureAuth(deps: {
   refreshAccessToken: RefreshHandler;
   onUnauthorized: UnauthorizedHandler;
   getSessionVersion?: () => number;
+  /** True while the saved account is shown and its token is still being renewed in the background. */
+  isRestoring?: () => boolean;
 }): void {
   getAccessToken = deps.getAccessToken;
   getOnboardingToken = deps.getOnboardingToken ?? (() => null);
   refreshAccessToken = deps.refreshAccessToken;
   onUnauthorized = deps.onUnauthorized;
   getSessionVersion = deps.getSessionVersion ?? (() => 0);
+  isRestoring = deps.isRestoring ?? (() => false);
 }
 
 interface RequestOptions {
@@ -226,6 +230,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (onboarding) options = { ...options, skipRefresh: true };
   const currentAccessToken = onboarding ? getOnboardingToken : getAccessToken;
   if (publicApi) options = { ...options, skipAuth: true, skipRefresh: true };
+  // On a fast start the screen opens with the saved account before the token is renewed; wait for that one renewal
+  // instead of failing the first requests.
+  if (!publicApi && !options.skipAuth && !onboarding && !options.skipRefresh && !currentAccessToken() && isRestoring()) {
+    await refreshOnce();
+  }
   if (!publicApi && (!currentAccessToken() || options.skipAuth)) {
     throw new ApiError("AUTH_REQUIRED", "Bạn cần đăng nhập để dùng chức năng này.", 401);
   }

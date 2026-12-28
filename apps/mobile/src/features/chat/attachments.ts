@@ -1,6 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
+import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
-import { mediaFileSchema } from "@sqb/contracts";
+import { mediaFileSchema, CHAT_VIDEO_MAX_BYTES } from "@sqb/contracts";
 import { uploadMedia, type UploadFile, type UploadMediaProgress } from "@/api/media";
 import { assertChatOwner, getMessages } from "./service";
 import type { SendMessageType } from "./model";
@@ -74,6 +75,9 @@ export async function pickChatAttachments(owner: string, conversationId: number,
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: kind === "MEDIA" ? ["images", "videos"] : [kind === "VIDEO" ? "videos" : "images"], allowsMultipleSelection: true, selectionLimit: remaining,
         orderedSelection: true, allowsEditing: false, ...(kind === "VIDEO" ? {} : { quality: 0.85 }), exif: false, base64: false,
+        // The server takes chat files up to 5 MB only, so iOS re-encodes videos at medium quality (like Messenger does);
+        // a 30–40 MB clip usually comes out a few MB. Android's picker cannot re-encode, so heavy videos are still skipped there.
+        ...((kind === "VIDEO" || kind === "MEDIA") && Platform.OS === "ios" ? { videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality } : {}),
       }); current();
       if (picked.canceled) return [];
       if (!picked.assets.length || picked.assets.length > remaining) throw new Error("Số tệp được chọn vượt giới hạn.");
@@ -86,8 +90,8 @@ export async function pickChatAttachments(owner: string, conversationId: number,
         resolvedKind = kind;
       }
       // Files that are too heavy are left out, and the person is told which and how heavy, instead of failing the whole batch.
-      const limit = resolvedKind === "IMAGE" ? 4 * 1024 * 1024 : 15 * 1024 * 1024; const noun = resolvedKind === "IMAGE" ? "ảnh" : "video";
-      const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`; const max = mb(limit);
+      const limit = resolvedKind === "IMAGE" ? 4 * 1024 * 1024 : CHAT_VIDEO_MAX_BYTES; const noun = resolvedKind === "IMAGE" ? "ảnh" : "video";
+      const max = `${Math.round(limit / 1024 / 1024)} MB`; const cap = (word: string) => word[0]!.toUpperCase() + word.slice(1);
       const heavy: number[] = []; let lateHeavy = 0;
       const done: ChatAttachment[] = []; let failure: unknown = null;
       const fits = picked.assets.filter(asset => { if (asset.fileSize != null && asset.fileSize > limit) { heavy.push(asset.fileSize); return false; } return true; });
@@ -107,7 +111,8 @@ export async function pickChatAttachments(owner: string, conversationId: number,
         const contentType = mediaType(resolvedKind, name, blob.type, asset.mimeType);
         mediaFileSchema.parse({ file_name: name, file_size: blob.size, content_type: contentType, purpose: "CHAT" });
         const uploadFile: UploadFile = { data: blob.type === contentType ? blob : blob.slice(0, blob.size, contentType), content_type: contentType, file_name: name, purpose: "CHAT" };
-        options.onProgress?.({ step: "upload", completed: completedCount, total: fits.length });
+        // Count against everything chosen ("2/4"), so the number matches what the person picked; skipped files are explained afterwards.
+        options.onProgress?.({ step: "upload", completed: picked.assets.indexOf(asset), total: picked.assets.length, noun });
         const [url] = await uploadMedia([uploadFile], { signal, verify: true }); current();
         if (!url || !/^https:\/\//i.test(url)) throw new Error("Chưa xác nhận được tệp tải lên.");
         const uploaded: ChatAttachment = { kind: resolvedKind, url, name, size: blob.size };
@@ -132,14 +137,17 @@ export async function pickChatAttachments(owner: string, conversationId: number,
       };
       await Promise.all(Array.from({ length: concurrency }, () => worker()));
       for (const item of results) if (item) done.push(item);
+      // Plain sentences: what happened, why, and what to do next. No list of sizes.
+      const tip = resolvedKind === "IMAGE" ? `Tin nhắn chỉ nhận ảnh dưới ${max}, bạn hãy chọn ảnh khác.`
+        : `Tin nhắn chỉ nhận video dưới ${max}. Bạn có thể cắt ngắn video, hoặc đăng lên bài viết (video tới 100 MB).`;
       if (!done.length && !failure && heavy.length) {
-        throw new Error(`${picked.assets.length === 1 ? noun[0]!.toUpperCase() + noun.slice(1) : `Các ${noun} đã chọn`} quá nặng (${heavy.length === 1 ? mb(heavy[0]!) : heavy.map(mb).join(", ")}). Mỗi ${noun} gửi qua tin nhắn tối đa ${max}, hãy chọn ${noun} ${resolvedKind === "IMAGE" ? "nhỏ hơn" : "ngắn hơn"}.`);
+        throw new Error(`${heavy.length === 1 ? (picked.assets.length === 1 ? `${cap(noun)} này` : `${cap(noun)} đã chọn`) : `Các ${noun} đã chọn`} quá nặng nên chưa gửi được. ${tip}`);
       }
       const missed = fits.length - done.length - lateHeavy;
-      const parts = [heavy.length ? `bỏ qua ${heavy.length} ${noun} quá nặng (${heavy.map(mb).join(", ")}; tối đa ${max})` : null,
-        failure && missed > 0 ? `${missed} ${noun} chưa tải lên được (${errorMessage(failure, "mạng chậm hoặc bị ngắt").replace(/[.]$/, "").toLowerCase()})` : null].filter(Boolean);
       if (!done.length) throw failure instanceof Error ? new Error(errorMessage(failure, `Chưa tải được ${noun}. Mạng có thể chậm hoặc bị ngắt, vui lòng thử lại.`)) : new Error(`Chưa tải được ${noun}. Vui lòng thử lại.`);
-      if (parts.length) options.onNotice?.(`Đã thêm ${done.length}/${picked.assets.length} ${noun}. ${parts.join("; ")[0]!.toUpperCase()}${parts.join("; ").slice(1)}.`);
+      const notes = [heavy.length ? `${heavy.length} ${noun} quá nặng nên chưa gửi được. ${tip}` : null,
+        failure && missed > 0 ? `${missed} ${noun} chưa tải lên được vì mạng chậm hoặc bị ngắt, bạn hãy chọn lại để thử.` : null].filter(Boolean);
+      if (notes.length) options.onNotice?.(`Đã thêm ${done.length} ${noun}. ${notes.join(" ")}`);
       return done;
     }
     current();

@@ -23,9 +23,11 @@ export async function getFid(): Promise<string | undefined> {
   const enabled = Platform.OS === "android" ? extra?.firebaseAndroidEnabled
     : Platform.OS === "ios" ? extra?.firebaseIosEnabled : false;
   if (!enabled) return undefined;
+  // The server delivers push through Firebase Cloud Messaging, which can only reach a device by its
+  // messaging token (the installation id is not an address), so the token is what goes in the "fid" field.
   // Lazy load so a development client without private Firebase config still works.
-  const installations = (await import("@react-native-firebase/installations")).default;
-  return installations().getId();
+  const messaging = (await import("@react-native-firebase/messaging")).default;
+  return messaging().getToken();
 }
 
 export async function getDeviceMetadata() {

@@ -33,6 +33,17 @@ export async function confirmTextAttempt(attempt: MessageAttempt, signal?: Abort
   return matches[0]!;
 }
 const pending = new Set<string>();
+/** True while a send for this room is still being handed over or confirmed. */
+export function isSendPending(owner: string, conversationId: number) { return pending.has(`${owner}:${conversationId}`); }
+/** Calls back when this room has a finished but unconfirmed send (e.g. one sent from the outbox). */
+export function watchUnconfirmed(owner: string, conversationId: number, found: (attempt: MessageAttempt) => void) {
+  return queryClient.getQueryCache().subscribe(() => {
+    if (isSendPending(owner, conversationId)) return;
+    const left = storedMessageAttempt(owner, conversationId); if (left) found(left);
+  });
+}
+/** Re-announces an unconfirmed send so an open room can offer "Kiểm tra lại" instead of sending twice. */
+export function announceUnconfirmed(attempt: MessageAttempt) { queryClient.setQueryData(attemptKey(attempt.owner, attempt.conversationId), { ...attempt }); }
 const CONFIRM_DELAYS_MS = [0, 350, 750, 1500, 2000] as const;
 function pause(ms: number, signal?: AbortSignal) { return new Promise<void>((resolve, reject) => {
   if (signal?.aborted) { reject(new Error("Đã dừng xác nhận tin.")); return; }
