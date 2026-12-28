@@ -1,7 +1,7 @@
 jest.unmock("@/features/chat/outbox");
 jest.mock("@/features/chat/send", () => {
   class UnconfirmedMessageError extends Error {}
-  return { sendChatMessage: jest.fn(), UnconfirmedMessageError };
+  return { sendChatMessage: jest.fn(), UnconfirmedMessageError, storedMessageAttempt: jest.fn(() => null), confirmMessageAttempt: jest.fn(), announceUnconfirmed: jest.fn() };
 });
 jest.mock("@/features/chat/queries", () => ({ invalidateChat: jest.fn() }));
 jest.mock("@/features/chat/service", () => ({ chatError: () => "Không gửi được tin nhắn." }));
@@ -44,4 +44,15 @@ test("a message already handed to the server is not queued again (no duplicates)
 test("another account's queued messages are never sent", async () => {
   queueMessage(4, "của người khác"); useAuthStore.setState({ user: { userId: 8 } } as never);
   await flushOutbox("scope"); expect(sendChatMessage).not.toHaveBeenCalled();
+});
+
+test("an earlier unconfirmed message keeps later ones waiting instead of dropping them", async () => {
+  const send = jest.requireMock<any>("@/features/chat/send");
+  send.storedMessageAttempt.mockReturnValue({ conversationId: 4 }); send.confirmMessageAttempt.mockResolvedValue(null);
+  try {
+    queueMessage(4, "sau");
+    await flushOutbox("scope");
+    expect(sendChatMessage).not.toHaveBeenCalled();
+    expect(useOutbox.getState().items).toMatchObject([{ content: "sau", error: expect.stringContaining("Tin trước") }]);
+  } finally { send.storedMessageAttempt.mockReturnValue(null); }
 });

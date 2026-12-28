@@ -6,7 +6,7 @@ jest.mock("expo-constants", () => ({
 jest.mock("expo-device", () => ({}));
 jest.mock("expo-crypto", () => ({}));
 jest.mock("expo-secure-store", () => ({}));
-jest.mock("@react-native-firebase/installations", () => {
+jest.mock("@react-native-firebase/messaging", () => {
   throw new Error("Firebase must not be imported in Expo Go or when disabled");
 });
 
@@ -22,3 +22,4 @@ test("development clients skip native Firebase when the config is disabled", asy
   Object.assign(Constants.expoConfig!.extra!, { firebaseAndroidEnabled: false, firebaseIosEnabled: false });
   await expect(getFid()).resolves.toBeUndefined();
 });
+

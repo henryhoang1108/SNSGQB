@@ -49,6 +49,7 @@ import GroupScreen from "../src/features/chat/GroupScreen";
 import { ConnectionStatus, MessageBubble } from "../src/features/chat/components";
 import { chatRealtimeAdapter } from "../src/features/chat/realtime.adapter";
 import * as roomComposer from "../src/features/chat/useRoomComposer";
+import * as outbox from "../src/features/chat/outbox";
 import { DirectChatButton } from "../src/features/chat/DirectChatButton";
 import { ComposerBar } from "../src/features/chat/ComposerBar";
 import { MessageMenu, messageActions } from "../src/features/chat/MessageMenu";
@@ -232,7 +233,9 @@ test("empty/loading states remain upright while actual chat rows keep newest mes
 });
 
 test("send waits for the current owner's connected socket while preserving an editable draft", () => {
-  const send = jest.fn(); const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], send } as any);
+  const send = jest.fn(), change = jest.fn(), reply = jest.fn();
+  const spy = jest.spyOn(roomComposer, "useRoomComposer").mockReturnValue({ draft: "Hello", attachments: [], send, change, reply } as any);
+  const queue = jest.spyOn(outbox, "queueMessage").mockImplementation(() => {});
   jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ conversation_type: "DIRECT", messages: [] }] } } as any);
   try {
     for (const state of ["connecting", "disconnected", "error"]) {
@@ -244,8 +247,10 @@ test("send waits for the current owner's connected socket while preserving an ed
     mockConnection.state = "connected"; mockConnection.owner = "other-session";
     expect(elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn").props.disabled).toBe(true);
     mockConnection.owner = "scope";
-    const button = elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(false); button.props.onPress(); expect(send).toHaveBeenCalledTimes(1);
-  } finally { spy.mockRestore(); }
+    const button = elements(expand(RoomScreen())).find(node => node.props?.title === "Gửi tin nhắn"); expect(button.props.disabled).toBe(false); button.props.onPress();
+    // Text shows at once (queued and confirmed in the background) and the box is cleared for the next message.
+    expect(queue).toHaveBeenCalledWith(expect.any(Number), "Hello", undefined); expect(change).toHaveBeenCalledWith(""); expect(send).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); queue.mockRestore(); }
 });
 
 test("reconnect is explicit and never submits or clears a draft", () => {
@@ -450,4 +455,22 @@ test("photos sent together stay in one block while a single photo stands alone",
   expect(batch.filter(n => n === "MediaBatch")).toHaveLength(1); expect(batch).not.toContain("SinglePhoto");
   const single = names(MessageBubble({ message: { message_id: 21, sender_id: 1, message_type: "IMAGE", content: null, media_urls: urls.slice(0, 1) }, viewerId: 1 }));
   expect(single).toContain("SinglePhoto"); expect(single).not.toContain("MediaBatch");
+});
+
+test("recall and remove still reach the server while the message already looks removed during undo", async () => {
+  const mutateAsync = jest.fn(async () => ({})); jest.mocked(useChatMutation).mockReturnValue({ mutate: jest.fn(), mutateAsync } as any);
+  jest.mocked(useMessages).mockReturnValue({ data: { pages: [{ messages: [{ message_id: 9, sender_id: 1 }, { message_id: 11, sender_id: 1 }] }] } } as any);
+  const undo = jest.requireMock<any>("@/store/undo.store").useUndoStore.getState(); const before = undo.hidden;
+  try {
+    for (const [messageId, action, scope] of [[9, "recall", "EVERYONE"], [11, "hide", "ME"]] as const) {
+      undo.hidden = {}; jest.mocked(scheduleUndoable).mockClear(); mutateAsync.mockClear();
+      elements(expand(RoomScreen())).find(n => n.type === "FlatList").props.renderItem({ item: { message_id: messageId, sender_id: 1 } }).props.onMenu();
+      elements(expand(RoomScreen())).find(node => node.type === MessageMenu).props.onAction(action);
+      // While undo is possible the screen shows the message as recalled/removed…
+      undo.hidden = { [`message:${messageId}:${scope}`]: true }; expand(RoomScreen());
+      // …and when the window closes the request still goes out.
+      await expect(jest.mocked(scheduleUndoable).mock.calls[0]![0].commit()).resolves.toBe(true);
+      expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ kind: "deleteMessage", messageId, scope }) }));
+    }
+  } finally { undo.hidden = before; }
 });

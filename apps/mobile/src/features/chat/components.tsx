@@ -32,8 +32,10 @@ const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\uf
 /** A short message made only of emoji is shown large and without a bubble, as on Messenger. */
 export function isEmojiOnly(text?: string | null) { const t = text?.trim(); return !!t && EMOJI_ONLY.test(t) && !/^[\d#*\s]+$/.test(t); }
 
-export function MessageBubble({ message, viewerId, showSender = false, onMenu, onReply, privateAccess, mediaActive = true, joinedAbove = false, joinedBelow = false, dayLabel, status, highlighted = false }: {
+export function MessageBubble({ message, viewerId, showSender = false, onMenu, onReply, onOpenReply, privateAccess, mediaActive = true, joinedAbove = false, joinedBelow = false, dayLabel, status, highlighted = false, flash = false }: {
   message: Message; viewerId?: number; showSender?: boolean; onMenu?: (anchor?: MenuAnchor) => void; onReply?: () => void; privateAccess?: () => boolean; mediaActive?: boolean;
+  /** Tapping the quoted message scrolls back to the original, like Messenger. */
+  onOpenReply?: () => void; flash?: boolean;
   joinedAbove?: boolean; joinedBelow?: boolean; dayLabel?: string; status?: string; highlighted?: boolean;
 }) {
   const { colors: c, isDark } = useAppTheme(); const own = viewerId != null && message.sender_id === viewerId;
@@ -66,15 +68,18 @@ export function MessageBubble({ message, viewerId, showSender = false, onMenu, o
   const reply = message.reply_to_message;
   const replyLabel = reply && (own ? `Bạn đã trả lời ${reply.sender_id === viewerId ? "chính mình" : reply.sender_name ?? "tin nhắn"}` : `${message.sender_name ?? "Thành viên"} đã trả lời ${reply.sender_id === viewerId ? "bạn" : reply.sender_name ?? "tin nhắn"}`);
   const menuHint = onMenu ? "Giữ để trả lời, sao chép hoặc gỡ. Vuốt sang phải để trả lời." : undefined;
-  return <View>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 6, paddingBottom: joinedBelow ? 1 : 2 }}>
+  return <View>{divider}<View style={{ alignItems: own ? "flex-end" : "flex-start", paddingTop: joinedAbove ? 1 : 6, paddingBottom: joinedBelow ? 1 : 2,
+    ...(flash ? { backgroundColor: c.primarySoft, borderRadius: 14, marginHorizontal: -6, paddingHorizontal: 6 } : {}) }}>
     {showSender && !own && !joinedAbove && !reply && <Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 12, marginLeft: 48, marginBottom: 2 }}>{message.sender_name ?? "Thành viên"}</Text>}
     {reply && <View style={{ alignItems: own ? "flex-end" : "flex-start", marginLeft: own ? 0 : 36, maxWidth: "75%" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 3, paddingHorizontal: 4 }}>
         <Icon name="reply" size={11} color={c.textMuted} /><Text numberOfLines={1} style={{ color: c.textMuted, fontSize: 11.5 }}>{replyLabel}</Text>
       </View>
-      <View style={{ paddingHorizontal: 12, paddingTop: 7, paddingBottom: 15, marginBottom: -10, borderRadius: radius, backgroundColor: c.surfaceMuted, opacity: 0.75 }}>
+      <Pressable disabled={!onOpenReply || !!reply.unavailable} onPress={onOpenReply} accessibilityRole={onOpenReply && !reply.unavailable ? "button" : undefined}
+        accessibilityLabel={onOpenReply && !reply.unavailable ? "Xem tin nhắn gốc" : undefined}
+        style={({ pressed }) => ({ paddingHorizontal: 12, paddingTop: 7, paddingBottom: 15, marginBottom: -10, borderRadius: radius, backgroundColor: c.surfaceMuted, opacity: pressed ? 0.5 : 0.75 })}>
         <Text numberOfLines={2} style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 18 }}>{reply.unavailable ? "Tin gốc không còn khả dụng" : reply.content_preview || "Tệp đính kèm"}</Text>
-      </View>
+      </Pressable>
     </View>}
     <Animated.View {...swipe.handlers} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "80%", transform: [{ translateX: swipe.offset }] }}>
     {!own && <View style={{ width: 28 }}>{!joinedBelow && <Avatar name={message.sender_name} uri={message.avatar_url} frameUri={message.frame_url} size={28} />}</View>}

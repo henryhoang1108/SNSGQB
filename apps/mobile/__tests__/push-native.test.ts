@@ -42,3 +42,14 @@ test("push is only a REST invalidation hint; old session callbacks are ignored a
   active = false; client.onNotificationOpenedApp.mock.calls[0]![0]({}); expect(open).not.toHaveBeenCalled();
   stop(); expect(unsub).toHaveBeenCalledTimes(1); expect(opened).toHaveBeenCalledTimes(1);
 });
+test("a push that arrives while the app is open hands its title and body to the app", async () => {
+  let handler: ((message: unknown) => void) | undefined;
+  client.onMessage.mockImplementation((fn: (message: unknown) => void) => { handler = fn; return jest.fn(); });
+  client.onNotificationOpenedApp.mockReturnValue(jest.fn()); client.getInitialNotification.mockResolvedValue(null);
+  const hint = jest.fn();
+  await listenToNativePush(() => true, hint, jest.fn());
+  handler!({ notification: { title: "Câu hỏi đã được duyệt", body: "Bạn được cộng 1 điểm" } });
+  handler!({ data: { title: "Lời mời kết bạn" } });
+  handler!({ data: {} });
+  expect(hint.mock.calls).toEqual([[{ title: "Câu hỏi đã được duyệt", body: "Bạn được cộng 1 điểm" }], [{ title: "Lời mời kết bạn", body: undefined }], [undefined]]);
+});

@@ -51,7 +51,7 @@ test("errors preserve content/media; background aborts; late account response ca
   hooks.reset(); jest.mocked(storedMessageAttempt).mockReturnValue(null); jest.clearAllMocks();
   let finish!: (value: any) => void; jest.mocked(pickChatAttachments).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   const picking = render().attach("IMAGE"); const signal = jest.mocked(pickChatAttachments).mock.calls[0]![4]!;
-  render(false); const effects = jest.mocked(useEffect).mock.calls; effects.at(-2)![0](); expect(signal.aborted).toBe(true);
+  render(false); const effects = jest.mocked(useEffect).mock.calls; effects.at(-3)![0](); expect(signal.aborted).toBe(true);
   jest.mocked(questionBankScope).mockReturnValue("other"); finish([image]); await picking;
   expect(render().attachments).toEqual([]); expect(invalidateChat).not.toHaveBeenCalled();
 });

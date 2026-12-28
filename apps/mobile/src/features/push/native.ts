@@ -21,12 +21,19 @@ export async function getNativePushToken() {
   const messaging = await loadMessaging();
   return messaging().getToken();
 }
-export async function listenToNativePush(current: () => boolean, onHint: () => void, onOpen: () => void) {
+/** What a push said, so the app can show it while it is open (Android and iOS do not show it themselves then). */
+export type PushPreview = { title?: string; body?: string };
+export async function listenToNativePush(current: () => boolean, onHint: (preview?: PushPreview) => void, onOpen: () => void) {
   if (!nativePushAvailable()) return () => {};
   const messaging = await loadMessaging();
   if (!current()) return () => {};
   const msg = messaging();
-  const unsub = msg.onMessage(() => { if (current()) onHint(); });
+  const unsub = msg.onMessage(message => {
+    if (!current()) return;
+    const title = message?.notification?.title ?? (typeof message?.data?.title === "string" ? message.data.title : undefined);
+    const body = message?.notification?.body ?? (typeof message?.data?.body === "string" ? message.data.body : undefined);
+    onHint(title || body ? { title, body } : undefined);
+  });
   const opened = msg.onNotificationOpenedApp(() => { if (current()) { onHint(); onOpen(); } });
   void msg.getInitialNotification().then(value => { if (value && current()) { onHint(); onOpen(); } }).catch(() => {});
   // Backend accepts FID only. Never send an FCM registration token in the fid field.

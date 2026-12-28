@@ -33,10 +33,23 @@ export async function confirmTextAttempt(attempt: MessageAttempt, signal?: Abort
   return matches[0]!;
 }
 const pending = new Set<string>();
-function pause(signal?: AbortSignal) { return new Promise<void>((resolve, reject) => {
+/** True while a send for this room is still being handed over or confirmed. */
+export function isSendPending(owner: string, conversationId: number) { return pending.has(`${owner}:${conversationId}`); }
+/** Calls back when this room has a finished but unconfirmed send (e.g. one sent from the outbox). */
+export function watchUnconfirmed(owner: string, conversationId: number, found: (attempt: MessageAttempt) => void) {
+  return queryClient.getQueryCache().subscribe(() => {
+    if (isSendPending(owner, conversationId)) return;
+    const left = storedMessageAttempt(owner, conversationId); if (left) found(left);
+  });
+}
+/** Re-announces an unconfirmed send so an open room can offer "Kiểm tra lại" instead of sending twice. */
+export function announceUnconfirmed(attempt: MessageAttempt) { queryClient.setQueryData(attemptKey(attempt.owner, attempt.conversationId), { ...attempt }); }
+// The server usually stores a message within a few hundred ms: check early and often, then back off.
+const CONFIRM_WAITS = [250, 400, 600, 900, 1400, 1800, 2000] as const;
+function pause(signal?: AbortSignal, ms = 2000) { return new Promise<void>((resolve, reject) => {
   if (signal?.aborted) { reject(new Error("Đã dừng xác nhận tin.")); return; }
   const abort = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); reject(new Error("Đã dừng xác nhận tin.")); };
-  const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, 2000); signal?.addEventListener("abort", abort);
+  const timer = setTimeout(() => { signal?.removeEventListener("abort", abort); resolve(); }, ms); signal?.addEventListener("abort", abort);
 }); }
 export async function sendText(owner: string, conversationId: number, input: string, signal?: AbortSignal) {
   return sendChatMessage(owner, conversationId, { content: input, message_type: "TEXT" }, signal);
@@ -77,8 +90,8 @@ export async function sendChatMessage(owner: string, conversationId: number, inp
     // Retain uncertain sends across room navigation for this session; auth logout clears QueryClient.
     queryClient.setQueryDefaults(attemptKey(owner, conversationId), { gcTime: Infinity });
     queryClient.setQueryData(attemptKey(owner, conversationId), attempt);
-    for (let i = 0; i < 4; i++) {
-      if (i) await pause(signal);
+    for (const wait of CONFIRM_WAITS) {
+      await pause(signal, wait);
       if (canAccess && !canAccess()) throw new Error("Quyền truy cập hội thoại đã thay đổi.");
       const confirmed = await confirmTextAttempt(attempt, signal); if (confirmed) return confirmed;
     }

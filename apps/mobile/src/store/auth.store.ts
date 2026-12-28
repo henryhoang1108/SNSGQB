@@ -151,6 +151,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const version = sessionVersion;
     set({ restoring: true, restoreError: null });
     try {
+      // Fast start: open straight into the account saved on this device (like other apps) and renew the session
+      // behind it, instead of holding every launch on "Đang khôi phục đăng nhập…" until the server answers.
+      if (!get().user) {
+        const saved = await loadOfflineUser<AuthUser>();
+        const refresh = saved ? await storage(() => SecureStore.getItemAsync(REFRESH_KEY)) : null;
+        if (saved && refresh && typeof saved.userId === "number" && version === sessionVersion) set({ user: saved, hydrated: true });
+      }
       const existing = get().accessToken;
       const token = existing && !isKnownExpiredToken(existing) ? existing : await refreshSession();
       if (!token || version !== sessionVersion) return;
@@ -213,6 +220,7 @@ configureAuth({
   getAccessToken: () => useAuthStore.getState().accessToken,
   getOnboardingToken: () => useAuthStore.getState().onboarding?.token ?? null,
   getSessionVersion: () => sessionVersion,
+  isRestoring: () => useAuthStore.getState().restoring,
   refreshAccessToken: refreshSession,
   onUnauthorized: () => { void invalidateSession().catch(() => {}); },
 });
