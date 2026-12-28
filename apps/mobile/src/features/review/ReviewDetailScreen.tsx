@@ -19,7 +19,7 @@ import { ReviewQuestionEditor } from "./ReviewQuestionEditor";
 import { AiRefinementSheet } from "./AiRefinementSheet";
 
 const { AUTO_REJECTED_ON_COMPLETION: _auto, ...reasons } = rejectionLabels;
-const checkStatus = { PENDING: "Đang chờ", RETRY: "Đã lên lịch thử lại", COMPLETE: "Hoàn tất", NEEDS_REVIEW: "Cần giảng viên xem xét" };
+const checkStatus = { PENDING: "Đang kiểm tra trùng lặp…", RETRY: "Sẽ kiểm tra trùng lặp lại", COMPLETE: "Không thấy câu trùng", NEEDS_REVIEW: "Có thể trùng, bạn xem các câu dưới đây" };
 
 export default function ReviewDetailScreen() {
   const id = routeId(useLocalSearchParams<{ sessionId?: string }>().sessionId);
@@ -142,7 +142,7 @@ function ReviewSession({ owner, id }: { owner: string; id: number }) {
           <SubmissionQuestions item={{ questions: [q] }} startIndex={index} />
           {q.correct_answer && !q.options?.some(o => o.is_correct === true) && <Text style={{ color: colors.textPrimary }}>Đáp án đúng · {q.correct_answer}</Text>}
           {q.quality_warning && <Feedback tone="info" message={q.quality_warning} />}
-          {q.duplicate_check_status && <Text style={{ color: colors.textMuted }}>Dò trùng · {checkStatus[q.duplicate_check_status]}</Text>}
+          {q.duplicate_check_status && !(q.duplicate_check_status === "COMPLETE" && warnings.length) && <Text style={{ color: colors.textMuted, fontSize: 13 }}>{checkStatus[q.duplicate_check_status]}</Text>}
           {warnings.length > 0 && questionId != null && <ReviewWarnings warnings={warnings} sessionId={id} questionId={questionId} />}
           {q.edit_log && <ReviewHistory log={q.edit_log} />}
           {!closed && questionId != null && <>

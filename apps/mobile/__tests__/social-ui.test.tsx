@@ -115,7 +115,7 @@ test("holding only opens the popup and the confirmed reaction becomes its own ic
   expect(elements(picker).filter(n => n.type === ReactionBadge).map(n => n.props.value)).toEqual(["LIKE", "LOVE", "WOW"]);
   elements(picker).find(n => n.props?.accessibilityLabel === "Wow").props.onPress();
   expect(mutate).toHaveBeenCalledWith({ owner: "scope", action: { kind: "reaction", target: { type: "POST", id: 11 }, reaction: "WOW" } }, expect.any(Object));
-  const confirmed = elements(renderPost({ post: { my_reaction: "WOW" }, postId: 11 })).find(n => n.type === "PostBody"); expect(confirmed.props.reactionIcon).toBe("sparkle"); expect(confirmed.props.reactionLabel).toBe("Wow");
+  const confirmed = elements(renderPost({ post: { my_reaction: "WOW" }, postId: 11 })).find(n => n.type === "PostBody"); expect(confirmed.props.reactionIcon).toBe("wow"); expect(confirmed.props.reactionLabel).toBe("Wow");
 });
 
 test("touching outside the picker closes it without a mutation", () => {
@@ -245,7 +245,7 @@ test.each(["SESSION", "QUESTION"] as const)("the shared %s controls tap, choose 
 test("a failed feed refresh retains posts already loaded from the backend", () => {
   const backendRow = { feed_id: 55, target_type: "POST", target_id: 11, action_type: "CREATED_POST" };
   jest.mocked(useSocialFeed).mockReturnValue({
-    data: { pages: [{ items: [backendRow] }] }, error: new Error("Không có kết nối mạng"),
+    data: { pages: [{ items: [backendRow] }] }, error: new Error("Máy chủ tạm thời gián đoạn"),
   } as any);
   const list = elements(FeedScreen()).find(n => n.type === "FlatList");
   expect(list.props.data).toEqual([backendRow]);

@@ -10,7 +10,7 @@ import { Icon, MotionView } from "@/components/design";
 import { FeedHeader, FeedTopBar } from "./FeedHeader";
 import { CollapsingHeader, CollapsingList, FollowHeader, useCollapsingHeader } from "@/components/CollapsingHeader";
 import { useTabBarInset } from "@/components/TabBarInset";
-import { useBackToTop } from "@/components/BackToTop";
+import { BackToTopButton, useBackToTop } from "@/components/BackToTop";
 import type { IconName } from "@/components/design";
 import { formatRelativeTime } from "@/utils/date-time";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -137,6 +137,7 @@ export default function FeedScreen({ embedded = false }: { embedded?: boolean } 
     {!query.error && query.data?.pages[0]?.checkedAt != null && <FollowHeader translateY={header.translateY} height={header.height}>
       <NewActivityButton since={query.data.pages[0].checkedAt} busy={query.isFetching} refresh={() => { top.scrollTop(); void query.refetch(); }} />
     </FollowHeader>}
+    <BackToTopButton visible={top.show} onPress={top.scrollTop} bottom={18 + tab.space} />
     </View>
   </SafeAreaView>;
 }

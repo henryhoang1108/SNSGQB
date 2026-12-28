@@ -26,10 +26,11 @@ jest.mock("expo-router", () => ({ Redirect: "Redirect", Slot: "Slot", router: { 
 jest.mock("@/components/ui", () => ({ LoadingState: "LoadingState", AppButton: "AppButton", Feedback: "Feedback", ScreenContainer: "ScreenContainer" }));
 jest.mock("@/components/design", () => ({ FocusIcon: "FocusIcon", Icon: "Icon", useReducedMotionPreference: jest.fn(() => false) }));
 jest.mock("@/theme/useAppTheme", () => ({ useAppTheme: () => ({ colors: {} }) }));
-jest.mock("@/store/auth.store", () => ({ useAuthStore: jest.fn((mockSelector?: any) => mockSelector ? mockSelector(mockState) : mockState) }));
+jest.mock("@/store/auth.store", () => ({ useAuthStore: Object.assign(jest.fn((mockSelector?: any) => mockSelector ? mockSelector(mockState) : mockState), { subscribe: jest.fn(() => () => undefined), getState: () => mockState }) }));
 jest.mock("@/features/social/FeedScreen", () => ({ __esModule: true, default: "FeedScreen" }));
 jest.mock("@/features/chat/ConversationsScreen", () => ({ __esModule: true, default: "ConversationsScreen" }));
 jest.mock("@/features/chat/queries", () => ({ useUnreadTabBadge: jest.fn() }));
+jest.mock("@/features/relationships/queries", () => ({ useFriendRequestTabBadge: jest.fn() }));
 import { createElement } from "react";
 import IndexScreen from "../app/index";
 import AuthLayout from "../app/(auth)/_layout";
