@@ -120,6 +120,14 @@ test.each([
 ])("notification target %s maps only its explicit ID", (type, pathname, key) => {
   expect(notificationDestination(notificationSchema.parse({ target: { type, target_id: 12, url: "https://untrusted.invalid" } }))).toEqual({ pathname, params: { [key]: "12" } });
 });
+test("QUESTION_ERROR_REPORTED notification opens the reported question directly or falls back to the review list", () => {
+  expect(notificationDestination(notificationSchema.parse({ type: "QUESTION_ERROR_REPORTED", target: { type: "QUESTION", target_id: 42 } }))).toEqual({
+    pathname: "/game/error-reports", params: { questionId: "42" },
+  });
+  expect(notificationDestination(notificationSchema.parse({ type: "QUESTION_ERROR_REPORTED" }))).toEqual({
+    pathname: "/game/error-reports", params: {},
+  });
+});
 test.each([{ target: { type: "QUESTION", target_id: 9 } }, { target: { type: "BADGE", url: "/badges/9" } }, { target: { type: "BADGE", target_id: 0 } }, { target: { type: "POST", url: "/posts/9" } }, { actor: { user_id: 9 }, type: "FRIEND_REQUEST" }, { target: { type: "POST", target_id: -1 } }])("insufficient notification navigation remains detail-only %#", raw => {
   expect(notificationDestination(notificationSchema.parse(raw))).toBeNull();
 });

@@ -6,6 +6,7 @@ import { Icon, type IconName } from "@/components/design";
 import { useNetworkStore } from "@/store/network.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { getCheckInStatus } from "@/features/game/check-in";
+import { useErrorReportCounts } from "@/features/game/error-reports";
 import { useLeaderboard } from "@/features/game/results";
 
 type Row = { key: string; icon: IconName; label: string; value: string; flame?: boolean; tone: "flame" | "gold" | "primary" | "info"; route: Parameters<typeof router.push>[0] };
@@ -22,11 +23,14 @@ export function ProfileHighlights({ owner, lecturer, points, proposed, badges }:
   // Same cache key as the home card and check-in screen.
   const status = useQuery({ queryKey: ["daily-check-in", owner] as const, queryFn: ({ signal }) => getCheckInStatus(owner, signal), enabled: focused && !offline && !lecturer, retry: false });
   const board = useLeaderboard(owner, "SEMESTER", null, null, !lecturer);
+  const errorCounts = useErrorReportCounts(lecturer && focused && !offline);
   const streak = canDisplayCachedRead(status.error) ? status.data?.current_streak : undefined;
   const rank = canDisplayCachedRead(board.error) ? board.data?.pages.find(page => page.my_rank != null)?.my_rank : undefined;
+  const pendingReports = canDisplayCachedRead(errorCounts.error) ? errorCounts.data?.pending : undefined;
 
-  // Lecturers have no check-in streak, rank or coins: they see the students' leaderboard and their badges.
+  // Lecturers have no check-in streak, rank or coins: they see error-report reviews, the students' leaderboard, and their badges.
   const rows: Row[] = lecturer ? [
+    { key: "error-reports", icon: "warning", label: "Xét duyệt báo lỗi", value: pendingReports != null ? (pendingReports > 0 ? `${pendingReports} chờ` : "0") : "Xem", tone: pendingReports ? "flame" : "info", route: "/game/error-reports" },
     { key: "leaderboard", icon: "trophy", label: "Bảng xếp hạng", value: "Xem", tone: "gold", route: "/game/leaderboard" },
     { key: "badges", icon: "medal", label: "Huy hiệu", value: badges != null ? String(badges) : "–", tone: "info", route: "/badges" },
   ] : [

@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { routeId } from "@/features/questionbank/model";
 import { AppButton, AppCard, AppTextInput, EmptyState, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Chip, SearchField } from "@/components/Chip";
 import { Icon } from "@/components/design";
@@ -57,9 +59,14 @@ function StudentErrorReports() {
 function ReviewerErrorReports() {
   const { colors: c } = useAppTheme();
   const owner = useErrorReportOwner();
+  const params = useLocalSearchParams<{ questionId?: string }>();
+  const initialQuestionId = routeId(params.questionId);
   const [status, setStatus] = useState<ErrorReportStatus>("PENDING");
   const [search, setSearch] = useState("");
-  const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
+  const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(initialQuestionId);
+  useEffect(() => {
+    if (initialQuestionId != null) setSelectedQuestionId(initialQuestionId);
+  }, [initialQuestionId]);
   const counts = useErrorReportCounts();
   const groups = useErrorReportGroups(status, search);
   const items = groups.data?.pages.flatMap(page => page.items) ?? [];

@@ -60,6 +60,10 @@ export const notificationPageSchema = z.object({ items: z.array(notificationSche
 export const readAck = z.object({ notification_id: num, read_at: str, unread_count: z.number().int().nonnegative().nullish(), read: z.boolean().nullish() });
 export type Notification = z.infer<typeof notificationSchema>;
 export function notificationDestination(item: Notification): Destination | null {
+  if (item.type === "QUESTION_ERROR_REPORTED") {
+    const direct = item.target?.type === "QUESTION" ? target("/game/error-reports", "questionId", item.target.target_id) : null;
+    return direct ?? { pathname: "/game/error-reports", params: {} };
+  }
   // URL has no documented route contract. Never execute it or reinterpret an ID as another resource.
   switch (item.target?.type) {
     case "USER": return target("/social/user", "userId", item.target.target_id);
