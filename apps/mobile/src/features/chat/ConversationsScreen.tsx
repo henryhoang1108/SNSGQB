@@ -68,9 +68,15 @@ export default function ConversationsScreen() {
   const directIds = rows.flatMap(row => row.type === "DIRECT" && row.conversation_id != null && visible.includes(row.conversation_id) ? [row.conversation_id] : []).sort((a, b) => a - b).slice(0, 100);
   const presence = useChatPresence(directIds);
   const activePeers = new Set(presence?.filter(row => row.active).map(row => row.conversation_id));
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = () => {
+    if (online === false || refreshing) return;
+    setRefreshing(true);
+    void Promise.resolve(query.refetch()).finally(() => setRefreshing(false));
+  };
   return <SafeAreaView edges={tab.edges(true)} style={{ flex: 1, backgroundColor: c.background }}>
     <FlashList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} data={rows} onViewableItemsChanged={onVisible} keyExtractor={(item, i) => String(item.conversation_id ?? `missing:${i}`)}
-    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24 + tab.space }} refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (online !== false) void query.refetch(); }} tintColor={c.primaryDark} />}
+    keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 24 + tab.space }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primaryDark} />}
     ListHeaderComponent={<View style={{ gap: 12, paddingHorizontal: 4, paddingBottom: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}><Text accessibilityRole="header" style={{ fontSize: 26, letterSpacing: -0.6, fontWeight: "800", color: c.textPrimary }}>Tin nhắn</Text><ConnectionStatus owner={owner} compact /></View>

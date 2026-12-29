@@ -35,9 +35,13 @@ export function createChatResync(owner: string, delay = 250) {
     now: run, dispose: () => { disposed = true; if (timer) clearTimeout(timer); timer = undefined; } };
 }
 export function useChatLifecycle() {
-  const owner = useChatOwner(); const online = useNetworkStore(s => s.online);
+  const owner = useChatOwner(); const hasToken = useAuthStore(s => !!s.accessToken); const awaitingToken = useAuthStore(s => !s.accessToken && s.restoring); const online = useNetworkStore(s => s.online);
   useEffect(() => {
-    if (!owner || online === false) { realtime.disconnect(); useChatConnection.setState({ owner, state: "disconnected" }); return; }
+    if (!owner || !hasToken || online === false) {
+      realtime.disconnect();
+      useChatConnection.setState({ owner, state: owner && online !== false && awaitingToken ? "connecting" : "disconnected" });
+      return;
+    }
     const resync = createChatResync(owner);
     if (AppState.currentState !== "active") resync.pause();
     const events = realtime.onHint(() => resync.schedule());
@@ -52,5 +56,5 @@ export function useChatLifecycle() {
       else { resync.pause(); realtime.disconnect(); }
     });
     return () => { resync.dispose(); events.unsubscribe(); connection.unsubscribe(); auth(); app.remove(); realtime.disconnect(); };
-  }, [owner, online]);
+  }, [owner, hasToken, awaitingToken, online]);
 }

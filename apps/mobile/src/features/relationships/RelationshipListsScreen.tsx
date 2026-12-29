@@ -58,12 +58,18 @@ export default function RelationshipListsScreen() {
     setSelectedKind(next);
     router.setParams({ kind: next });
   };
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = () => {
+    if (online === false || !currentSession() || query.isFetching) return;
+    setRefreshing(true);
+    void Promise.resolve(query.refetch()).finally(() => setRefreshing(false));
+  };
   return <SafeAreaView edges={tab.edges(tab.inTabs)} style={{ flex: 1, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: listLabels[kind] }} />
     <FlashList ref={top.ref as never} onScroll={top.onScroll} scrollEventThrottle={32} key={scope ?? "no-session"} data={rows} showsVerticalScrollIndicator={false}
       keyExtractor={(row, index) => row.person.user_id != null ? String(row.person.user_id) : `missing:${index}`}
       contentContainerStyle={{ padding: 20, paddingTop: 16, paddingBottom: 32 + tab.space }}
-      refreshControl={<RefreshControl refreshing={!!query.isRefetching && !query.isFetchingNextPage} onRefresh={() => { if (online !== false && currentSession() && !query.isFetching) void query.refetch(); }} tintColor={c.primaryDark} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primaryDark} />}
       ListHeaderComponent={<View style={{ gap: 14, paddingBottom: 10 }}>
         {tab.inTabs && <Text accessibilityRole="header" style={{ fontSize: 26, letterSpacing: -0.6, fontWeight: "800", color: c.textPrimary }}>Bạn bè và lời mời</Text>}
         <View accessibilityRole="tablist" style={{ flexDirection: "row", padding: 4, gap: 4, borderRadius: 14, backgroundColor: c.surfaceMuted }}>
