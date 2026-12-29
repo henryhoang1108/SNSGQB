@@ -6,7 +6,6 @@ import { Image as ExpoImage } from "expo-image";
 import { router, useIsFocused } from "expo-router";
 import { AppButton, Avatar, ConfirmationDialog, ErrorState, Feedback, LoadingState, ScreenContainer } from "@/components/ui";
 import { Icon, type IconName } from "@/components/design";
-import { ExitApp } from "@/components/ExitApp";
 import { useAuthStore } from "@/store/auth.store";
 import { useNetworkStore } from "@/store/network.store";
 import { useAppTheme } from "@/theme/useAppTheme";
@@ -182,7 +181,6 @@ function PersonalProfile({ owner }: { owner: string | null }) {
         <ProfileOption icon="settings" title="Cài đặt" disabled={busy} onPress={() => navigate("/settings")} />
         <ProfileOption icon="info" title="Trợ giúp" disabled={busy} onPress={() => navigate("/help")} />
           <ProfileOption icon="logout" title="Đăng xuất" danger disabled={busy} onPress={requestLogout} />
-        <ExitApp />
       </ScrollView>}
     </SocialSheet>}
     {focused && viewerUri && <PhotoViewer uris={[viewerUri]} start={0} onClose={() => setViewerUri(null)} />}
