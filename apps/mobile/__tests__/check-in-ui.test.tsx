@@ -132,25 +132,25 @@ test("a malformed success response cannot award coins or update the streak", asy
   expect(api.get).toHaveBeenCalledTimes(2);
 });
 
-test("the shortcut grid uses eight distinct icons and opens existing routes", async () => {
+test("the shortcut grid uses nine distinct icons and opens existing routes", async () => {
   jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
   await render();
   const tiles = root.container.queryAll(n => n.type === "Pressable");
-  expect(tiles).toHaveLength(8);
-  expect(new Set(root.container.queryAll(n => n.type === "Icon").map(n => n.props.name)).size).toBe(8);
+  expect(tiles).toHaveLength(9);
+  expect(new Set(root.container.queryAll(n => n.type === "Icon").map(n => n.props.name)).size).toBe(9);
   for (const tile of tiles) await act(async () => tile.props.onPress());
   expect(jest.mocked(router.push).mock.calls.map(([route]) => route)).toEqual([
-    "/badges", "/game/leaderboard", "/cosmetics/shop", "/game/history", "/game/game-1", "/game/game-2", "/game/game-4", "/game/game-6",
+    "/badges", "/game/leaderboard", "/cosmetics/shop", "/game/history", "/game/game-1", "/game/game-2", "/game/game-4", "/game/error-reports", "/game/game-6",
   ]);
 });
 
-test("lecturers only get badges and the leaderboard: no games, check-in, shop or prediction history", async () => {
+test("lecturers only get badges, the leaderboard and error reports: no games, check-in, shop or prediction history", async () => {
   jest.mocked(useAuthStore).mockImplementation(((selector: (s: unknown) => unknown) => selector({ user: { role: "LECTURER" } })) as never);
   jest.mocked(api.get).mockResolvedValue({ ...status, has_checked_in_today: true });
   await render();
   const routes = root.container.queryAll(n => n.type === "Pressable").map(n => n.props.accessibilityLabel);
   expect(routes).not.toContain("Sinh viên nộp câu hỏi"); expect(routes).not.toContain("Câu hỏi được duyệt");
-  expect(routes).toEqual(["Huy hiệu của tôi", "Bảng xếp hạng"]);
+  expect(routes).toEqual(["Huy hiệu của tôi", "Bảng xếp hạng", "Thợ săn lỗi"]);
   expect(jest.mocked(api.post)).not.toHaveBeenCalled(); // no automatic check-in
   jest.mocked(useAuthStore).mockReset();
 });

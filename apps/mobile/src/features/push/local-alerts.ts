@@ -177,19 +177,26 @@ async function liveLoop() {
  * Android only: keep the small service running so alerts arrive within about 30 seconds instead of 15 minutes.
  * Android only lets it start while the app is on screen, so this is called from the signed-in app.
  */
+/** The channel react-native-background-actions posts its required service note on. */
+const SERVICE_CHANNEL = "RN_BACKGROUND_ACTIONS_CHANNEL";
+
 export async function startLiveAlerts() {
   const service = liveService();
   if (!service || service.isRunning()) return;
-  // Android requires a visible note while the service runs. The lowest level keeps it folded at the
-  // bottom of the shade with no icon in the status bar, so only real alerts draw attention.
-  await Notifications.setNotificationChannelAsync("RN_BACKGROUND_ACTIONS_CHANNEL", {
-    name: "SQB chạy nền", description: "Giữ SQB chạy để báo tin nhắn mới kịp thời.", importance: Notifications.AndroidImportance.MIN, showBadge: false,
-  }).catch(() => {});
+  // Android needs a note for every service that keeps running. The channel starts switched off, so the
+  // service keeps checking without showing anything; only real alerts appear. Android lets an app lower a
+  // channel it created until the user changes it, so this also quiets the channel on earlier installs.
+  // If a phone refuses a switched-off channel, the lowest visible level (folded, no status bar icon) is used.
+  const channel = { name: "SQB chạy nền", description: "Giữ SQB chạy để báo tin nhắn mới kịp thời.", showBadge: false,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.SECRET, enableVibrate: false, sound: null };
+  await Notifications.setNotificationChannelAsync(SERVICE_CHANNEL, { ...channel, importance: Notifications.AndroidImportance.NONE })
+    .catch(() => Notifications.setNotificationChannelAsync(SERVICE_CHANNEL, { ...channel, importance: Notifications.AndroidImportance.MIN }))
+    .catch(() => {});
   try {
     await service.start(liveLoop, {
       taskName: "sqb-live-alerts",
       taskTitle: "SQB đang chạy nền",
-      taskDesc: "Để báo tin nhắn mới cho bạn. Nhấn giữ để ẩn.",
+      taskDesc: "Để báo tin nhắn mới cho bạn.",
       taskIcon: { name: "ic_launcher", type: "mipmap" },
       color: ALERT_COLOR,
       foregroundServiceType: ["remoteMessaging"],
