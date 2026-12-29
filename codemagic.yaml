@@ -1,0 +1,64 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build iOS Unsigned IPA (Sideloadly / AltStore)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      vars:
+        ENABLE_FIREBASE: "false"
+        EXPO_NO_GIT_STATUS: "1"
+    cache:
+      cache_paths:
+        - $HOME/.npm
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Install dependencies
+        script: |
+          npm ci --no-audit --no-fund
+      - name: Prebuild iOS native project
+        script: |
+          cd apps/mobile
+          npx expo prebuild --platform ios --clean --non-interactive
+      - name: Strip paid-only entitlements for free Apple ID signing
+        script: |
+          set -euo pipefail
+          cd apps/mobile
+          ENTITLEMENTS=$(find ios -name "*.entitlements" -not -path "*Pods*" | head -n 1 || true)
+          if [ -n "$ENTITLEMENTS" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :aps-environment" "$ENTITLEMENTS" 2>/dev/null || true
+            echo "Cleaned entitlements ($ENTITLEMENTS):"
+            cat "$ENTITLEMENTS"
+          fi
+      - name: Build unsigned Release .app
+        script: |
+          set -euo pipefail
+          cd apps/mobile
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package Payload into unsigned IPA
+        script: |
+          set -euo pipefail
+          cd apps/mobile
+          APP_PATH=$(find ios/build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP_PATH" || { echo "No .app bundle found"; exit 1; }
+          mkdir -p ios/build/export/Payload
+          cp -R "$APP_PATH" ios/build/export/Payload/
+          cd ios/build/export
+          zip -qr SQB-unsigned.ipa Payload
+          ls -lh SQB-unsigned.ipa
+    artifacts:
+      - apps/mobile/ios/build/export/SQB-unsigned.ipa
