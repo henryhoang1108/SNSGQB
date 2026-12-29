@@ -5,7 +5,6 @@ import { AppButton, AppCard, AppTextInput, Feedback, ScreenContainer } from "@/c
 import { useAuthStore } from "@/store/auth.store";
 import { useAppTheme } from "@/theme/useAppTheme";
 import { errorMessage } from "@/utils/errors";
-import { ExitApp } from "@/components/ExitApp";
 import OnboardingForm from "./OnboardingForm";
 import { Brand, MotionView } from "@/components/design";
 
@@ -65,6 +64,5 @@ export default function LoginScreen() {
     <Text style={{ ...typography.caption, color: c.textMuted, textAlign: "center", marginBottom: spacing.xl }}>
       Sử dụng tài khoản do nhà trường hoặc giảng viên cung cấp. Liên hệ người cấp tài khoản nếu bạn cần hỗ trợ truy cập.
     </Text>
-    <ExitApp />
   </ScreenContainer>;
 }
