@@ -13,6 +13,7 @@ export default function LoginScreen() {
   const { login, hydrate, restoreError, restoring, signingIn, onboarding, loginNotice } = useAuthStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [touched, setTouched] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLock = useRef(false);
@@ -43,19 +44,19 @@ export default function LoginScreen() {
       <AppTextInput label="Email" placeholder="Email được cấp" value={email} editable={!busy}
         status={emailValid ? "complete" : email.trim() ? "incomplete" : "neutral"}
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
-        textContentType="username" onChangeText={value => { setEmail(value); setError(null); }} />
+        textContentType="username" onFocus={() => setTouched(true)} onChangeText={value => { setTouched(true); setEmail(value); setError(null); }} />
       <AppTextInput label="Mật khẩu" placeholder="Nhập mật khẩu" value={password} editable={!busy}
         status={password ? "complete" : emailValid ? "incomplete" : "neutral"}
         accessibilityHint={password ? "Đã nhập mật khẩu." : "Nhập mật khẩu của tài khoản đã được cấp."}
         secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete="current-password"
         textContentType="password" returnKeyType="go" onSubmitEditing={() => void submit()}
-        onChangeText={value => { setPassword(value); setError(null); }}
+        onFocus={() => setTouched(true)} onChangeText={value => { setTouched(true); setPassword(value); setError(null); }}
         trailing={<Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
           disabled={busy} onPress={() => setShowPassword(v => !v)} style={{ padding: spacing.md, minHeight: 48, justifyContent: "center" }}>
           <Text style={{ color: c.primaryDark, fontWeight: "600" }}>{showPassword ? "Ẩn" : "Hiện"}</Text>
         </Pressable>} />
       <Feedback message={loginNotice || null} tone="info" />
-      {!error && <MotionView trigger={readiness.message}><Feedback {...readiness} /></MotionView>}
+      {!error && touched && <MotionView trigger={readiness.message}><Feedback {...readiness} /></MotionView>}
       <Feedback message={error} tone="error" />
       <AppButton icon="lock" title={signingIn ? "Đang đăng nhập…" : "Đăng nhập"} loading={signingIn} disabled={restoring || !ready} onPress={() => void submit()} />
       {restoreError && <><Feedback message={restoreError} tone="error" />
